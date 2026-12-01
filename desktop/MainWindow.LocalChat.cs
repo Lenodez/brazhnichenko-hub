@@ -626,9 +626,37 @@ public partial class MainWindow
 
         try
         {
+            // Start loading LLM immediately in parallel with web search if not already running
+            var qwenSvc = _manager.GetService("qwen");
+            Task? llmStartTask = null;
+            string? latestLlmStartMsg = null;
+            bool webSearchInFlight = LocalChatWebSearchCheck?.IsChecked == true && !string.IsNullOrWhiteSpace(text);
+
+            if (!await _manager.IsRunningAsync(qwenSvc))
+            {
+                llmStartTask = _manager.SwitchAndStartAsync("qwen", msg =>
+                {
+                    latestLlmStartMsg = msg;
+                    try
+                    {
+                        Dispatcher.BeginInvoke(() =>
+                        {
+                            StatusFooterText.Text = msg;
+                            if (!webSearchInFlight)
+                            {
+                                if (statusBubble?.Child is TextBlock tb) tb.Text = msg;
+                                if (LocalChatStatsText is not null) LocalChatStatsText.Text = msg;
+                            }
+                        });
+                    }
+                    catch { }
+                });
+                _ = llmStartTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            }
+
             string? webContextBlock = null;
             DesktopSearchResponse? localSearchRes = null;
-            if (LocalChatWebSearchCheck?.IsChecked == true && !string.IsNullOrWhiteSpace(text))
+            if (webSearchInFlight)
             {
                 string? previousUserMsg = _activeChatSession.Messages
                     .LastOrDefault(m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase))?.Content;
@@ -636,6 +664,8 @@ public partial class MainWindow
                 string searchLabel = string.IsNullOrWhiteSpace(previewQuery)
                     ? "Ищу актуальную информацию в интернете..."
                     : $"Ищу в интернете: «{previewQuery}»...";
+                if (llmStartTask is { IsCompleted: false })
+                    searchLabel += " (LLM загружается параллельно)";
 
                 statusBubble = AppendLocalChatStatusBubble(searchLabel);
                 ScrollLocalChatToEnd(force: true);
@@ -659,6 +689,10 @@ public partial class MainWindow
                     }
                 }
                 catch { /* fallback silently to local knowledge */ }
+                finally
+                {
+                    webSearchInFlight = false;
+                }
 
                 if (statusBubble is not null)
                 {
@@ -667,27 +701,18 @@ public partial class MainWindow
                 }
             }
 
-            var qwenSvc = _manager.GetService("qwen");
-            if (!await _manager.IsRunningAsync(qwenSvc))
+            if (llmStartTask is not null)
             {
-                statusBubble = AppendLocalChatStatusBubble("Запускаю выбранную LLM...");
-                ScrollLocalChatToEnd(force: true);
-                if (LocalChatStatsText is not null)
-                    LocalChatStatsText.Text = "Запускаю выбранную LLM...";
-
-                await _manager.SwitchAndStartAsync("qwen", msg =>
+                if (!llmStartTask.IsCompleted)
                 {
-                    try
-                    {
-                        Dispatcher.Invoke(() =>
-                        {
-                            StatusFooterText.Text = msg;
-                            if (statusBubble?.Child is TextBlock tb) tb.Text = msg;
-                            if (LocalChatStatsText is not null) LocalChatStatsText.Text = msg;
-                        });
-                    }
-                    catch { }
-                });
+                    string waitLabel = latestLlmStartMsg ?? "Запускаю выбранную LLM...";
+                    statusBubble = AppendLocalChatStatusBubble(waitLabel);
+                    ScrollLocalChatToEnd(force: true);
+                    if (LocalChatStatsText is not null)
+                        LocalChatStatsText.Text = waitLabel;
+                }
+
+                await llmStartTask.WaitAsync(ct);
 
                 ct.ThrowIfCancellationRequested();
                 await RefreshStatusAsync();
@@ -1183,7 +1208,7 @@ public partial class MainWindow
                 Cursor = System.Windows.Input.Cursors.Hand,
                 ToolTip = url
             };
-            linkBtn.Click += (_, _) => AiServiceManager.OpenExternal(url);
+            linkBtn.Click += (_, _) => AiServiceManager.OpenSafeUrl(url);
             listPanel.Children.Add(linkBtn);
         }
 

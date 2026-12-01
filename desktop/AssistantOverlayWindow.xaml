@@ -48,8 +48,11 @@
                                 ToolTip="Безопасный белый список: заметки (.md в папке Notes), локальные таймеры, веб-поиск и чтение экрана. Без доступа к системе и другим файлам.">
                             <TextBlock Text="SAFE-TOOLS" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="#34D399" />
                         </Border>
-                        <Border Background="#18181D" BorderBrush="#2C2C35" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="6,0,0,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="ModelBadgeText" Text="Авто" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextSecondaryBrush}" MaxWidth="170" TextTrimming="CharacterEllipsis" />
+                        <Border x:Name="ModelBadgeBorder" Background="#18181D" BorderBrush="#2C2C35" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="6,0,0,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse x:Name="ModelStateDot" Width="6" Height="6" Fill="#71717A" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="ModelBadgeText" Text="Авто" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextSecondaryBrush}" MaxWidth="175" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
                         </Border>
                     </StackPanel>
                 </DockPanel>

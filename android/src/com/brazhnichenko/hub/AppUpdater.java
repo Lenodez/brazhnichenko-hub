@@ -25,6 +25,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -49,6 +50,25 @@ public final class AppUpdater {
     private static volatile String dlError = "";
     private static volatile String dlTargetVersion = "";
     private static volatile String dlApkUrl = "";
+    private static volatile String lastCheckedApkUrl = "";
+    private static volatile String lastCheckedApkSha256 = "";
+
+    public static boolean isAllowedInitialApkUrl(String urlStr) {
+        if (urlStr == null) return false;
+        String u = urlStr.trim();
+        String expectedPrefix = "https://github.com/" + GITHUB_REPO + "/releases/download/";
+        return u.startsWith(expectedPrefix);
+    }
+
+    private static boolean isAllowedRedirectUrl(URL url) {
+        if (url == null || !"https".equalsIgnoreCase(url.getProtocol())) return false;
+        String host = url.getHost() == null ? "" : url.getHost().toLowerCase(Locale.ROOT);
+        return host.equals("github.com")
+                || host.equals("objects.githubusercontent.com")
+                || host.equals("release-assets.githubusercontent.com")
+                || host.equals("github-releases.githubusercontent.com")
+                || host.endsWith(".githubusercontent.com");
+    }
 
     private AppUpdater() { }
 
@@ -157,6 +177,7 @@ public final class AppUpdater {
 
             String apkUrl = "";
             String apkName = "";
+            String apkSha256 = "";
             double apkSizeMB = 0;
             JSONArray assets = rel.optJSONArray("assets");
             if (assets != null) {
@@ -167,9 +188,18 @@ public final class AppUpdater {
                         apkName = name;
                         apkUrl = a.optString("browser_download_url", "");
                         apkSizeMB = Math.round((a.optLong("size", 0) / 1048576.0) * 10.0) / 10.0;
+                        String digest = a.optString("digest", "").trim();
+                        if (digest.toLowerCase(Locale.ROOT).startsWith("sha256:")) {
+                            apkSha256 = digest.substring("sha256:".length()).trim();
+                        }
                         if (name.toLowerCase(Locale.ROOT).contains("arm64")) break;
                     }
                 }
+            }
+
+            if (!apkUrl.isEmpty() && isAllowedInitialApkUrl(apkUrl)) {
+                lastCheckedApkUrl = apkUrl;
+                lastCheckedApkSha256 = apkSha256;
             }
 
             boolean hasUpdate = !latest.isEmpty() && compareVersions(latest, current) > 0 && !apkUrl.isEmpty();
@@ -180,6 +210,7 @@ public final class AppUpdater {
             out.put("notes", notes);
             out.put("apkUrl", apkUrl);
             out.put("apkName", apkName);
+            out.put("apkSha256", apkSha256);
             out.put("apkSizeMB", apkSizeMB);
             return out;
         } catch (Exception ex) {
@@ -195,7 +226,14 @@ public final class AppUpdater {
         if ("downloading".equals(dlState)) return;
         final Context appCtx = ctx.getApplicationContext();
         final String cleanVer = targetVersion != null ? targetVersion.trim() : "";
-        dlApkUrl = apkUrl != null ? apkUrl.trim() : "";
+        final String cleanUrl = apkUrl != null ? apkUrl.trim() : "";
+        if (!isAllowedInitialApkUrl(cleanUrl)) {
+            dlState = "error";
+            dlError = "Неразрешённый URL обновления: разрешены только HTTPS-релизы " + GITHUB_REPO;
+            return;
+        }
+        final String expectedSha256 = cleanUrl.equals(lastCheckedApkUrl) ? lastCheckedApkSha256 : "";
+        dlApkUrl = cleanUrl;
 
         // Reuse already downloaded valid APK for the same target version without re-downloading 70+ MB
         File existing = getUpdateApkFile(appCtx);
@@ -225,9 +263,12 @@ public final class AppUpdater {
                 File target = getUpdateApkFile(appCtx);
                 if (part.exists()) part.delete();
 
-                URL url = new URL(apkUrl);
-                // Follow GitHub -> S3/Azure redirects cleanly
+                URL url = new URL(cleanUrl);
+                // Follow GitHub -> githubusercontent HTTPS redirects only (block HTTP downgrade & foreign hosts)
                 for (int hops = 0; hops < 8; hops++) {
+                    if (!isAllowedRedirectUrl(url)) {
+                        throw new Exception("Обновление заблокировано: недоверенный или не-HTTPS URL редиректа");
+                    }
                     conn = (HttpURLConnection) url.openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(25000);
@@ -251,12 +292,14 @@ public final class AppUpdater {
                 long total = conn.getContentLengthLong();
                 long done = 0;
                 long tStart = System.nanoTime();
+                MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
                 try (InputStream is = new BufferedInputStream(conn.getInputStream(), 32768);
                      FileOutputStream fos = new FileOutputStream(part)) {
                     byte[] buf = new byte[32768];
                     int n;
                     while ((n = is.read(buf)) > 0) {
                         fos.write(buf, 0, n);
+                        sha256.update(buf, 0, n);
                         done += n;
                         if (total > 0) {
                             dlPercent = Math.min(99.5, Math.round((done * 1000.0) / total) / 10.0);
@@ -271,6 +314,16 @@ public final class AppUpdater {
                 if (total > 0 && done != total) {
                     part.delete();
                     throw new Exception("Загрузка оборвалась (" + (done / 1048576) + " из " + (total / 1048576) + " МБ)");
+                }
+
+                if (expectedSha256 != null && expectedSha256.length() == 64) {
+                    byte[] digestBytes = sha256.digest();
+                    StringBuilder hex = new StringBuilder(64);
+                    for (byte b : digestBytes) hex.append(String.format(Locale.ROOT, "%02x", b & 0xFF));
+                    if (!hex.toString().equalsIgnoreCase(expectedSha256)) {
+                        part.delete();
+                        throw new Exception("Ошибка проверки SHA-256 скачанного APK! Файл удалён.");
+                    }
                 }
 
                 String validationErr = validateApkFile(appCtx, part);

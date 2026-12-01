@@ -48,8 +48,8 @@
 
 | Инструмент | Описание | Основные параметры |
 |---|---|---|
-| `get_hub_settings` | Текущий `config.json`, пути, порты, активная LLM и выбранный движок (`llama` / `strata`), статус HF-токена, голоса и заметок. | — |
-| `update_hub_settings` | Изменение настроек LLM, движка и студии: приоритет движка `llm_backend_mode` (`auto`/`strata`/`llama`), контекст, анти-луп (`presence_penalty`, `dry`, `reasoning_budget`), таймер автовыгрузки, STT-модель, папка заметок, параметры Wan 2.2 / SVI, активная модель (`.gguf` или `.strata`). | `llm_backend_mode`, `llm_ctx_size`, `llm_idle_unload_minutes`, `active_llm_file`, `desktop_stt_model`, `assistant_notes_dir`, др. |
+| `get_hub_settings` | Текущий `config.json` (API-ключи и токены автоматически маскируются как `"***"`), пути, порты, активная LLM и выбранный движок (`llama` / `strata`), статус HF-токена, голоса и заметок. | — |
+| `update_hub_settings` | Изменение настроек LLM, движка и студии: приоритет движка `llm_backend_mode` (`auto`/`strata`/`llama`), контекст, анти-луп (`presence_penalty`, `dry`, `reasoning_budget`), таймер автовыгрузки, STT-модель, параметры Wan 2.2 / SVI, активная модель (`.gguf` или `.strata`). Корневые директории (`llm_root`, `media_root`, `assistant_notes_dir`) защищены от изменения через MCP. | `llm_backend_mode`, `llm_ctx_size`, `llm_idle_unload_minutes`, `active_llm_file`, `desktop_stt_model`, др. |
 | `manage_service` | Статус, запуск с автоматическим освобождением конфликтующего GPU-сервиса или остановка `qwen` (llama.cpp / Strata) и `comfyui`. | `action` *(обяз.)*: `'status'`, `'start'`, `'stop'`, `'stop_all'`; `service` (`'qwen'`/`'comfyui'`) |
 
 ### 4. Веб-поиск 2.0 и Safe-Tools (Заметки и Напоминания)
@@ -74,5 +74,7 @@
 ## Модель безопасности
 
 - Сервер работает **строго локально через `stdio`** — никаких открытых сетевых портов без ведома пользователя.
+- API-ключи (`WebSearchTavilyKey`, `WebSearchBraveKey`) и `UpdateServerToken` шифруются на диске через **Windows DPAPI** и **никогда не возвращаются** в ответах `get_hub_settings` / `update_hub_settings` (маскируются как `"***"`).
+- Корневые пути (`llm_root`, `media_root`, `assistant_notes_dir`) **заблокированы для изменения через MCP** — сменить их можно только вручную в UI Хаба.
 - Запись заметок (`save_note`, `list_notes`) жёстко ограничена песочницей `AssistantNotesDir` (`IsPathInsideNotesDir`, только `.md`).
 - Отсутствуют инструменты произвольного выполнения shell-команд или чтения/записи системных файлов.

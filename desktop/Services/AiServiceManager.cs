@@ -27,6 +27,7 @@ public sealed record GpuMetrics(string Name, int VramUsedMiB, int VramTotalMiB, 
 public sealed record SystemMetrics(GpuMetrics? Gpu, double RamUsedGB, double RamTotalGB, double DiskFreeDGB);
 public sealed record ModelEntry(string Category, string Name, double SizeGB, string Purpose, string FullPath);
 public sealed record LlmModelOption(string FileName, string DisplayName, string FullPath);
+public sealed record PreloadLlmResult(bool IsReady, string ModelFile, bool HasVision, string Status);
 
 public sealed class GeneratedScenarioStage
 {
@@ -60,10 +61,14 @@ public sealed class AiServiceManager
 {
     private static readonly HttpClient LongHttp = new() { Timeout = TimeSpan.FromMinutes(5) };
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMilliseconds(1500) };
+    private readonly SemaphoreSlim _llmLifecycleLock = new(1, 1);
     private string? _lastStartedQwenModel;
     private string _lastStartedLlmEngine = "llama"; // "llama" | "strata"
+    private volatile string? _currentLlmStartStatus;
 
     public string ActiveLlmEngine => _lastStartedLlmEngine;
+    public bool IsLlmStarting => _llmLifecycleLock.CurrentCount == 0;
+    public event Action<string>? LlmStartupProgress;
 
     public IReadOnlyList<ServiceDefinition> Services =>
     [
@@ -513,8 +518,11 @@ public sealed class AiServiceManager
 
     public void SetActiveLlmFileName(string fileName)
     {
+        string safeName = Path.GetFileName((fileName ?? "").Trim());
+        if (string.IsNullOrWhiteSpace(safeName) || safeName is "." or "..")
+            throw new ArgumentException("Некорректное имя файла модели.", nameof(fileName));
         Directory.CreateDirectory(HubConfig.LlmRoot);
-        File.WriteAllText(ActiveLlmFile, fileName.Trim(), Encoding.UTF8);
+        HubConfig.AtomicWriteText(ActiveLlmFile, safeName);
     }
 
     public string GetEffectiveDirectorLlmFileName()
@@ -545,38 +553,116 @@ public sealed class AiServiceManager
                 return $"{HubAssistantService.AssistantBaseUrl}/v1/chat/completions";
         }
 
-        var qwen = GetService("qwen");
-        bool qwenRunning = await IsRunningAsync(qwen);
-        if (qwenRunning)
+        await WaitForLlmLifecycleLockAsync(onProgress, CancellationToken.None);
+        try
         {
-            string? loadedModel = _lastStartedQwenModel ?? await QueryLoadedQwenModelNameAsync();
-            if (loadedModel is not null && loadedModel.Contains(Path.GetFileNameWithoutExtension(desired), StringComparison.OrdinalIgnoreCase))
-                return $"http://127.0.0.1:{HubConfig.Current.QwenPort}/v1/chat/completions";
+            var qwen = GetService("qwen");
+            bool qwenRunning = await IsRunningAsync(qwen);
+            if (qwenRunning)
+            {
+                string? loadedModel = _lastStartedQwenModel ?? await QueryLoadedQwenModelNameAsync();
+                if (loadedModel is not null && loadedModel.Contains(Path.GetFileNameWithoutExtension(desired), StringComparison.OrdinalIgnoreCase))
+                    return $"http://127.0.0.1:{HubConfig.Current.QwenPort}/v1/chat/completions";
 
-            // Different LLM is currently loaded — switch cleanly to the selected Director model
-            onProgress?.Invoke($"Переключение LLM на модель Режиссёра ({FriendlyLlmName(desired)})...");
-            await StopServiceAsync("qwen");
+                // Different LLM is currently loaded — switch cleanly to the selected Director model
+                ReportLlmProgress(onProgress, $"Переключение LLM на модель Режиссёра ({FriendlyLlmName(desired)})...");
+                await StopServiceAsync("qwen");
+            }
+            else
+            {
+                // Free ComfyUI / other GPU services before loading Director LLM
+                foreach (var other in Services.Where(s => s.UsesGpu && s.Id != "qwen"))
+                {
+                    if (await IsRunningAsync(other))
+                    {
+                        ReportLlmProgress(onProgress, $"Освобождение GPU: остановка {other.Name}...");
+                        await StopServiceAsync(other.Id);
+                    }
+                }
+            }
+
+            await StartQwenLockedAsync(onProgress, overrideModelFile: desired);
+            return $"http://127.0.0.1:{HubConfig.Current.QwenPort}/v1/chat/completions";
         }
-        else
+        finally
         {
-            // Free ComfyUI / other GPU services before loading Director LLM
+            _currentLlmStartStatus = null;
+            _llmLifecycleLock.Release();
+        }
+    }
+
+    public bool HasVisionForModel(string? modelFile)
+    {
+        if (string.IsNullOrWhiteSpace(modelFile)) return false;
+        if (FindMatchingMmprojForModel(modelFile) is not null) return true;
+        try
+        {
+            if (IsStrataCompatibleModelFile(modelFile) && Directory.Exists(HubConfig.LlmModelsDir))
+                return Directory.EnumerateFiles(HubConfig.LlmModelsDir, "*Vision*.strata").Any();
+        }
+        catch { }
+        return false;
+    }
+
+    /// <summary>
+    /// Non-destructive speculative preload (e.g. immediately on Alt+Space open):
+    /// loads the preferred LLM into VRAM/RAM while the user is speaking/typing,
+    /// but never kills an active ComfyUI generation or switches away from another loaded LLM.
+    /// </summary>
+    public async Task<PreloadLlmResult> PreloadLlmModelAsync(
+        string? preferredModelFile,
+        Action<string>? onProgress = null,
+        CancellationToken ct = default)
+    {
+        string desired = !string.IsNullOrWhiteSpace(preferredModelFile)
+            ? preferredModelFile.Trim()
+            : GetActiveLlmFileName();
+
+        var available = GetAvailableLlmModels();
+        bool hasAnyEngine = RuntimeInstaller.IsLlamaInstalled() || RuntimeInstaller.IsStrataInstalled();
+        if (available.Count == 0 || !hasAnyEngine)
+            return new PreloadLlmResult(false, "", false, "no_model");
+
+        var match = available.FirstOrDefault(m => m.FileName.Equals(desired, StringComparison.OrdinalIgnoreCase))
+                    ?? available[0];
+        desired = match.FileName;
+        bool hasVision = HasVisionForModel(desired);
+
+        await WaitForLlmLifecycleLockAsync(onProgress, ct);
+        try
+        {
+            var qwen = GetService("qwen");
+            if (await IsRunningAsync(qwen))
+            {
+                string? loadedModel = _lastStartedQwenModel ?? await QueryLoadedQwenModelNameAsync();
+                if (loadedModel is not null && loadedModel.Contains(Path.GetFileNameWithoutExtension(desired), StringComparison.OrdinalIgnoreCase))
+                    return new PreloadLlmResult(true, desired, hasVision, "already_running");
+
+                // Another model is currently loaded — do not destructively unload it on speculative open
+                return new PreloadLlmResult(false, desired, hasVision, "other_model_active");
+            }
+
+            // Do not kill an active ComfyUI / GPU service during speculative open
             foreach (var other in Services.Where(s => s.UsesGpu && s.Id != "qwen"))
             {
                 if (await IsRunningAsync(other))
-                {
-                    onProgress?.Invoke($"Освобождение GPU: остановка {other.Name}...");
-                    await StopServiceAsync(other.Id);
-                }
+                    return new PreloadLlmResult(false, desired, hasVision, "gpu_busy_other");
             }
-        }
 
-        await StartQwenAsync(onProgress, overrideModelFile: desired);
-        return $"http://127.0.0.1:{HubConfig.Current.QwenPort}/v1/chat/completions";
+            await StartQwenLockedAsync(onProgress, overrideModelFile: desired);
+            return new PreloadLlmResult(true, desired, hasVision, "loaded");
+        }
+        finally
+        {
+            _currentLlmStartStatus = null;
+            _llmLifecycleLock.Release();
+        }
     }
 
     public async Task<(string EndpointUrl, string ModelFile, bool HasVision)> EnsureLlmModelRunningAsync(
         string? preferredModelFile,
-        Action<string>? onProgress = null)
+        Action<string>? onProgress = null,
+        CancellationToken ct = default)
     {
         string desired = !string.IsNullOrWhiteSpace(preferredModelFile)
             ? preferredModelFile.Trim()
@@ -590,34 +676,71 @@ public sealed class AiServiceManager
         var match = available.FirstOrDefault(m => m.FileName.Equals(desired, StringComparison.OrdinalIgnoreCase))
                     ?? available[0];
         desired = match.FileName;
-        bool hasVision = FindMatchingMmprojForModel(desired) is not null
-            || (IsStrataCompatibleModelFile(desired) && Directory.EnumerateFiles(HubConfig.LlmModelsDir, "*Vision*.strata").Any());
+        bool hasVision = HasVisionForModel(desired);
 
-        var qwen = GetService("qwen");
-        bool qwenRunning = await IsRunningAsync(qwen);
-        if (qwenRunning)
+        await WaitForLlmLifecycleLockAsync(onProgress, ct);
+        try
         {
-            string? loadedModel = _lastStartedQwenModel ?? await QueryLoadedQwenModelNameAsync();
-            if (loadedModel is not null && loadedModel.Contains(Path.GetFileNameWithoutExtension(desired), StringComparison.OrdinalIgnoreCase))
-                return ($"http://127.0.0.1:{HubConfig.Current.QwenPort}/v1/chat/completions", desired, hasVision);
-
-            onProgress?.Invoke($"Переключение на модель ассистента ({FriendlyLlmName(desired)})...");
-            await StopServiceAsync("qwen");
-        }
-        else
-        {
-            foreach (var other in Services.Where(s => s.UsesGpu && s.Id != "qwen"))
+            var qwen = GetService("qwen");
+            bool qwenRunning = await IsRunningAsync(qwen);
+            if (qwenRunning)
             {
-                if (await IsRunningAsync(other))
+                string? loadedModel = _lastStartedQwenModel ?? await QueryLoadedQwenModelNameAsync();
+                if (loadedModel is not null && loadedModel.Contains(Path.GetFileNameWithoutExtension(desired), StringComparison.OrdinalIgnoreCase))
+                    return ($"http://127.0.0.1:{HubConfig.Current.QwenPort}/v1/chat/completions", desired, hasVision);
+
+                ReportLlmProgress(onProgress, $"Переключение на модель ассистента ({FriendlyLlmName(desired)})...");
+                await StopServiceAsync("qwen");
+            }
+            else
+            {
+                foreach (var other in Services.Where(s => s.UsesGpu && s.Id != "qwen"))
                 {
-                    onProgress?.Invoke($"Освобождение GPU: остановка {other.Name}...");
-                    await StopServiceAsync(other.Id);
+                    if (await IsRunningAsync(other))
+                    {
+                        ReportLlmProgress(onProgress, $"Освобождение GPU: остановка {other.Name}...");
+                        await StopServiceAsync(other.Id);
+                    }
                 }
             }
-        }
 
-        await StartQwenAsync(onProgress, overrideModelFile: desired);
-        return ($"http://127.0.0.1:{HubConfig.Current.QwenPort}/v1/chat/completions", desired, hasVision);
+            await StartQwenLockedAsync(onProgress, overrideModelFile: desired);
+            return ($"http://127.0.0.1:{HubConfig.Current.QwenPort}/v1/chat/completions", desired, hasVision);
+        }
+        finally
+        {
+            _currentLlmStartStatus = null;
+            _llmLifecycleLock.Release();
+        }
+    }
+
+    private async Task WaitForLlmLifecycleLockAsync(Action<string>? onProgress, CancellationToken ct)
+    {
+        if (_llmLifecycleLock.Wait(0))
+            return;
+
+        // Another caller (e.g. Alt+Space speculative preload) is already loading the LLM — mirror its live progress
+        string? cur = _currentLlmStartStatus;
+        onProgress?.Invoke(!string.IsNullOrWhiteSpace(cur) ? cur : "Модель загружается в память...");
+        Action<string>? forwarder = onProgress is not null ? msg => onProgress(msg) : null;
+        if (forwarder is not null)
+            LlmStartupProgress += forwarder;
+        try
+        {
+            await _llmLifecycleLock.WaitAsync(ct);
+        }
+        finally
+        {
+            if (forwarder is not null)
+                LlmStartupProgress -= forwarder;
+        }
+    }
+
+    private void ReportLlmProgress(Action<string>? onProgress, string msg)
+    {
+        _currentLlmStartStatus = msg;
+        try { onProgress?.Invoke(msg); } catch { }
+        try { LlmStartupProgress?.Invoke(msg); } catch { }
     }
 
     private static async Task<string?> QueryLoadedQwenModelNameAsync()
@@ -636,6 +759,21 @@ public sealed class AiServiceManager
 
     private async Task StartQwenAsync(Action<string>? onProgress, string? overrideModelFile = null)
     {
+        await WaitForLlmLifecycleLockAsync(onProgress, CancellationToken.None);
+        try
+        {
+            await StartQwenLockedAsync(onProgress, overrideModelFile);
+        }
+        finally
+        {
+            _currentLlmStartStatus = null;
+            _llmLifecycleLock.Release();
+        }
+    }
+
+    private async Task StartQwenLockedAsync(Action<string>? onProgress, string? overrideModelFile = null)
+    {
+        Action<string> progress = msg => ReportLlmProgress(onProgress, msg);
         var svc = GetService("qwen");
         if (await IsRunningAsync(svc)) return;
 
@@ -643,10 +781,15 @@ public sealed class AiServiceManager
         await HubAssistantService.StopAssistantServerAsync();
 
         string root = HubConfig.LlmRoot;
-        string activeFile = !string.IsNullOrWhiteSpace(overrideModelFile) ? overrideModelFile.Trim() : GetActiveLlmFileName();
+        string activeFile = Path.GetFileName(!string.IsNullOrWhiteSpace(overrideModelFile) ? overrideModelFile.Trim() : GetActiveLlmFileName());
+        if (string.IsNullOrWhiteSpace(activeFile) || activeFile is "." or "..")
+            throw new InvalidOperationException("Некорректное имя файла LLM-модели.");
         _lastStartedQwenModel = activeFile;
 
-        string modelPath = Path.Combine(HubConfig.LlmModelsDir, activeFile);
+        string modelsDir = Path.GetFullPath(HubConfig.LlmModelsDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        string modelPath = Path.GetFullPath(Path.Combine(modelsDir, activeFile));
+        if (!modelPath.StartsWith(modelsDir, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new InvalidOperationException($"Небезопасный путь модели: {activeFile}");
         if (!File.Exists(modelPath))
             throw new FileNotFoundException($"Файл модели не найден: {modelPath}. Скачай модель во вкладке «Модели и GPU».");
 
@@ -664,12 +807,12 @@ public sealed class AiServiceManager
 
         if (chosenEngine == "strata")
         {
-            await StartStrataServerAsync(svc, activeFile, modelPath, hwProfile, onProgress);
+            await StartStrataServerAsync(svc, activeFile, modelPath, hwProfile, progress);
             return;
         }
 
         _lastStartedLlmEngine = "llama";
-        onProgress?.Invoke($"Запуск llama-server ({FriendlyLlmName(activeFile)})...");
+        progress($"Запуск llama-server ({FriendlyLlmName(activeFile)})...");
         string runtimeDir = HubConfig.LlmRuntimeDir;
         string exe = RuntimeInstaller.FindLlamaExePath();
         if (string.IsNullOrEmpty(exe))
@@ -818,7 +961,7 @@ public sealed class AiServiceManager
             Path.Combine(logsDir, "server.err.log"),
             linuxEnv);
 
-        await WaitForHealthAsync(svc, TimeSpan.FromMinutes(5), onProgress);
+        await WaitForHealthAsync(svc, TimeSpan.FromMinutes(5), progress);
     }
 
     private async Task StartStrataServerAsync(
@@ -1779,23 +1922,50 @@ public sealed class AiServiceManager
         _ => "Вспомогательный файл модели"
     };
 
+    public static bool IsSafeHttpUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)) return false;
+        return uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            || uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool OpenSafeUrl(string? url)
+    {
+        if (!IsSafeHttpUrl(url)) return false;
+        OpenExternal(url!.Trim());
+        return true;
+    }
+
     public static void OpenExternal(string target)
     {
+        if (string.IsNullOrWhiteSpace(target)) return;
+        string trimmed = target.Trim();
+
+        // Block UNC paths (\\server\share) and non-HTTP/HTTPS URI schemes (e.g. file://, ms-msdt:, powershell:)
+        if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal))
+            return;
+
+        bool hasScheme = trimmed.Contains("://", StringComparison.Ordinal)
+            || (trimmed.IndexOf(':') is int c && c > 1 && trimmed[..c].All(ch => char.IsLetterOrDigit(ch) || ch is '+' or '-' or '.'));
+        if (hasScheme && !IsSafeHttpUrl(trimmed))
+            return;
+
         if (OperatingSystem.IsMacOS())
         {
             var psi = new ProcessStartInfo { FileName = "open", UseShellExecute = false };
-            psi.ArgumentList.Add(target);
+            psi.ArgumentList.Add(trimmed);
             Process.Start(psi);
             return;
         }
         if (OperatingSystem.IsLinux())
         {
             var psi = new ProcessStartInfo { FileName = "xdg-open", UseShellExecute = false };
-            psi.ArgumentList.Add(target);
+            psi.ArgumentList.Add(trimmed);
             Process.Start(psi);
             return;
         }
-        Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
+        Process.Start(new ProcessStartInfo { FileName = trimmed, UseShellExecute = true });
     }
 
     private static async Task<GpuMetrics?> QueryGpuAsync()

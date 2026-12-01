@@ -763,8 +763,14 @@ public sealed class RuntimeInstaller
         return dest;
     }
 
-    private static void ExtractZipFlattenSingleRoot(string zipPath, string destDir)
+    internal static void ExtractZipFlattenSingleRoot(string zipPath, string destDir)
     {
+        Directory.CreateDirectory(destDir);
+        string fullDest = Path.GetFullPath(destDir)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var pathCmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
         using var archive = ZipFile.OpenRead(zipPath);
         // Check if all entries share a single top-level directory
         var topFolders = archive.Entries
@@ -772,19 +778,25 @@ public sealed class RuntimeInstaller
             .Select(e => e.FullName.Split('/', '\\')[0])
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        bool stripTop = topFolders.Count == 1 && archive.Entries.All(e => e.FullName.Contains('/') || e.FullName.Contains('\\'));
+        bool stripTop = topFolders.Count == 1
+            && topFolders[0] != ".."
+            && topFolders[0] != "."
+            && archive.Entries.All(e => e.FullName.Contains('/') || e.FullName.Contains('\\'));
 
         foreach (var entry in archive.Entries)
         {
             if (string.IsNullOrEmpty(entry.Name)) continue; // directory entry
-            string rel = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+            string rel = entry.FullName.Replace('\\', '/').TrimStart('/');
             if (stripTop)
             {
-                int sep = rel.IndexOf(Path.DirectorySeparatorChar);
+                int sep = rel.IndexOf('/');
                 if (sep >= 0 && sep + 1 < rel.Length) rel = rel[(sep + 1)..];
             }
 
-            string target = Path.Combine(destDir, rel);
+            string target = Path.GetFullPath(Path.Combine(fullDest, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!target.StartsWith(fullDest, pathCmp))
+                throw new InvalidOperationException($"Обнаружен небезопасный путь в архиве (Zip-Slip): {entry.FullName}");
+
             string? dir = Path.GetDirectoryName(target);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             entry.ExtractToFile(target, overwrite: true);

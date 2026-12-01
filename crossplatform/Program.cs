@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -37,6 +38,8 @@ public static class Program
 
     private static readonly ConcurrentDictionary<string, ActiveJobState> Jobs = new();
     private static readonly ConcurrentDictionary<string, CancellationTokenSource> JobCts = new();
+    private static readonly string SessionToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+    private static readonly byte[] SessionTokenBytes = Encoding.ASCII.GetBytes(SessionToken);
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -50,16 +53,24 @@ public static class Program
         int port = ParsePortArg(args, 17900);
         bool noBrowser = args.Any(a => a.Equals("--no-browser", StringComparison.OrdinalIgnoreCase));
 
-        // Single-instance friendliness: if Brazhnichenko Hub is already running on this port, just open the browser!
+        // Single-instance friendliness: if Brazhnichenko Hub is already running on this port, open with its active session token!
         if (await IsAlreadyRunningAsync(port))
         {
             if (!noBrowser)
-                SafeOpenBrowser($"http://127.0.0.1:{port}");
+            {
+                string existingToken = ReadSavedSessionToken(port);
+                string targetUrl = string.IsNullOrEmpty(existingToken)
+                    ? $"http://127.0.0.1:{port}"
+                    : $"http://127.0.0.1:{port}/?token={Uri.EscapeDataString(existingToken)}";
+                SafeOpenBrowser(targetUrl);
+            }
             return;
         }
 
         if (!IsPortFree(port))
             port = FindFreePort(port + 1);
+
+        SaveSessionToken(port, SessionToken);
 
         string webRoot = ResolveWebRoot();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -79,6 +90,79 @@ public static class Program
 
         var app = builder.Build();
 
+        // Security hardening: block DNS Rebinding (Host check), CSRF (Origin/Sec-Fetch-Site),
+        // enforce session auth token on all /api/* routes (except /api/health), and set strict CSP headers.
+        string expectedHostIp = $"127.0.0.1:{port}";
+        string expectedHostLocal = $"localhost:{port}";
+        string expectedOriginIp = $"http://127.0.0.1:{port}";
+        string expectedOriginLocal = $"http://localhost:{port}";
+
+        app.Use(async (ctx, next) =>
+        {
+            string host = ctx.Request.Host.Value ?? "";
+            if (!host.Equals(expectedHostIp, StringComparison.OrdinalIgnoreCase) &&
+                !host.Equals(expectedHostLocal, StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await ctx.Response.WriteAsync("Forbidden Host");
+                return;
+            }
+
+            string origin = ctx.Request.Headers.Origin.ToString();
+            if (!string.IsNullOrEmpty(origin) &&
+                !origin.Equals(expectedOriginIp, StringComparison.OrdinalIgnoreCase) &&
+                !origin.Equals(expectedOriginLocal, StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await ctx.Response.WriteAsync("Forbidden Origin");
+                return;
+            }
+
+            string fetchSite = ctx.Request.Headers["Sec-Fetch-Site"].ToString();
+            if (fetchSite.Equals("cross-site", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await ctx.Response.WriteAsync("Cross-site requests blocked");
+                return;
+            }
+
+            ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            ctx.Response.Headers["X-Frame-Options"] = "DENY";
+            ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+            ctx.Response.Headers["Content-Security-Policy"] =
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'";
+
+            // Bootstrap HttpOnly SameSite=Strict cookie when UI is opened with ?token=<SessionToken>
+            string queryToken = ctx.Request.Query["token"].ToString();
+            if (!string.IsNullOrEmpty(queryToken) && IsValidSessionToken(queryToken))
+            {
+                ctx.Response.Cookies.Append("hub_auth", SessionToken, new CookieOptions
+                {
+                    HttpOnly = true,
+                    SameSite = SameSiteMode.Strict,
+                    Path = "/"
+                });
+            }
+
+            string path = ctx.Request.Path.Value ?? "";
+            if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
+                !path.Equals("/api/health", StringComparison.OrdinalIgnoreCase))
+            {
+                string headerToken = ctx.Request.Headers["X-Hub-Auth"].ToString();
+                string cookieToken = ctx.Request.Cookies["hub_auth"] ?? "";
+                if (!IsValidSessionToken(headerToken) &&
+                    !IsValidSessionToken(cookieToken) &&
+                    !IsValidSessionToken(queryToken))
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    await ctx.Response.WriteAsJsonAsync(new { error = "Unauthorized: missing or invalid X-Hub-Auth session token." });
+                    return;
+                }
+            }
+
+            await next();
+        });
+
         app.UseDefaultFiles();
         app.UseStaticFiles();
 
@@ -88,7 +172,7 @@ public static class Program
         _ = RunTelemetryLoopAsync(bgCts.Token);
 
         await app.StartAsync();
-        string url = $"http://127.0.0.1:{port}";
+        string url = $"http://127.0.0.1:{port}/?token={SessionToken}";
         Console.WriteLine($"Brazhnichenko Hub v{AppUpdateService.CurrentVersion} running at {url} ({RuntimeInformation.OSDescription})");
 
         if (!noBrowser)
@@ -96,6 +180,7 @@ public static class Program
 
         await app.WaitForShutdownAsync();
         bgCts.Cancel();
+        DeleteSessionTokenFile(port);
     }
 
     private static void MapApiRoutes(WebApplication app, int port)
@@ -674,7 +759,7 @@ public static class Program
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return Results.NotFound();
             string full = Path.GetFullPath(path);
             string[] allowedRoots = [HubConfig.ComfyOutputDir, HubConfig.StoriesRoot, LocalVoiceService.VoiceOutDir];
-            if (!allowedRoots.Any(r => !string.IsNullOrWhiteSpace(r) && full.StartsWith(Path.GetFullPath(r), StringComparison.OrdinalIgnoreCase)))
+            if (!allowedRoots.Any(r => IsPathInsideRoot(full, r)))
                 return Results.Forbid();
 
             string ext = Path.GetExtension(full).ToLowerInvariant();
@@ -716,7 +801,7 @@ public static class Program
         // ==================== SETTINGS, MCP & PROFILE BACKUP ====================
         app.MapGet("/api/settings", () => Results.Ok(new
         {
-            config = HubConfig.Current,
+            config = HubConfig.SanitizeForExternalOutput(HubConfig.Current),
             mcpJson = HubConfig.BuildClaudeDesktopMcpJson(),
             hfConnected = !string.IsNullOrWhiteSpace(HubConfig.GetHuggingFaceToken())
         }));
@@ -734,7 +819,7 @@ public static class Program
             cur.LlmReasoningBudget = updated.LlmReasoningBudget;
             cur.LlmIdleUnloadMinutes = updated.LlmIdleUnloadMinutes;
             HubConfig.Save();
-            return Results.Ok(new { ok = true, config = cur });
+            return Results.Ok(new { ok = true, config = HubConfig.SanitizeForExternalOutput(cur) });
         });
 
         app.MapPost("/api/settings/antiloop", () =>
@@ -749,7 +834,7 @@ public static class Program
             cur.LlmDryMultiplier = 0.5;
             cur.LlmReasoningBudget = 4096;
             HubConfig.Save();
-            return Results.Ok(new { ok = true, config = cur });
+            return Results.Ok(new { ok = true, config = HubConfig.SanitizeForExternalOutput(cur) });
         });
 
         app.MapPost("/api/hf/token", async (HfTokenRequest req, CancellationToken ct) =>
@@ -1017,6 +1102,53 @@ public static class Program
         for (int p = start; p < start + 50; p++)
             if (IsPortFree(p)) return p;
         return 0;
+    }
+
+    private static bool IsValidSessionToken(string? candidate)
+    {
+        if (string.IsNullOrEmpty(candidate) || candidate.Length != SessionToken.Length)
+            return false;
+        return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(candidate), SessionTokenBytes);
+    }
+
+    private static string SessionTokenPath(int port) =>
+        Path.Combine(HubConfig.ConfigDir, $"crossplatform-{port}.token");
+
+    private static void SaveSessionToken(int port, string token)
+    {
+        try
+        {
+            string path = SessionTokenPath(port);
+            HubConfig.AtomicWriteText(path, token);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        catch { }
+    }
+
+    private static string ReadSavedSessionToken(int port)
+    {
+        try { return (HubConfig.ReadAllTextShared(SessionTokenPath(port)) ?? "").Trim(); }
+        catch { return ""; }
+    }
+
+    private static void DeleteSessionTokenFile(int port)
+    {
+        try
+        {
+            string p = SessionTokenPath(port);
+            if (File.Exists(p)) File.Delete(p);
+        }
+        catch { }
+    }
+
+    private static bool IsPathInsideRoot(string fullPath, string? rootDir)
+    {
+        if (string.IsNullOrWhiteSpace(rootDir)) return false;
+        string root = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return fullPath.StartsWith(root, cmp);
     }
 
     private static void SafeOpenBrowser(string url)

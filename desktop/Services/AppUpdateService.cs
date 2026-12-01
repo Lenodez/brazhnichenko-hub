@@ -34,9 +34,51 @@ public sealed class AppUpdateService
         }
     }
 
-    private static bool IsGitHubMode(string url) =>
-        url.Contains("github.com/", StringComparison.OrdinalIgnoreCase)
-        || url.Contains("api.github.com/", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Internal test hook only: production builds strictly require HTTPS for all update URLs.
+    /// </summary>
+    internal static bool AllowLoopbackHttpForTests { get; set; }
+
+    internal static bool IsGitHubMode(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        if (!uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return false;
+        string host = uri.Host;
+        return host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("release-assets.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("github-releases.githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static void ValidateUpdateUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            throw new InvalidOperationException($"Некорректный URL обновления: {url}");
+
+        if (uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (AllowLoopbackHttpForTests
+            && uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            && uri.IsLoopback)
+            return;
+
+        throw new InvalidOperationException("Обновления разрешены только по защищённому протоколу HTTPS.");
+    }
+
+    internal static bool IsValidSha256Hex(string? sha)
+    {
+        if (string.IsNullOrWhiteSpace(sha)) return false;
+        string s = sha.Trim();
+        if (s.Length != 64) return false;
+        foreach (char c in s)
+        {
+            bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!hex) return false;
+        }
+        return true;
+    }
 
     private static string EffectiveToken => (HubConfig.Current.UpdateServerToken ?? "").Trim();
 
@@ -53,46 +95,95 @@ public sealed class AppUpdateService
         }
     }
 
-    private static HttpClient CreateHttpClient(TimeSpan timeout, bool includeCustomToken)
+    private static HttpClient CreateHttpClient(TimeSpan timeout)
     {
         string expectedPin = EffectiveCertSha256;
-        string token = includeCustomToken ? EffectiveToken : "";
 
         var handler = new SocketsHttpHandler
         {
             ConnectTimeout = TimeSpan.FromSeconds(8),
-            AllowAutoRedirect = true,
+            // Manual redirect handling prevents cross-host X-Hub-Token leakage and HTTPS->HTTP downgrade
+            AllowAutoRedirect = false,
             SslOptions = new System.Net.Security.SslClientAuthenticationOptions
             {
                 RemoteCertificateValidationCallback = (_, cert, _, sslErrors) =>
                 {
                     if (cert is null) return false;
-                    if (sslErrors == System.Net.Security.SslPolicyErrors.None)
-                        return true;
-                    if (expectedPin.Equals("trust", StringComparison.OrdinalIgnoreCase) || expectedPin == "*")
-                        return true;
+
+                    // When a certificate SHA-256 pin is configured, ALWAYS enforce it first!
                     if (!string.IsNullOrWhiteSpace(expectedPin))
                     {
                         using var x509 = new X509Certificate2(cert);
                         string fp = x509.GetCertHashString(HashAlgorithmName.SHA256);
                         return string.Equals(fp, expectedPin, StringComparison.OrdinalIgnoreCase);
                     }
-                    return false;
+
+                    return sslErrors == System.Net.Security.SslPolicyErrors.None;
                 }
             }
         };
 
         var http = new HttpClient(handler) { Timeout = timeout };
-        if (!string.IsNullOrWhiteSpace(token))
-            http.DefaultRequestHeaders.Add("X-Hub-Token", token);
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"BrazhnichenkoHub/{CurrentVersion}");
         return http;
+    }
+
+    private static async Task<HttpResponseMessage> SendWithSafeRedirectsAsync(
+        HttpClient http,
+        string initialUrl,
+        bool includeCustomToken,
+        string? acceptHeader,
+        HttpCompletionOption completionOption,
+        CancellationToken ct)
+    {
+        ValidateUpdateUrl(initialUrl);
+        var currentUri = new Uri(initialUrl, UriKind.Absolute);
+        string initialHost = currentUri.Host;
+        string token = includeCustomToken ? EffectiveToken : "";
+
+        for (int hops = 0; hops < 8; hops++)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, currentUri);
+            if (!string.IsNullOrWhiteSpace(acceptHeader))
+                req.Headers.Accept.ParseAdd(acceptHeader);
+
+            // Never leak X-Hub-Token across hosts on redirects
+            if (!string.IsNullOrWhiteSpace(token)
+                && currentUri.Host.Equals(initialHost, StringComparison.OrdinalIgnoreCase))
+            {
+                req.Headers.Add("X-Hub-Token", token);
+            }
+
+            var resp = await http.SendAsync(req, completionOption, ct);
+            int code = (int)resp.StatusCode;
+            if (code is 301 or 302 or 303 or 307 or 308 && resp.Headers.Location is not null)
+            {
+                var nextUri = resp.Headers.Location.IsAbsoluteUri
+                    ? resp.Headers.Location
+                    : new Uri(currentUri, resp.Headers.Location);
+                resp.Dispose();
+                ValidateUpdateUrl(nextUri.AbsoluteUri);
+                currentUri = nextUri;
+                continue;
+            }
+            return resp;
+        }
+
+        throw new InvalidOperationException("Слишком много перенаправлений при обращении к серверу обновлений.");
     }
 
     public async Task<UpdateCheckResult> CheckForUpdateAsync(CancellationToken ct = default)
     {
         string cur = CurrentVersion;
         string baseUrl = EffectiveServerBaseUrl;
+        try
+        {
+            ValidateUpdateUrl(baseUrl);
+        }
+        catch (Exception ex)
+        {
+            return new UpdateCheckResult(false, false, cur, cur, "", "", "", 0, "", ex.Message);
+        }
         return IsGitHubMode(baseUrl)
             ? await CheckGitHubReleaseAsync(baseUrl, cur, ct)
             : await CheckCustomServerAsync(baseUrl, cur, ct);
@@ -103,9 +194,11 @@ public sealed class AppUpdateService
         try
         {
             string apiUrl = ResolveGitHubLatestApi(baseUrl);
-            using var http = CreateHttpClient(TimeSpan.FromSeconds(10), includeCustomToken: false);
-            http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-            using var resp = await http.GetAsync(apiUrl, ct);
+            using var http = CreateHttpClient(TimeSpan.FromSeconds(10));
+            using var resp = await SendWithSafeRedirectsAsync(
+                http, apiUrl, includeCustomToken: false,
+                acceptHeader: "application/vnd.github+json",
+                HttpCompletionOption.ResponseContentRead, ct);
             resp.EnsureSuccessStatusCode();
             string json = await resp.Content.ReadAsStringAsync(ct);
 
@@ -153,8 +246,12 @@ public sealed class AppUpdateService
 
     private static string ResolveGitHubLatestApi(string url)
     {
-        if (url.Contains("api.github.com/repos/", StringComparison.OrdinalIgnoreCase))
+        if (Uri.TryCreate(url, UriKind.Absolute, out var apiUri)
+            && apiUri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase)
+            && apiUri.AbsolutePath.StartsWith("/repos/", StringComparison.OrdinalIgnoreCase))
+        {
             return url.EndsWith("/releases/latest", StringComparison.OrdinalIgnoreCase) ? url : url.TrimEnd('/') + "/releases/latest";
+        }
 
         // Convert https://github.com/{owner}/{repo}[/...] -> https://api.github.com/repos/{owner}/{repo}/releases/latest
         var uri = new Uri(url);
@@ -167,8 +264,11 @@ public sealed class AppUpdateService
     {
         try
         {
-            using var http = CreateHttpClient(TimeSpan.FromSeconds(8), includeCustomToken: true);
-            using var resp = await http.GetAsync($"{baseUrl}/latest.json", ct);
+            using var http = CreateHttpClient(TimeSpan.FromSeconds(8));
+            using var resp = await SendWithSafeRedirectsAsync(
+                http, $"{baseUrl}/latest.json", includeCustomToken: true,
+                acceptHeader: "application/json",
+                HttpCompletionOption.ResponseContentRead, ct);
             resp.EnsureSuccessStatusCode();
             string json = await resp.Content.ReadAsStringAsync(ct);
 
@@ -201,50 +301,64 @@ public sealed class AppUpdateService
         IProgress<double>? progress = null,
         CancellationToken ct = default)
     {
+        ValidateUpdateUrl(info.DownloadUrl);
+        if (!IsValidSha256Hex(info.Sha256))
+            throw new InvalidOperationException("Отсутствует или некорректна контрольная сумма SHA-256 обновления — установка заблокирована ради безопасности.");
+
         string updatesDir = Path.Combine(HubConfig.ConfigDir, "updates");
         Directory.CreateDirectory(updatesDir);
 
         string safeVer = string.Concat(info.LatestVersion.Where(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_'));
+        if (string.IsNullOrWhiteSpace(safeVer)) safeVer = "latest";
         string finalPath = Path.Combine(updatesDir, $"LocalAIHub-Setup-{safeVer}.exe");
         string partPath = finalPath + ".part";
 
         bool custom = !IsGitHubMode(info.DownloadUrl);
-        using var http = CreateHttpClient(TimeSpan.FromMinutes(3), includeCustomToken: custom);
-        using var resp = await http.GetAsync(info.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var http = CreateHttpClient(TimeSpan.FromMinutes(3));
+        using var resp = await SendWithSafeRedirectsAsync(
+            http, info.DownloadUrl, includeCustomToken: custom,
+            acceptHeader: "application/octet-stream",
+            HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
 
         long total = resp.Content.Headers.ContentLength ?? info.SizeBytes;
-        await using (var src = await resp.Content.ReadAsStreamAsync(ct))
-        await using (var dst = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+        try
         {
-            byte[] buf = new byte[81920];
-            long received = 0;
-            int read;
-            while ((read = await src.ReadAsync(buf, ct)) > 0)
+            await using (var src = await resp.Content.ReadAsStreamAsync(ct))
+            await using (var dst = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
             {
-                await dst.WriteAsync(buf.AsMemory(0, read), ct);
-                received += read;
-                if (total > 0)
-                    progress?.Report(Math.Clamp(received * 100.0 / total, 0, 100));
+                byte[] buf = new byte[81920];
+                long received = 0;
+                int read;
+                while ((read = await src.ReadAsync(buf, ct)) > 0)
+                {
+                    await dst.WriteAsync(buf.AsMemory(0, read), ct);
+                    received += read;
+                    if (total > 0)
+                        progress?.Report(Math.Clamp(received * 100.0 / total, 0, 100));
+                }
             }
-        }
 
-        if (!string.IsNullOrWhiteSpace(info.Sha256))
+            await using (var fs = new FileStream(partPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                byte[] hash = await SHA256.HashDataAsync(fs, ct);
+                string actual = Convert.ToHexString(hash);
+                if (!string.Equals(actual, info.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException("Ошибка проверки SHA-256 скачанного обновления! Файл удалён ради безопасности.");
+                }
+            }
+
+            if (File.Exists(finalPath)) File.Delete(finalPath);
+            File.Move(partPath, finalPath);
+            progress?.Report(100);
+            return finalPath;
+        }
+        catch
         {
-            await using var fs = new FileStream(partPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            byte[] hash = await SHA256.HashDataAsync(fs, ct);
-            string actual = Convert.ToHexString(hash);
-            if (!string.Equals(actual, info.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
-            {
-                try { File.Delete(partPath); } catch { }
-                throw new InvalidOperationException("Ошибка проверки SHA-256 скачанного обновления! Файл удалён ради безопасности.");
-            }
+            try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+            throw;
         }
-
-        if (File.Exists(finalPath)) File.Delete(finalPath);
-        File.Move(partPath, finalPath);
-        progress?.Report(100);
-        return finalPath;
     }
 
     public static void LaunchAutoUpdater(string installerExePath)

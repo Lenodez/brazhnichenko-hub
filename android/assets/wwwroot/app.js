@@ -1,3 +1,56 @@
+// Session authentication bootstrap (X-Hub-Auth against DNS Rebinding / cross-app access)
+const __HUB_AUTH_TOKEN = (() => {
+  try {
+    const p = new URLSearchParams(window.location.search);
+    const t = p.get('token') || (window.AndroidHub && window.AndroidHub.getAuthToken && window.AndroidHub.getAuthToken()) || sessionStorage.getItem('hub_auth_token') || '';
+    if (t) {
+      sessionStorage.setItem('hub_auth_token', t);
+      if (p.has('token')) {
+        p.delete('token');
+        const q = p.toString();
+        history.replaceState(null, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
+      }
+    }
+    return t;
+  } catch { return ''; }
+})();
+
+const __origFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+  const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+  if (__HUB_AUTH_TOKEN && (urlStr.startsWith('/api/') || urlStr.startsWith(window.location.origin + '/api/'))) {
+    const nextInit = Object.assign({}, init || {});
+    const headers = new Headers(nextInit.headers || (input instanceof Request ? input.headers : undefined));
+    if (!headers.has('X-Hub-Auth')) headers.set('X-Hub-Auth', __HUB_AUTH_TOKEN);
+    nextInit.headers = headers;
+    return __origFetch(input, nextInit);
+  }
+  return __origFetch(input, init);
+};
+
+document.addEventListener('click', (e) => {
+  const el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'code-wrap') toggleCodeWrap(el);
+  else if (act === 'code-copy') copyCodeBlock(Number(el.dataset.a));
+  else if (act === 'retry-job') retryJob(el.dataset.a, el.dataset.b);
+  else if (act === 'cancel-job') cancelJob(el.dataset.a);
+  else if (act === 'delete-model') deleteModel(el.dataset.a);
+  else if (act === 'install-model') installModel(el.dataset.a);
+  else if (act === 'hf-files') showHfFiles(el.dataset.a);
+  else if (act === 'hf-dl') dlHfFile(el.dataset.a, el.dataset.b);
+  else if (act === 'select-session') selectSession(el.dataset.a);
+  else if (act === 'ctx-drawer') toggleCtxDrawer(true);
+  else if (act === 'copy-msg') copyMsg(Number(el.dataset.a));
+  else if (act === 'speak-msg') speakText(Number(el.dataset.a));
+  else if (act === 'share-msg') shareMsg(Number(el.dataset.a));
+  else if (act === 'switch-view') switchView(el.dataset.a);
+  else if (act === 'stt-select') selectSttModel(el.dataset.a);
+  else if (act === 'stt-delete') deleteSttModel(el.dataset.a);
+  else if (act === 'stt-dl') downloadSttModel(el.dataset.a);
+});
+
 let sessions = [];
 let activeSessionId = null;
 let attachedImg = null;
@@ -100,9 +153,12 @@ function initWebSearchToggle() {
 function renderSourcesHtml(items, provider) {
   if (!items || !items.length) return '';
   const rows = items.map((it, idx) => {
+    const rawUrl = String(it.url || '').trim();
+    const safeHref = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
     let host = '';
-    try { host = new URL(it.url).hostname.replace(/^www\./, ''); } catch (e) { }
-    return `<a class="source-link" href="${esc(it.url)}" target="_blank" rel="noopener"><span class="src-idx mono">[${idx + 1}]</span><span class="src-title">${esc(it.title || it.url)}</span>${host ? `<span class="src-host mono">${esc(host)}</span>` : ''}</a>`;
+    try { if (safeHref) host = new URL(safeHref).hostname.replace(/^www\./, ''); } catch (e) { }
+    if (!safeHref) return `<span class="source-link"><span class="src-idx mono">[${idx + 1}]</span><span class="src-title">${esc(it.title || rawUrl)}</span></span>`;
+    return `<a class="source-link" href="${esc(safeHref)}" target="_blank" rel="noopener noreferrer"><span class="src-idx mono">[${idx + 1}]</span><span class="src-title">${esc(it.title || safeHref)}</span>${host ? `<span class="src-host mono">${esc(host)}</span>` : ''}</a>`;
   }).join('');
   const prov = provider ? ` · ${esc(provider)}` : '';
   return `<details class="sources-box"><summary>Источники (${items.length})${prov}</summary><div class="sources-list">${rows}</div></details>`;
@@ -381,7 +437,7 @@ function buildCodeBlockHtml(lang, code) {
   codeBlockStore.push(cleanCode);
   const label = lang ? esc(lang) : 'code';
   const highlighted = highlightCode(cleanCode, lang);
-  return `<div class="code-wrap"><div class="code-bar"><span class="mono code-lang">${label}</span><div class="row"><button class="btn sm" onclick="toggleCodeWrap(this)">В 1 строку</button><button class="btn sm" onclick="copyCodeBlock(${storeIdx})">Копия</button></div></div><pre><code>${highlighted}</code></pre></div>`;
+  return `<div class="code-wrap"><div class="code-bar"><span class="mono code-lang">${label}</span><div class="row"><button class="btn sm" data-act="code-wrap">В 1 строку</button><button class="btn sm" data-act="code-copy" data-a="${storeIdx}">Копия</button></div></div><pre><code>${highlighted}</code></pre></div>`;
 }
 
 function formatInlineMd(text) {
@@ -626,8 +682,8 @@ async function pollStatus() {
           <div style="font-size:12px;"><strong>${esc(j.title)}</strong> · ${esc(j.stage)}</div>
           <div class="row">
             <span class="mono" style="font-size:12px;">${j.percent}%${j.speedMBs > 0 ? ' · ' + j.speedMBs + ' МБ/с' : ''}</span>
-            ${j.status === 'error' && j.retryModelId ? `<button class="btn ok sm" onclick="retryJob('${j.id}','${esc(j.retryModelId)}')">Докачать</button>` : ''}
-            <button class="btn danger sm" onclick="cancelJob('${j.id}')">×</button>
+            ${j.status === 'error' && j.retryModelId ? `<button class="btn ok sm" data-act="retry-job" data-a="${esc(j.id)}" data-b="${esc(j.retryModelId)}">Докачать</button>` : ''}
+            <button class="btn danger sm" data-act="cancel-job" data-a="${esc(j.id)}">×</button>
           </div>
         </div>
         <div class="bar-track"><div class="bar-fill" style="width:${j.percent}%;background:${j.status === 'error' ? 'var(--red)' : 'var(--green)'}"></div></div>
@@ -692,8 +748,8 @@ function renderCatalogGrid() {
       <div class="row" style="justify-content:space-between;margin-top:auto;">
         <span class="muted">${esc(m.tag)}</span>
         ${m.installed
-          ? `<button class="btn danger sm" onclick="deleteModel('${m.id}')">Удалить</button>`
-          : `<button class="btn primary sm" onclick="installModel('${m.id}')">Скачать (${m.missingGB} ГБ)</button>`}
+          ? `<button class="btn danger sm" data-act="delete-model" data-a="${esc(m.id)}">Удалить</button>`
+          : `<button class="btn primary sm" data-act="install-model" data-a="${esc(m.id)}">Скачать (${m.missingGB} ГБ)</button>`}
       </div>
     </div>
   `).join('');
@@ -734,7 +790,7 @@ async function searchHf() {
     <div class="card">
       <div class="row" style="justify-content:space-between;">
         <div style="min-width:0;"><strong style="word-break:break-all;">${esc(r.repoId)}</strong><div class="muted">Скачиваний: ${r.downloads} · Лайков: ${r.likes}</div></div>
-        <button class="btn primary sm" onclick="showHfFiles('${esc(r.repoId)}')">Файлы</button>
+        <button class="btn primary sm" data-act="hf-files" data-a="${esc(r.repoId)}">Файлы</button>
       </div>
       <div id="hff-${esc(r.repoId).replace(/[^a-zA-Z0-9]/g, '_')}" style="display:none;flex-direction:column;gap:5px;"></div>
     </div>
@@ -752,7 +808,7 @@ async function showHfFiles(repoId) {
       <span class="mono" style="font-size:11px;word-break:break-all;">${esc(f.path)}</span>
       <div class="row">
         <span class="pill mono">${(f.sizeBytes / 1073741824).toFixed(2)} ГБ</span>
-        <button class="btn ok sm" onclick="dlHfFile('${esc(repoId)}','${esc(f.path)}')">Скачать</button>
+        <button class="btn ok sm" data-act="hf-dl" data-a="${esc(repoId)}" data-b="${esc(f.path)}">Скачать</button>
       </div>
     </div>
   `).join('') || '<div class="muted">Нет .gguf файлов</div>';
@@ -829,7 +885,7 @@ function renderSessions() {
   const el = document.getElementById('sessionList');
   if (!el) return;
   el.innerHTML = sessions.map(s =>
-    `<div class="session-item ${s.id === activeSessionId ? 'active' : ''}" onclick="selectSession('${s.id}')">${esc(s.title)}</div>`
+    `<div class="session-item ${s.id === activeSessionId ? 'active' : ''}" data-act="select-session" data-a="${esc(s.id)}">${esc(s.title)}</div>`
   ).join('');
 }
 
@@ -1002,7 +1058,7 @@ function renderMessages() {
   }
 
   const memHtml = (s && s.memorySummary && s.memorySummary.trim())
-    ? `<details class="mem-card"><summary>Сжатая память${s.compactedCount ? ` (${s.compactedCount} сообщ.)` : ''}</summary><div class="mem-body">${renderMarkdown(s.memorySummary)}</div><div class="row" style="margin-top:6px;"><button class="btn sm" onclick="toggleCtxDrawer(true)">Редактировать</button></div></details>`
+    ? `<details class="mem-card"><summary>Сжатая память${s.compactedCount ? ` (${s.compactedCount} сообщ.)` : ''}</summary><div class="mem-body">${renderMarkdown(s.memorySummary)}</div><div class="row" style="margin-top:6px;"><button class="btn sm" data-act="ctx-drawer">Редактировать</button></div></details>`
     : '';
 
   if (!s || !s.messages || !s.messages.length) {
@@ -1041,9 +1097,9 @@ function renderMessages() {
         <div class="msg-foot">
           <span class="msg-meta mono">${esc(metaText)}</span>
           <div class="msg-acts">
-            <button class="msg-act-btn" title="Копировать" aria-label="Копировать" onclick="copyMsg(${idx})">${SVG_COPY}</button>
-            <button class="msg-act-btn" title="Озвучить" aria-label="Озвучить" onclick="speakText(${idx})">${SVG_SPEAK}</button>
-            <button class="msg-act-btn" title="Поделиться" aria-label="Поделиться" onclick="shareMsg(${idx})">${SVG_SHARE}</button>
+            <button class="msg-act-btn" title="Копировать" aria-label="Копировать" data-act="copy-msg" data-a="${idx}">${SVG_COPY}</button>
+            <button class="msg-act-btn" title="Озвучить" aria-label="Озвучить" data-act="speak-msg" data-a="${idx}">${SVG_SPEAK}</button>
+            <button class="msg-act-btn" title="Поделиться" aria-label="Поделиться" data-act="share-msg" data-a="${idx}">${SVG_SHARE}</button>
           </div>
         </div>
       </div>
@@ -1441,7 +1497,7 @@ async function sendChat(opts) {
         }
         else if (ev.type === 'vision_missing') {
           aEl.className = 'msg warn';
-          ans.innerHTML = `${esc(ev.data)}<div class="row" style="margin-top:8px;"><button class="btn primary sm" onclick="switchView('models')">Открыть Vision-модели</button></div>`;
+          ans.innerHTML = `${esc(ev.data)}<div class="row" style="margin-top:8px;"><button class="btn primary sm" data-act="switch-view" data-a="models">Открыть Vision-модели</button></div>`;
         }
         else if (ev.type === 'error') { aEl.className = 'msg warn'; ans.textContent = 'Ошибка: ' + ev.data; }
         else if (ev.type === 'done') {
@@ -1634,9 +1690,9 @@ async function loadSttStatus() {
             ${m.installed
               ? `${m.active
                   ? '<span class="pill ok">Активна ✓</span>'
-                  : `<button class="btn ok sm" onclick="selectSttModel('${esc(m.id)}')">Выбрать</button>`}
-                 <button class="btn danger sm" onclick="deleteSttModel('${esc(m.id)}')">Удалить</button>`
-              : `<button class="btn primary sm" onclick="downloadSttModel('${esc(m.id)}')">Скачать (${m.sizeMB} МБ)</button>`}
+                  : `<button class="btn ok sm" data-act="stt-select" data-a="${esc(m.id)}">Выбрать</button>`}
+                 <button class="btn danger sm" data-act="stt-delete" data-a="${esc(m.id)}">Удалить</button>`
+              : `<button class="btn primary sm" data-act="stt-dl" data-a="${esc(m.id)}">Скачать (${m.sizeMB} МБ)</button>`}
           </div>
         </div>
       `).join('');

@@ -75,7 +75,7 @@ import java.util.Locale;
  */
 public class HubAssistSession extends VoiceInteractionSession {
     private static final String TAG = "HubAssist";
-    private static final String HUB_BASE = "http://127.0.0.1:" + LocalHubServer.PORT;
+    private static String getHubBase() { return "http://127.0.0.1:" + LocalHubServer.getBoundPort(); }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -701,12 +701,13 @@ public class HubAssistSession extends VoiceInteractionSession {
         new Thread(() -> {
             for (int attempt = 0; attempt < 15 && sessionVisible; attempt++) {
                 try {
-                    HttpURLConnection c = (HttpURLConnection) new URL(HUB_BASE + "/api/llm/warmup").openConnection();
+                    HttpURLConnection c = (HttpURLConnection) new URL(getHubBase() + "/api/llm/warmup").openConnection();
                     c.setRequestMethod("POST");
                     c.setDoOutput(true);
                     c.setConnectTimeout(600);
                     c.setReadTimeout(1200);
                     c.setRequestProperty("Content-Type", "application/json");
+                    c.setRequestProperty("X-Hub-Auth", LocalHubServer.getAuthToken());
                     JSONObject body = new JSONObject();
                     if (!configuredAssistModel.isEmpty()) body.put("modelFile", configuredAssistModel);
                     byte[] b = body.toString().getBytes(StandardCharsets.UTF_8);
@@ -723,7 +724,8 @@ public class HubAssistSession extends VoiceInteractionSession {
     private void pollEngineStatusAsync() {
         new Thread(() -> {
             try {
-                HttpURLConnection c = (HttpURLConnection) new URL(HUB_BASE + "/api/status").openConnection();
+                HttpURLConnection c = (HttpURLConnection) new URL(getHubBase() + "/api/status").openConnection();
+                c.setRequestProperty("X-Hub-Auth", LocalHubServer.getAuthToken());
                 c.setConnectTimeout(500);
                 c.setReadTimeout(700);
                 if (c.getResponseCode() != 200) {
@@ -1076,13 +1078,14 @@ public class HubAssistSession extends VoiceInteractionSession {
                     }
                 }
 
-                conn = (HttpURLConnection) new URL(HUB_BASE + "/api/chat/stream").openConnection();
+                conn = (HttpURLConnection) new URL(getHubBase() + "/api/chat/stream").openConnection();
                 activeStreamConn = conn;
                 conn.setRequestMethod("POST");
                 conn.setDoOutput(true);
                 conn.setConnectTimeout(10000);
                 conn.setReadTimeout(0);
                 conn.setRequestProperty("Content-Type", "application/json");
+                conn.setRequestProperty("X-Hub-Auth", LocalHubServer.getAuthToken());
                 byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
                 try (OutputStream os = conn.getOutputStream()) { os.write(bytes); }
 

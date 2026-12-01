@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Builds Brazhnichenko Hub, computes SHA-256, uploads versioned installer to VPS release storage, and atomically updates latest.json.
 .EXAMPLE

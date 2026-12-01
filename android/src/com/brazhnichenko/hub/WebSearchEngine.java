@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -368,28 +369,94 @@ public final class WebSearchEngine {
         return list;
     }
 
-    private static SearchResult fetchUrlExcerpt(String url) {
+    private static boolean isPrivateOrDisallowedAddress(InetAddress addr) {
+        if (addr == null) return true;
+        if (addr.isAnyLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress()
+                || addr.isSiteLocalAddress() || addr.isMulticastAddress()) {
+            return true;
+        }
+        byte[] b = addr.getAddress();
+        if (b == null) return true;
+        if (b.length == 4) {
+            int b0 = b[0] & 0xFF;
+            int b1 = b[1] & 0xFF;
+            if (b0 == 0 || b0 == 10 || b0 == 127 || b0 >= 224) return true;
+            if (b0 == 169 && b1 == 254) return true;
+            if (b0 == 172 && b1 >= 16 && b1 <= 31) return true;
+            if (b0 == 192 && b1 == 168) return true;
+            if (b0 == 100 && b1 >= 64 && b1 <= 127) return true; // CGNAT
+            return false;
+        }
+        if (b.length == 16) {
+            int b0 = b[0] & 0xFF;
+            if ((b0 & 0xFE) == 0xFC) return true; // fc00::/7 Unique Local
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean isSafePublicUrl(URL u) {
+        if (u == null) return false;
+        String proto = u.getProtocol();
+        if (!"http".equalsIgnoreCase(proto) && !"https".equalsIgnoreCase(proto)) return false;
+        String host = u.getHost();
+        if (host == null || host.isEmpty()) return false;
+        String lower = host.toLowerCase(Locale.ROOT);
+        if ("localhost".equals(lower) || lower.endsWith(".localhost")
+                || lower.endsWith(".local") || lower.endsWith(".internal")) {
+            return false;
+        }
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(4500);
-            c.setReadTimeout(5500);
-            c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", DESKTOP_UA);
-            if (c.getResponseCode() == 200) {
-                String html = readStream(c.getInputStream(), 180 * 1024);
-                String title = stripHtml(extractXmlTag(html, "title"));
-                String cleaned = html
-                        .replaceAll("(?is)<script[^>]*>.*?</script>", " ")
-                        .replaceAll("(?is)<style[^>]*>.*?</style>", " ")
-                        .replaceAll("(?is)<noscript[^>]*>.*?</noscript>", " ");
-                String text = stripHtml(cleaned);
-                if (text.length() > 1400) text = text.substring(0, 1400) + "…";
-                if (text.length() >= 60) {
-                    return new SearchResult(title.isEmpty() ? url : title, url, text, "");
-                }
+            InetAddress[] addrs = InetAddress.getAllByName(host);
+            if (addrs == null || addrs.length == 0) return false;
+            for (InetAddress a : addrs) {
+                if (isPrivateOrDisallowedAddress(a)) return false;
             }
-            c.disconnect();
-        } catch (Exception ignored) { }
+            return true;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private static SearchResult fetchUrlExcerpt(String url) {
+        HttpURLConnection c = null;
+        try {
+            URL current = new URL(url);
+            for (int hop = 0; hop < 4; hop++) {
+                if (!isSafePublicUrl(current)) return null;
+                c = (HttpURLConnection) current.openConnection();
+                c.setConnectTimeout(4500);
+                c.setReadTimeout(5500);
+                c.setInstanceFollowRedirects(false);
+                c.setRequestProperty("User-Agent", DESKTOP_UA);
+                int rc = c.getResponseCode();
+                if (rc == 301 || rc == 302 || rc == 303 || rc == 307 || rc == 308) {
+                    String loc = c.getHeaderField("Location");
+                    c.disconnect();
+                    c = null;
+                    if (loc == null || loc.isEmpty()) return null;
+                    current = new URL(current, loc);
+                    continue;
+                }
+                if (rc == 200) {
+                    String html = readStream(c.getInputStream(), 180 * 1024);
+                    String title = stripHtml(extractXmlTag(html, "title"));
+                    String cleaned = html
+                            .replaceAll("(?is)<script[^>]*>.*?</script>", " ")
+                            .replaceAll("(?is)<style[^>]*>.*?</style>", " ")
+                            .replaceAll("(?is)<noscript[^>]*>.*?</noscript>", " ");
+                    String text = stripHtml(cleaned);
+                    if (text.length() > 1400) text = text.substring(0, 1400) + "…";
+                    if (text.length() >= 60) {
+                        return new SearchResult(title.isEmpty() ? url : title, current.toString(), text, "");
+                    }
+                }
+                break;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) try { c.disconnect(); } catch (Exception ignored) { }
+        }
         return null;
     }
 

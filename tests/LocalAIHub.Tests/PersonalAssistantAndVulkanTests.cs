@@ -391,4 +391,26 @@ public sealed class PersonalAssistantAndVulkanTests : IDisposable
         // Explicit web search triggers even if checkbox is off
         Assert.True(AssistantActionRouter.ShouldRunWebSearch("погода в Питере", AssistantIntentKind.WebSearch, webCheckboxEnabled: false));
     }
+
+    [Fact]
+    public async Task PreloadLlmModelAsync_ReturnsNoModelGracefullyWhenEmptyRoot()
+    {
+        string tmpRoot = Path.Combine(Path.GetTempPath(), "LocalAIHub_PreloadTest_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmpRoot);
+        string prevRoot = HubConfig.Current.LlmRoot;
+        try
+        {
+            HubConfig.Current.LlmRoot = tmpRoot;
+            var mgr = new AiServiceManager();
+            var res = await mgr.PreloadLlmModelAsync(null);
+            Assert.False(res.IsReady);
+            Assert.Equal("no_model", res.Status);
+            Assert.False(mgr.IsLlmStarting);
+        }
+        finally
+        {
+            HubConfig.Current.LlmRoot = prevRoot;
+            try { Directory.Delete(tmpRoot, true); } catch { }
+        }
+    }
 }

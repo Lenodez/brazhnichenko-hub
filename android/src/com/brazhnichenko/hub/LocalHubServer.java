@@ -30,6 +30,8 @@ import java.net.Socket;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +42,25 @@ import java.util.concurrent.Executors;
 
 public class LocalHubServer {
     public static final int PORT = 17901;
+    private static volatile int sBoundPort = PORT;
+    private static final String AUTH_TOKEN = generateSecureToken();
+    private static final byte[] AUTH_TOKEN_BYTES = AUTH_TOKEN.getBytes(StandardCharsets.US_ASCII);
+
+    public static String getAuthToken() { return AUTH_TOKEN; }
+    public static int getBoundPort() { return sBoundPort; }
+
+    private static String generateSecureToken() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        StringBuilder sb = new StringBuilder(64);
+        for (byte b : bytes) sb.append(String.format(Locale.ROOT, "%02x", b & 0xFF));
+        return sb.toString();
+    }
+
+    private static boolean isValidAuthToken(String candidate) {
+        if (candidate == null || candidate.length() != AUTH_TOKEN.length()) return false;
+        return MessageDigest.isEqual(candidate.getBytes(StandardCharsets.US_ASCII), AUTH_TOKEN_BYTES);
+    }
 
     public static final String DEFAULT_ASSISTANT_PROMPT =
             "Ты системный голосовой и экранный AI-ассистент смартфона (компактный оверлей поверх открытого приложения).\n"
@@ -69,7 +90,14 @@ public class LocalHubServer {
         running = true;
         Thread acceptThread = new Thread(() -> {
             try {
-                serverSocket = new ServerSocket(PORT, 32, InetAddress.getByName("127.0.0.1"));
+                InetAddress loopback = InetAddress.getByName("127.0.0.1");
+                try {
+                    serverSocket = new ServerSocket(PORT, 32, loopback);
+                } catch (Exception portBusy) {
+                    // Defend against Port Squatting: fall back to an ephemeral loopback port owned exclusively by our process
+                    serverSocket = new ServerSocket(0, 32, loopback);
+                }
+                sBoundPort = serverSocket.getLocalPort();
                 while (running) {
                     Socket sock = serverSocket.accept();
                     pool.submit(() -> handleClient(sock));
@@ -109,6 +137,11 @@ public class LocalHubServer {
             Map<String, String> query = parseQuery(queryStr);
 
             int contentLength = 0;
+            String hostHdr = "";
+            String originHdr = "";
+            String fetchSiteHdr = "";
+            String authHdr = "";
+            String cookieHdr = "";
             String headerLine;
             while ((headerLine = readLine(rawIn)) != null && !headerLine.isEmpty()) {
                 int colon = headerLine.indexOf(':');
@@ -117,8 +150,48 @@ public class LocalHubServer {
                     String v = headerLine.substring(colon + 1).trim();
                     if ("content-length".equals(k)) {
                         try { contentLength = Integer.parseInt(v); } catch (Exception ignored) { }
+                    } else if ("host".equals(k)) {
+                        hostHdr = v;
+                    } else if ("origin".equals(k)) {
+                        originHdr = v;
+                    } else if ("sec-fetch-site".equals(k)) {
+                        fetchSiteHdr = v;
+                    } else if ("x-hub-auth".equals(k)) {
+                        authHdr = v;
+                    } else if ("cookie".equals(k)) {
+                        cookieHdr = v;
                     }
                 }
+            }
+
+            // Security checks: strict Host (anti-DNS Rebinding) + Origin/Sec-Fetch-Site (anti-CSRF)
+            String expectedHostIp = "127.0.0.1:" + sBoundPort;
+            String expectedHostLocal = "localhost:" + sBoundPort;
+            if (!hostHdr.equalsIgnoreCase(expectedHostIp) && !hostHdr.equalsIgnoreCase(expectedHostLocal)) {
+                sendJson(rawOut, 403, "{\"error\":\"Forbidden Host\"}");
+                return;
+            }
+            if (!originHdr.isEmpty()
+                    && !originHdr.equalsIgnoreCase("http://" + expectedHostIp)
+                    && !originHdr.equalsIgnoreCase("http://" + expectedHostLocal)) {
+                sendJson(rawOut, 403, "{\"error\":\"Forbidden Origin\"}");
+                return;
+            }
+            if ("cross-site".equalsIgnoreCase(fetchSiteHdr)) {
+                sendJson(rawOut, 403, "{\"error\":\"Cross-site request blocked\"}");
+                return;
+            }
+
+            String queryToken = query.getOrDefault("token", "");
+            String cookieToken = extractCookie(cookieHdr, "hub_auth");
+            boolean authed = isValidAuthToken(authHdr)
+                    || isValidAuthToken(cookieToken)
+                    || isValidAuthToken(queryToken);
+
+            // Require session token on ALL /api/* endpoints (including /api/health to prevent Port Squatting spoofing)
+            if (path.startsWith("/api/") && !authed) {
+                sendJson(rawOut, 401, "{\"error\":\"Unauthorized: missing X-Hub-Auth\"}");
+                return;
             }
 
             byte[] bodyBytes = new byte[0];
@@ -133,6 +206,8 @@ public class LocalHubServer {
                 o.put("ok", true);
                 o.put("app", "Brazhnichenko Hub Android");
                 o.put("version", AppUpdater.getCurrentVersion(ctx));
+                o.put("port", sBoundPort);
+                o.put("authVerified", true);
                 sendJson(rawOut, 200, o.toString());
                 return;
             }
@@ -178,8 +253,8 @@ public class LocalHubServer {
                 JSONObject req = new JSONObject(bodyStr);
                 String apkUrl = req.optString("apkUrl", "").trim();
                 String ver = req.optString("version", "").trim();
-                if (apkUrl.isEmpty()) {
-                    sendJson(rawOut, 400, "{\"error\":\"Не указан URL APK\"}");
+                if (!AppUpdater.isAllowedInitialApkUrl(apkUrl)) {
+                    sendJson(rawOut, 400, "{\"error\":\"Неразрешённый URL APK — допускаются только HTTPS-релизы официального репозитория\"}");
                     return;
                 }
                 AppUpdater.startDownloadAndInstall(ctx, apkUrl, ver);
@@ -1153,13 +1228,32 @@ public class LocalHubServer {
                     : clean.endsWith(".css") ? "text/css; charset=utf-8"
                     : clean.endsWith(".js") ? "application/javascript; charset=utf-8"
                     : clean.endsWith(".png") ? "image/png" : "application/octet-stream";
-            String hdr = "HTTP/1.1 200 OK\r\nContent-Type: " + mime + "\r\nContent-Length: " + data.length + "\r\nConnection: close\r\n\r\n";
+            String hdr = "HTTP/1.1 200 OK\r\n"
+                    + "Content-Type: " + mime + "\r\n"
+                    + "Content-Length: " + data.length + "\r\n"
+                    + "X-Content-Type-Options: nosniff\r\n"
+                    + "X-Frame-Options: DENY\r\n"
+                    + "Referrer-Policy: no-referrer\r\n"
+                    + "Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'\r\n"
+                    + "Connection: close\r\n\r\n";
             out.write(hdr.getBytes(StandardCharsets.UTF_8));
             out.write(data);
             out.flush();
         } catch (Exception e) {
             sendJson(out, 404, "{\"error\":\"Not found\"}");
         }
+    }
+
+    private static String extractCookie(String cookieHeader, String name) {
+        if (cookieHeader == null || cookieHeader.isEmpty()) return "";
+        for (String part : cookieHeader.split(";")) {
+            String trimmed = part.trim();
+            int eq = trimmed.indexOf('=');
+            if (eq > 0 && trimmed.substring(0, eq).trim().equals(name)) {
+                return trimmed.substring(eq + 1).trim();
+            }
+        }
+        return "";
     }
 
     private void sendSse(OutputStream out, String type, Object data) throws Exception {
@@ -1173,8 +1267,19 @@ public class LocalHubServer {
 
     private void sendJson(OutputStream out, int code, String json) throws Exception {
         byte[] data = json.getBytes(StandardCharsets.UTF_8);
-        String status = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 500 ? "Internal Server Error" : "Not Found";
-        String hdr = "HTTP/1.1 " + code + " " + status + "\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: " + data.length + "\r\nConnection: close\r\n\r\n";
+        String status = code == 200 ? "OK"
+                : code == 400 ? "Bad Request"
+                : code == 401 ? "Unauthorized"
+                : code == 403 ? "Forbidden"
+                : code == 500 ? "Internal Server Error"
+                : "Not Found";
+        String hdr = "HTTP/1.1 " + code + " " + status + "\r\n"
+                + "Content-Type: application/json; charset=utf-8\r\n"
+                + "Content-Length: " + data.length + "\r\n"
+                + "X-Content-Type-Options: nosniff\r\n"
+                + "X-Frame-Options: DENY\r\n"
+                + "Referrer-Policy: no-referrer\r\n"
+                + "Connection: close\r\n\r\n";
         out.write(hdr.getBytes(StandardCharsets.UTF_8));
         out.write(data);
         out.flush();

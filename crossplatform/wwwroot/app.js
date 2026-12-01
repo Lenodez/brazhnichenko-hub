@@ -1,3 +1,58 @@
+// Session authentication bootstrap (anti-CSRF / DNS-Rebinding X-Hub-Auth header)
+const __HUB_AUTH_TOKEN = (() => {
+  try {
+    const p = new URLSearchParams(window.location.search);
+    const t = p.get('token') || sessionStorage.getItem('hub_auth_token') || '';
+    if (t) {
+      sessionStorage.setItem('hub_auth_token', t);
+      if (p.has('token')) {
+        p.delete('token');
+        const q = p.toString();
+        history.replaceState(null, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
+      }
+    }
+    return t;
+  } catch { return ''; }
+})();
+
+const __origFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+  const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+  if (__HUB_AUTH_TOKEN && (urlStr.startsWith('/api/') || urlStr.startsWith(window.location.origin + '/api/'))) {
+    const nextInit = Object.assign({}, init || {});
+    const headers = new Headers(nextInit.headers || (input instanceof Request ? input.headers : undefined));
+    if (!headers.has('X-Hub-Auth')) headers.set('X-Hub-Auth', __HUB_AUTH_TOKEN);
+    nextInit.headers = headers;
+    return __origFetch(input, nextInit);
+  }
+  return __origFetch(input, init);
+};
+
+function safeOpenUrl(url) {
+  const s = String(url ?? '').trim();
+  if (/^https?:\/\//i.test(s) || s.startsWith('/api/gallery/file?')) {
+    window.open(s, '_blank', 'noopener,noreferrer');
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'cancel-job') cancelJob(el.dataset.a);
+  else if (act === 'apple-gen') selectAppleGen(el.dataset.gen);
+  else if (act === 'apple-ram') selectAppleRam(Number(el.dataset.a));
+  else if (act === 'delete-model') deleteModel(el.dataset.a);
+  else if (act === 'install-model') installModel(el.dataset.a);
+  else if (act === 'hf-files') loadHfRepoFiles(el.dataset.a, el);
+  else if (act === 'hf-dl') downloadHfFile(el.dataset.a, el.dataset.b, Number(el.dataset.c || 0));
+  else if (act === 'select-session') selectSession(el.dataset.a);
+  else if (act === 'switch-tab') switchTab(el.dataset.a);
+  else if (act === 'asst-act') runAssistantAction(el.dataset.a, el.dataset.b);
+  else if (act === 'open-media') safeOpenUrl(el.dataset.a);
+  else if (act === 'toggle-fav') toggleFav(el.dataset.a);
+});
+
 let wikiData = { appleSilicon: [], nvidia: [] };
 let lastStatus = null;
 let simMode = 'auto';
@@ -159,7 +214,7 @@ function renderJobs(jobs) {
       <div><strong>${esc(j.title)}</strong> <span class="muted mono">${esc(j.stage)}</span></div>
       <div class="row">
         <span class="mono">${j.percent.toFixed(0)}%${j.speedMBs > 0 ? ' · ' + j.speedMBs.toFixed(1) + ' МБ/с' : ''}</span>
-        ${j.status === 'running' ? `<button class="btn danger sm" onclick="cancelJob('${j.id}')">Отмена</button>` : ''}
+        ${j.status === 'running' ? `<button class="btn danger sm" data-act="cancel-job" data-a="${esc(j.id)}">Отмена</button>` : ''}
       </div>
     </div>
     <div class="bar-track"><div class="bar-fill ${j.status === 'error' ? 'danger' : 'signal'}" style="width:${j.percent.toFixed(1)}%"></div></div>
@@ -178,7 +233,7 @@ async function initHardwareWiki() {
 
   const gens = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'];
   document.getElementById('appleGenChips').innerHTML = gens.map(g =>
-    `<button class="ram-chip ${g === selectedAppleGen ? 'active' : ''}" data-gen="${g}" onclick="selectAppleGen('${g}')">${g}</button>`
+    `<button class="ram-chip ${g === selectedAppleGen ? 'active' : ''}" data-act="apple-gen" data-gen="${esc(g)}">${esc(g)}</button>`
   ).join('');
 
   document.getElementById('nvidiaGpuSelect').innerHTML = wikiData.nvidia.map(g =>
@@ -213,7 +268,7 @@ function onAppleChipChanged(triggerSim = true) {
     selectedAppleRam = chip.ramOptionsGB[Math.min(1, chip.ramOptionsGB.length - 1)];
 
   document.getElementById('appleRamChips').innerHTML = chip.ramOptionsGB.map(r =>
-    `<button class="ram-chip ${r === selectedAppleRam ? 'active' : ''}" onclick="selectAppleRam(${r})">${r} ГБ</button>`
+    `<button class="ram-chip ${r === selectedAppleRam ? 'active' : ''}" data-act="apple-ram" data-a="${Number(r)}">${Number(r)} ГБ</button>`
   ).join('');
 
   if (triggerSim) runHardwareSimulation();
@@ -339,8 +394,8 @@ function renderCatalogGrid() {
           <span class="muted mono" style="font-size:11px;">${esc(m.shortTag)}</span>
           <div class="row">
             ${m.installed
-              ? `<button class="btn danger sm" onclick="deleteModel('${m.id}')">Удалить</button>`
-              : `<button class="btn ${lvl === 'ideal' || lvl === 'goodWithOffload' ? 'signal' : 'primary'} sm" onclick="installModel('${m.id}')">Скачать (${m.missingGB.toFixed(1)} ГБ)</button>`
+              ? `<button class="btn danger sm" data-act="delete-model" data-a="${esc(m.id)}">Удалить</button>`
+              : `<button class="btn ${lvl === 'ideal' || lvl === 'goodWithOffload' ? 'signal' : 'primary'} sm" data-act="install-model" data-a="${esc(m.id)}">Скачать (${m.missingGB.toFixed(1)} ГБ)</button>`
             }
           </div>
         </div>
@@ -385,7 +440,7 @@ async function searchHuggingFace() {
         <strong>${esc(r.repoId)}</strong>
         <div class="muted mono">↓ ${r.downloads} · ★ ${r.likes}${r.isGated ? ' · GATED' : ''}</div>
       </div>
-      <button class="btn sm primary" onclick="loadHfRepoFiles('${esc(r.repoId)}', this)">Файлы</button>
+      <button class="btn sm primary" data-act="hf-files" data-a="${esc(r.repoId)}">Файлы</button>
     </div>
     <div id="hf-files-${esc(r.repoId).replace(/[^a-zA-Z0-9]/g, '_')}" class="stack" style="display:none;padding-left:14px;"></div>
   `).join('');
@@ -403,7 +458,7 @@ async function loadHfRepoFiles(repoId, btn) {
       <span class="mono" style="font-size:12px;">${esc(f.filePath)}</span>
       <div class="row">
         <span class="pill mono">${(f.sizeBytes / 1073741824).toFixed(2)} ГБ</span>
-        <button class="btn signal sm" onclick="downloadHfFile('${esc(repoId)}', '${esc(f.filePath)}', ${f.sizeBytes})">Скачать</button>
+        <button class="btn signal sm" data-act="hf-dl" data-a="${esc(repoId)}" data-b="${esc(f.filePath)}" data-c="${Number(f.sizeBytes) || 0}">Скачать</button>
       </div>
     </div>
   `).join('');
@@ -452,7 +507,7 @@ function renderSessions() {
   list.innerHTML = sessions
     .filter(s => !q || s.title.toLowerCase().includes(q))
     .map(s => `
-      <div class="session-item ${s.id === activeSessionId ? 'active' : ''}" onclick="selectSession('${s.id}')">
+      <div class="session-item ${s.id === activeSessionId ? 'active' : ''}" data-act="select-session" data-a="${esc(s.id)}">
         <div class="session-title">${esc(s.title)}</div>
         <div class="session-meta">${(s.messages || []).length} сообщ.</div>
       </div>
@@ -611,9 +666,9 @@ async function sendChatMessage() {
           aEl.className = 'msg warn';
           aEl.innerHTML = `<div class="msg-head">VISION (MMPROJ) НЕ АКТИВИРОВАН</div><div>${esc(ev.data.message)}</div>
             <div class="row" style="margin-top:8px;">
-              ${ev.data.canDownloadQwen36Mmproj ? `<button class="btn signal sm" onclick="installModel('llm-qwen36-35b-hauhau-vision-mmproj')">Скачать mmproj для Qwen 3.6 (0.84 ГБ)</button>` : ''}
-              <button class="btn primary sm" onclick="installModel('llm-qwen25-vl-7b-vision')">Скачать Qwen 2.5 VL 7B Vision (5.16 ГБ)</button>
-              <button class="btn sm" onclick="switchTab('models')">Открыть каталог</button>
+              ${ev.data.canDownloadQwen36Mmproj ? `<button class="btn signal sm" data-act="install-model" data-a="llm-qwen36-35b-hauhau-vision-mmproj">Скачать mmproj для Qwen 3.6 (0.84 ГБ)</button>` : ''}
+              <button class="btn primary sm" data-act="install-model" data-a="llm-qwen25-vl-7b-vision">Скачать Qwen 2.5 VL 7B Vision (5.16 ГБ)</button>
+              <button class="btn sm" data-act="switch-tab" data-a="models">Открыть каталог</button>
             </div>`;
         } else if (ev.type === 'error') {
           aEl.className = 'msg warn';
@@ -709,7 +764,7 @@ async function askAssistant() {
   assistantHistory.push({ role: 'user', content: msg }, { role: 'assistant', content: rep.text });
 
   const acts = (rep.actions || []).map(a =>
-    `<button class="btn primary sm" onclick="runAssistantAction('${esc(a.type)}','${esc(a.param)}')">${esc(a.label)}</button>`
+    `<button class="btn primary sm" data-act="asst-act" data-a="${esc(a.type)}" data-b="${esc(a.param)}">${esc(a.label)}</button>`
   ).join('');
 
   document.getElementById(waitId).innerHTML = `
@@ -731,7 +786,7 @@ function runAssistantAction(type, param) {
     else if (param === 'studio') switchTab('photo');
     else switchTab('chat');
   } else if (type === 'open_folder') openFolder(param);
-  else if (type === 'open_url') window.open(param, '_blank');
+  else if (type === 'open_url') safeOpenUrl(param);
 }
 
 function clearAssistant() {
@@ -752,7 +807,7 @@ async function refreshStudioPreviews() {
     const pBox = document.getElementById('photoStageBox');
     if (pBox && photos.length > 0) {
       const it = photos[0];
-      pBox.innerHTML = `<img src="${it.url}" onclick="window.open('${it.url}','_blank')" style="cursor:pointer" title="Открыть оригинал" /><div class="muted mono" style="font-size:11px;">${esc(it.name)}</div>`;
+      pBox.innerHTML = `<img src="${esc(it.url)}" data-act="open-media" data-a="${esc(it.url)}" style="cursor:pointer" title="Открыть оригинал" /><div class="muted mono" style="font-size:11px;">${esc(it.name)}</div>`;
     }
     const vBox = document.getElementById('videoStageBox');
     if (vBox && videos.length > 0) {
@@ -829,12 +884,12 @@ async function loadGallery(filter = 'all', btn = null) {
   grid.innerHTML = items.map(it => `
     <div class="gal-card">
       ${it.isVideo
-        ? `<video class="gal-media" src="${it.url}" controls muted preload="metadata"></video>`
-        : `<img class="gal-media" src="${it.url}" loading="lazy" onclick="window.open('${it.url}','_blank')" />`
+        ? `<video class="gal-media" src="${esc(it.url)}" controls muted preload="metadata"></video>`
+        : `<img class="gal-media" src="${esc(it.url)}" loading="lazy" data-act="open-media" data-a="${esc(it.url)}" />`
       }
       <div class="gal-foot">
         <span class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(it.name)}">${esc(it.name)}</span>
-        <button class="btn sm ${it.isFavorite ? 'signal' : ''}" onclick="toggleFav('${esc(it.fullPath.replace(/\\/g, '\\\\'))}')">★</button>
+        <button class="btn sm ${it.isFavorite ? 'signal' : ''}" data-act="toggle-fav" data-a="${esc(it.fullPath)}">★</button>
       </div>
     </div>
   `).join('');

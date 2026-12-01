@@ -170,7 +170,7 @@ internal static class Program
                 new JsonObject()),
 
             Tool("update_hub_settings",
-                "Tune Local AI Hub internal settings (LLM backend priority auto/strata/llama, context size, fit target, temperature, idle unload; desktop STT & notes folder; Wan 2.2 shift, SVI strength; active LLM model; default engines; data paths).",
+                "Tune Local AI Hub internal settings (LLM backend priority auto/strata/llama, context size, fit target, temperature, idle unload; desktop STT; Wan 2.2 shift, SVI strength; active LLM model; default engines). Root data paths (llm_root, media_root, assistant_notes_dir) are locked to the desktop UI for sandbox security.",
                 new JsonObject
                 {
                     ["llm_backend_mode"] = Str("LLM engine priority: 'auto' (default), 'strata' (prefer Strata for compatible MoE), or 'llama'"),
@@ -183,15 +183,12 @@ internal static class Program
                     ["llm_idle_unload_minutes"] = Int("Auto-unload LLM after idle minutes (0 = disabled, or e.g. 10, 15, 30, 60)"),
                     ["active_llm_file"] = Str("Filename of installed .gguf or .strata model in LLM models folder to set active"),
                     ["desktop_stt_model"] = Str("Desktop offline STT model: 'gigaam-v2-ru', 'parakeet-tdt-v3', or 'whisper'"),
-                    ["assistant_notes_dir"] = Str("Folder for Obsidian-compatible .md notes created by Personal Assistant"),
                     ["desktop_assistant_auto_web_search"] = Bool("Default state of Web Search toggle in Alt+Space Personal Assistant"),
                     ["wan_shift"] = Num("Wan 2.2 ModelSamplingSD3 shift (2.0 - 10.0, default 5.0)"),
                     ["wan_svi_high_lightning_strength"] = Num("Wan 2.2 Lightning HIGH LoRA strength when stacked with SVI 2.0 Pro (0.4 - 1.2, default 0.85)"),
                     ["wan_svi_tail_frames"] = Int("Number of trailing frames for SVI 2.0 Pro motion velocity (1 or 5, default 5)"),
                     ["default_photo_engine"] = Str("'flux3', 'zimage', or 'qwen21'"),
-                    ["default_video_engine"] = Str("'wan14b_fp8', 'wan14b', 'wan14b_q6', or 'ltx25'"),
-                    ["llm_root"] = Str("Optional new LLM root folder"),
-                    ["media_root"] = Str("Optional new MediaAI root folder")
+                    ["default_video_engine"] = Str("'wan14b_fp8', 'wan14b', 'wan14b_q6', or 'ltx25'")
                 }),
 
             Tool("manage_service",
@@ -691,7 +688,7 @@ internal static class Program
         {
             hub_version = AppUpdateService.CurrentVersion,
             config_file = HubConfig.ConfigFilePath,
-            config = HubConfig.Current,
+            config = HubConfig.SanitizeForExternalOutput(HubConfig.Current),
             runtimes = RuntimeInstaller.GetStatus(),
             strata_support = strataSupport,
             sherpa_stt = SherpaDesktopSttEngine.GetStatus(),
@@ -706,6 +703,13 @@ internal static class Program
 
     private static string ToolUpdateHubSettings(JsonElement args)
     {
+        // Security sandbox guard: MCP clients must never redirect executable roots or escape Notes sandbox
+        foreach (string forbidden in new[] { "llm_root", "media_root", "assistant_notes_dir" })
+        {
+            if (GetStr(args, forbidden) is string val && !string.IsNullOrWhiteSpace(val))
+                throw new UnauthorizedAccessException($"Изменение '{forbidden}' запрещено через MCP по соображениям безопасности (песочница). Измените путь вручную в Brazhnichenko Hub → Система.");
+        }
+
         HubConfig.Reload();
         var cfg = HubConfig.Current;
 
@@ -720,8 +724,6 @@ internal static class Program
         if (GetInt(args, "llm_idle_unload_minutes") is int idle) cfg.LlmIdleUnloadMinutes = Math.Max(0, idle);
         if (GetStr(args, "desktop_stt_model") is string stt && stt.Trim().ToLowerInvariant() is "gigaam-v2-ru" or "parakeet-tdt-v3" or "whisper")
             cfg.DesktopSttModel = stt.Trim().ToLowerInvariant();
-        if (GetStr(args, "assistant_notes_dir") is string nd && !string.IsNullOrWhiteSpace(nd))
-            cfg.AssistantNotesDir = nd.Trim();
         if (GetBool(args, "desktop_assistant_auto_web_search") is bool autoWeb)
             cfg.DesktopAssistantAutoWebSearch = autoWeb;
         if (GetDouble(args, "wan_shift") is double shift) cfg.WanShift = Math.Clamp(shift, 2.0, 10.0);
@@ -729,18 +731,17 @@ internal static class Program
         if (GetInt(args, "wan_svi_tail_frames") is int tail) cfg.WanSviTailFrames = Math.Clamp(tail, 1, 9);
         if (GetStr(args, "default_photo_engine") is string pe && pe is "flux3" or "zimage" or "qwen21") cfg.DefaultPhotoEngine = pe;
         if (GetStr(args, "default_video_engine") is string ve && ve is "wan14b_fp8" or "wan14b" or "wan14b_q6" or "ltx25") cfg.DefaultVideoEngine = ve;
-        if (GetStr(args, "llm_root") is string lr && !string.IsNullOrWhiteSpace(lr)) cfg.LlmRoot = lr.Trim();
-        if (GetStr(args, "media_root") is string mr && !string.IsNullOrWhiteSpace(mr))
-        {
-            cfg.MediaRoot = mr.Trim();
-            cfg.StoriesRoot = Path.Combine(cfg.MediaRoot, "Stories");
-        }
         HubConfig.Save();
 
         if (GetStr(args, "active_llm_file") is string activeLlm && !string.IsNullOrWhiteSpace(activeLlm))
-            ServiceManager.SetActiveLlmFileName(activeLlm);
+            ServiceManager.SetActiveLlmFileName(Path.GetFileName(activeLlm.Trim()));
 
-        return JsonSerializer.Serialize(new { success = true, updated = cfg, active_llm = ServiceManager.GetActiveLlmFileName() }, JsonPretty);
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            updated = HubConfig.SanitizeForExternalOutput(cfg),
+            active_llm = ServiceManager.GetActiveLlmFileName()
+        }, JsonPretty);
     }
 
     private static async Task<string> ToolManageServiceAsync(JsonElement args)

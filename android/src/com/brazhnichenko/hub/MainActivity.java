@@ -79,7 +79,9 @@ public class MainActivity extends Activity {
     private static final int DOC_REQ = 4106;
     private static final int AUDIO_PERM_REQ = 4107;
     private static final int INSTALL_PERM_REQ = 4108;
-    private static final String HUB_URL = "http://127.0.0.1:" + LocalHubServer.PORT + "/";
+    private static String getHubBaseUrl() {
+        return "http://127.0.0.1:" + LocalHubServer.getBoundPort() + "/";
+    }
 
     private static volatile java.lang.ref.WeakReference<MainActivity> sForegroundActivity = null;
 
@@ -161,9 +163,9 @@ public class MainActivity extends Activity {
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setDatabaseEnabled(true);
-        ws.setAllowFileAccess(true);
-        ws.setAllowContentAccess(true);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(false);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         ws.setMediaPlaybackRequiresUserGesture(false);
 
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidHub");
@@ -172,15 +174,18 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (uri != null && "127.0.0.1".equals(uri.getHost())) {
+                if (uri != null
+                        && "127.0.0.1".equals(uri.getHost())
+                        && uri.getPort() == LocalHubServer.getBoundPort()) {
                     return false;
                 }
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                    return true;
-                } catch (Exception ignored) {
-                    return false;
+                if (uri != null && ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                        return true;
+                    } catch (Exception ignored) { }
                 }
+                return true;
             }
         });
 
@@ -453,18 +458,33 @@ public class MainActivity extends Activity {
     private void loadWhenServerReady(int attempt) {
         new Thread(() -> {
             boolean up = false;
+            String baseUrl = getHubBaseUrl();
             try {
-                HttpURLConnection conn = (HttpURLConnection) new URL(HUB_URL + "api/health").openConnection();
+                HttpURLConnection conn = (HttpURLConnection) new URL(baseUrl + "api/health").openConnection();
+                conn.setRequestProperty("X-Hub-Auth", LocalHubServer.getAuthToken());
                 conn.setConnectTimeout(400);
                 conn.setReadTimeout(400);
-                up = conn.getResponseCode() == 200;
+                if (conn.getResponseCode() == 200) {
+                    try (InputStream is = conn.getInputStream();
+                         ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                        byte[] buf = new byte[1024];
+                        int n;
+                        while ((n = is.read(buf)) > 0) baos.write(buf, 0, n);
+                        JSONObject health = new JSONObject(baos.toString("UTF-8"));
+                        up = health.optBoolean("authVerified", false)
+                                && health.optInt("port", -1) == LocalHubServer.getBoundPort();
+                    }
+                }
                 conn.disconnect();
             } catch (Exception ignored) { }
 
-            if (up || attempt >= 25) {
-                mainHandler.post(() -> webView.loadUrl(HUB_URL));
-            } else {
+            if (up) {
+                final String finalUrl = baseUrl + "?token=" + LocalHubServer.getAuthToken();
+                mainHandler.post(() -> webView.loadUrl(finalUrl));
+            } else if (attempt < 40) {
                 mainHandler.postDelayed(() -> loadWhenServerReady(attempt + 1), 150);
+            } else {
+                showToast("Локальный сервер не прошёл проверку подлинности — перезапустите приложение");
             }
         }).start();
     }
@@ -935,6 +955,11 @@ public class MainActivity extends Activity {
             if (tts != null) {
                 try { tts.stop(); } catch (Exception ignored) { }
             }
+        }
+
+        @JavascriptInterface
+        public String getAuthToken() {
+            return LocalHubServer.getAuthToken();
         }
 
         @JavascriptInterface

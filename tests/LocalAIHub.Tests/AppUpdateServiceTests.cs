@@ -91,6 +91,7 @@ public sealed class AppUpdateServiceTests
         using var server = new SingleResponseHttpServer(payload);
         try
         {
+            AppUpdateService.AllowLoopbackHttpForTests = true;
             HubConfig.Current.UpdateServerUrl = server.BaseUrl;
             var svc = new AppUpdateService();
             var result = await svc.CheckForUpdateAsync();
@@ -105,6 +106,7 @@ public sealed class AppUpdateServiceTests
         }
         finally
         {
+            AppUpdateService.AllowLoopbackHttpForTests = false;
             HubConfig.Current.UpdateServerUrl = prevUrl;
         }
     }
@@ -124,6 +126,7 @@ public sealed class AppUpdateServiceTests
         using var server = new SingleResponseHttpServer(payload);
         try
         {
+            AppUpdateService.AllowLoopbackHttpForTests = true;
             HubConfig.Current.UpdateServerUrl = server.BaseUrl;
             var svc = new AppUpdateService();
             var result = await svc.CheckForUpdateAsync();
@@ -134,7 +137,56 @@ public sealed class AppUpdateServiceTests
         }
         finally
         {
+            AppUpdateService.AllowLoopbackHttpForTests = false;
             HubConfig.Current.UpdateServerUrl = prevUrl;
+        }
+    }
+
+    [Fact]
+    public async Task UpdaterSecurity_RejectsHttpSpoofedGitHubAndMissingOrInvalidSha256()
+    {
+        // Spoofed GitHub URLs must NOT be treated as GitHub mode
+        Assert.False(AppUpdateService.IsGitHubMode("https://evil.example/github.com/Lenodez/brazhnichenko-hub"));
+        Assert.False(AppUpdateService.IsGitHubMode("http://github.com/Lenodez/brazhnichenko-hub"));
+        Assert.True(AppUpdateService.IsGitHubMode("https://github.com/Lenodez/brazhnichenko-hub"));
+        Assert.True(AppUpdateService.IsGitHubMode("https://api.github.com/repos/Lenodez/brazhnichenko-hub/releases/latest"));
+
+        // Production rejects non-HTTPS URLs
+        Assert.Throws<InvalidOperationException>(() => AppUpdateService.ValidateUpdateUrl("http://updates.example.com/setup.exe"));
+        Assert.Throws<InvalidOperationException>(() => AppUpdateService.ValidateUpdateUrl("http://127.0.0.1:8080/setup.exe"));
+        AppUpdateService.ValidateUpdateUrl("https://github.com/Lenodez/brazhnichenko-hub");
+
+        // DownloadAndVerifyInstallerAsync MUST refuse missing or malformed SHA-256
+        var svc = new AppUpdateService();
+        var missingHashInfo = new UpdateCheckResult(
+            true, true, "5.4.3", "5.4.4", "notes",
+            "https://github.com/Lenodez/brazhnichenko-hub/releases/download/v5.4.4/Setup.exe",
+            Sha256: "", SizeBytes: 100, PublishedAt: "");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => svc.DownloadAndVerifyInstallerAsync(missingHashInfo));
+
+        // DownloadAndVerifyInstallerAsync verifies actual SHA-256 and deletes tampered files
+        byte[] binaryPayload = Encoding.UTF8.GetBytes("MOCK-INSTALLER-PAYLOAD-FOR-SHA256-TEST");
+        string goodSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(binaryPayload));
+        string badSha = new string('0', 64);
+
+        using var goodSrv = new SingleResponseHttpServer(Encoding.UTF8.GetString(binaryPayload));
+        using var badSrv = new SingleResponseHttpServer(Encoding.UTF8.GetString(binaryPayload));
+        try
+        {
+            AppUpdateService.AllowLoopbackHttpForTests = true;
+            var okInfo = new UpdateCheckResult(true, true, "5.4.3", "99.9.1", "", $"{goodSrv.BaseUrl}/setup.exe", goodSha, binaryPayload.Length, "");
+            string downloaded = await svc.DownloadAndVerifyInstallerAsync(okInfo);
+            Assert.True(File.Exists(downloaded));
+            Assert.Equal(binaryPayload, await File.ReadAllBytesAsync(downloaded));
+
+            var tamperedInfo = new UpdateCheckResult(true, true, "5.4.3", "99.9.2", "", $"{badSrv.BaseUrl}/setup.exe", badSha, binaryPayload.Length, "");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => svc.DownloadAndVerifyInstallerAsync(tamperedInfo));
+            string tamperedPart = Path.Combine(HubConfig.ConfigDir, "updates", "LocalAIHub-Setup-99.9.2.exe.part");
+            Assert.False(File.Exists(tamperedPart));
+        }
+        finally
+        {
+            AppUpdateService.AllowLoopbackHttpForTests = false;
         }
     }
 

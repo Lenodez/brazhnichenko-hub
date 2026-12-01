@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -157,7 +158,179 @@ public static class HubConfig
 
     public static void Save()
     {
-        AtomicWriteText(ConfigFilePath, JsonSerializer.Serialize(Current, JsonOpts));
+        var diskCopy = CloneWithProtectedSecrets(Current);
+        AtomicWriteText(ConfigFilePath, JsonSerializer.Serialize(diskCopy, JsonOpts));
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                File.SetUnixFileMode(ConfigFilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+            catch { }
+        }
+    }
+
+    /// <summary>
+    /// Returns a shallow clone with API keys and auth tokens masked ("***") for safe
+    /// exposure to MCP clients, logs, or external HTTP endpoints.
+    /// </summary>
+    public static HubConfigData SanitizeForExternalOutput(HubConfigData source)
+    {
+        var clone = CloneConfig(source);
+        clone.WebSearchTavilyKey = MaskSecret(clone.WebSearchTavilyKey);
+        clone.WebSearchBraveKey = MaskSecret(clone.WebSearchBraveKey);
+        clone.UpdateServerToken = MaskSecret(clone.UpdateServerToken);
+        return clone;
+    }
+
+    public static string MaskSecret(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "" : "***";
+
+    private const string DpapiPrefix = "dpapi:";
+    private static readonly byte[] SecretEntropy = Encoding.UTF8.GetBytes("BrazhnichenkoHub.ConfigSecrets.v1");
+
+    public static string ProtectSecret(string? plaintext)
+    {
+        if (string.IsNullOrWhiteSpace(plaintext)) return "";
+        string trimmed = plaintext.Trim();
+        if (trimmed.StartsWith(DpapiPrefix, StringComparison.Ordinal)) return trimmed;
+        if (!OperatingSystem.IsWindows()) return trimmed;
+
+        try
+        {
+            byte[] plainBytes = Encoding.UTF8.GetBytes(trimmed);
+            byte[]? protectedBytes = WindowsDpapiProtect(plainBytes, SecretEntropy);
+            if (protectedBytes is { Length: > 0 })
+                return DpapiPrefix + Convert.ToBase64String(protectedBytes);
+        }
+        catch { }
+        return trimmed;
+    }
+
+    public static string UnprotectSecret(string? stored)
+    {
+        if (string.IsNullOrWhiteSpace(stored)) return "";
+        string trimmed = stored.Trim();
+        if (!trimmed.StartsWith(DpapiPrefix, StringComparison.Ordinal)) return trimmed;
+        if (!OperatingSystem.IsWindows()) return "";
+
+        try
+        {
+            byte[] cipherBytes = Convert.FromBase64String(trimmed[DpapiPrefix.Length..]);
+            byte[]? plainBytes = WindowsDpapiUnprotect(cipherBytes, SecretEntropy);
+            if (plainBytes is not null)
+                return Encoding.UTF8.GetString(plainBytes);
+        }
+        catch { }
+        return "";
+    }
+
+    private static HubConfigData CloneConfig(HubConfigData src)
+    {
+        string json = JsonSerializer.Serialize(src);
+        return JsonSerializer.Deserialize<HubConfigData>(json) ?? new HubConfigData();
+    }
+
+    private static HubConfigData CloneWithProtectedSecrets(HubConfigData src)
+    {
+        var clone = CloneConfig(src);
+        clone.WebSearchTavilyKey = ProtectSecret(clone.WebSearchTavilyKey);
+        clone.WebSearchBraveKey = ProtectSecret(clone.WebSearchBraveKey);
+        clone.UpdateServerToken = ProtectSecret(clone.UpdateServerToken);
+        return clone;
+    }
+
+    private static void DecryptSecretsInPlace(HubConfigData cfg)
+    {
+        cfg.WebSearchTavilyKey = UnprotectSecret(cfg.WebSearchTavilyKey);
+        cfg.WebSearchBraveKey = UnprotectSecret(cfg.WebSearchBraveKey);
+        cfg.UpdateServerToken = UnprotectSecret(cfg.UpdateServerToken);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DATA_BLOB
+    {
+        public int cbData;
+        public IntPtr pbData;
+    }
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CryptProtectData(
+        ref DATA_BLOB pDataIn,
+        string? szDataDescr,
+        ref DATA_BLOB pOptionalEntropy,
+        IntPtr pvReserved,
+        IntPtr pPromptStruct,
+        int dwFlags,
+        out DATA_BLOB pDataOut);
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CryptUnprotectData(
+        ref DATA_BLOB pDataIn,
+        IntPtr ppszDataDescr,
+        ref DATA_BLOB pOptionalEntropy,
+        IntPtr pvReserved,
+        IntPtr pPromptStruct,
+        int dwFlags,
+        out DATA_BLOB pDataOut);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr LocalFree(IntPtr hMem);
+
+    private const int CRYPTPROTECT_UI_FORBIDDEN = 0x1;
+
+    private static byte[]? WindowsDpapiProtect(byte[] plain, byte[] entropy)
+    {
+        DATA_BLOB inBlob = default, entBlob = default, outBlob = default;
+        try
+        {
+            inBlob = AllocBlob(plain);
+            entBlob = AllocBlob(entropy);
+            if (!CryptProtectData(ref inBlob, null, ref entBlob, IntPtr.Zero, IntPtr.Zero, CRYPTPROTECT_UI_FORBIDDEN, out outBlob))
+                return null;
+            byte[] result = new byte[outBlob.cbData];
+            Marshal.Copy(outBlob.pbData, result, 0, outBlob.cbData);
+            return result;
+        }
+        finally
+        {
+            FreeHGlobalBlob(inBlob);
+            FreeHGlobalBlob(entBlob);
+            if (outBlob.pbData != IntPtr.Zero) LocalFree(outBlob.pbData);
+        }
+    }
+
+    private static byte[]? WindowsDpapiUnprotect(byte[] cipher, byte[] entropy)
+    {
+        DATA_BLOB inBlob = default, entBlob = default, outBlob = default;
+        try
+        {
+            inBlob = AllocBlob(cipher);
+            entBlob = AllocBlob(entropy);
+            if (!CryptUnprotectData(ref inBlob, IntPtr.Zero, ref entBlob, IntPtr.Zero, IntPtr.Zero, CRYPTPROTECT_UI_FORBIDDEN, out outBlob))
+                return null;
+            byte[] result = new byte[outBlob.cbData];
+            Marshal.Copy(outBlob.pbData, result, 0, outBlob.cbData);
+            return result;
+        }
+        finally
+        {
+            FreeHGlobalBlob(inBlob);
+            FreeHGlobalBlob(entBlob);
+            if (outBlob.pbData != IntPtr.Zero) LocalFree(outBlob.pbData);
+        }
+    }
+
+    private static DATA_BLOB AllocBlob(byte[] bytes)
+    {
+        IntPtr ptr = Marshal.AllocHGlobal(bytes.Length);
+        Marshal.Copy(bytes, 0, ptr, bytes.Length);
+        return new DATA_BLOB { cbData = bytes.Length, pbData = ptr };
+    }
+
+    private static void FreeHGlobalBlob(DATA_BLOB blob)
+    {
+        if (blob.pbData != IntPtr.Zero) Marshal.FreeHGlobal(blob.pbData);
     }
 
     private static HubConfigData LoadOrCreate()
@@ -174,6 +347,7 @@ public static class HubConfig
 
         bool shouldCreateFile = !fileAlreadyExisted && cfg is null;
         cfg ??= new HubConfigData();
+        DecryptSecretsInPlace(cfg);
 
         // Smart auto-detection: preserve existing D:\LocalLLM & D:\LocalMediaAI on Windows, else pick clean default
         if (string.IsNullOrWhiteSpace(cfg.LlmRoot))
