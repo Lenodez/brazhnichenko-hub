@@ -29,6 +29,83 @@
   --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
 }
 
+:root[data-theme="warm_craft"] {
+  --bg-canvas: #171715;
+  --bg-rail: #1A1917;
+  --bg-stage: #121210;
+  --surface-1: #1F1E1B;
+  --surface-2: #282723;
+  --surface-3: #32302B;
+  --surface-selected: #2B201A;
+  --border-subtle: #2A2925;
+  --border-default: #36342F;
+  --border-hover: #4C4942;
+  --border-focus: #D97757;
+  --text-primary: #ECE8DF;
+  --text-secondary: #BFB9AC;
+  --text-muted: #918B7F;
+  --text-dim: #5C584F;
+  --signal: #D97757;
+  --signal-hover: #E4886A;
+  --signal-tint: #2E1F19;
+  --invert-bg: #ECE8DF;
+  --invert-fg: #171715;
+  --success: #52C48A;
+  --success-tint: #16261E;
+}
+
+:root[data-theme="daylight_paper"] {
+  --bg-canvas: #F6F4EE;
+  --bg-rail: #EFECE4;
+  --bg-stage: #EAE6DC;
+  --surface-1: #FFFFFF;
+  --surface-2: #F2EFE7;
+  --surface-3: #E5E0D5;
+  --surface-selected: #E1EFE9;
+  --border-subtle: #E4DFD4;
+  --border-default: #D6D0C3;
+  --border-hover: #B7B0A1;
+  --border-focus: #1F6F54;
+  --text-primary: #1A1917;
+  --text-secondary: #4B4842;
+  --text-muted: #736F66;
+  --text-dim: #A39E93;
+  --signal: #1F6F54;
+  --signal-hover: #268464;
+  --signal-tint: #E3F1EC;
+  --invert-bg: #1A1917;
+  --invert-fg: #F6F4EE;
+  --success: #15803D;
+  --success-tint: #DCFCE7;
+  --warning: #B45309;
+  --warning-tint: #FEF3C7;
+  --danger: #B91C1C;
+  --danger-tint: #FEE2E2;
+}
+
+:root[data-theme="cinema_studio"] {
+  --bg-canvas: #0E1015;
+  --bg-rail: #11141B;
+  --bg-stage: #090B0F;
+  --surface-1: #151821;
+  --surface-2: #1D212D;
+  --surface-3: #262C3B;
+  --surface-selected: #172238;
+  --border-subtle: #1F2432;
+  --border-default: #2B3244;
+  --border-hover: #434E68;
+  --border-focus: #4F8BFF;
+  --text-primary: #F2F4F8;
+  --text-secondary: #B4BCD0;
+  --text-muted: #7E879E;
+  --text-dim: #4B5368;
+  --signal: #4F8BFF;
+  --signal-hover: #689DFF;
+  --signal-tint: #132240;
+  --invert-bg: #F2F4F8;
+  --invert-fg: #0E1015;
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
   background: var(--bg-canvas);

@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -13,6 +15,7 @@ internal static class Program
     private static readonly AiServiceManager ServiceManager = new();
     private static readonly HuggingFaceClient HfClient = new();
     private static readonly ComfyStoryClient StoryClient = new();
+    private static readonly HttpClient DelegateHttp = new() { Timeout = TimeSpan.FromMinutes(5) };
 
     public static async Task Main()
     {
@@ -318,6 +321,25 @@ internal static class Program
                     ["module"] = Str("'status', 'gigaam', 'parakeet', 'whisper', or 'piper'")
                 },
                 ["module"]),
+
+            Tool("delegate_to_local_llm",
+                "Delegate a coding, unit-test, refactoring, code-review, summarization, extraction, translation, or privacy-sensitive subtask to the local LLM running in Brazhnichenko Hub ($0/token, 100% offline, llama.cpp or Strata MoE). Automatically starts the local engine when auto_start=true.",
+                new JsonObject
+                {
+                    ["prompt"] = Str("Clear, self-contained instruction for the local subagent"),
+                    ["task_type"] = Str("Preset role: 'tests', 'refactor', 'code_review', 'summarize', 'extract', 'translate', 'draft', or 'general' (default 'general')"),
+                    ["context"] = Str("Optional source code, diff, log excerpt, or text to process"),
+                    ["system_prompt"] = Str("Optional custom system prompt overriding the task_type preset"),
+                    ["model_file"] = Str("Optional installed .gguf or .strata filename override (defaults to active Hub LLM)"),
+                    ["temperature"] = Num("Sampling temperature (default 0.2 for deterministic coding)"),
+                    ["max_tokens"] = Int("Max completion tokens (default 2048, max 16384)"),
+                    ["auto_start"] = Bool("If true (default), automatically starts or switches the local LLM engine before inference")
+                },
+                ["prompt"]),
+
+            Tool("get_engine_connection_info",
+                "Get live connection details for Brazhnichenko Hub's pure local LLM engine: OpenAI Base URL (/v1), Anthropic Messages Base URL, running status, active model ID, planned/active backend (llama/strata), and list of installed .gguf/.strata models.",
+                new JsonObject()),
         ];
     }
 
@@ -351,6 +373,8 @@ internal static class Program
                 "manage_reminders" => ToolManageReminders(args),
                 "query_hub_knowledge" => await ToolQueryHubKnowledgeAsync(args),
                 "install_voice_module" => await ToolInstallVoiceModuleAsync(args),
+                "delegate_to_local_llm" => await ToolDelegateToLocalLlmAsync(args),
+                "get_engine_connection_info" => await ToolGetEngineConnectionInfoAsync(),
                 _ => throw new ArgumentException($"Unknown tool: {name}")
             };
 
@@ -1043,6 +1067,181 @@ internal static class Program
             return JsonSerializer.Serialize(new { success = true, module = "piper", voice = LocalVoiceService.GetStatus() }, JsonPretty);
         }
         throw new ArgumentException("module must be 'status', 'gigaam', 'parakeet', 'whisper', or 'piper'.");
+    }
+
+    private static string ResolveDelegateSystemPrompt(string taskType, string? customOverride)
+    {
+        if (!string.IsNullOrWhiteSpace(customOverride))
+            return customOverride.Trim();
+
+        return taskType switch
+        {
+            "tests" => "You are a senior test engineer. Write clean, idiomatic, self-contained unit tests covering happy path and edge cases. Return concise code without fluff.",
+            "refactor" => "You are a pragmatic refactoring assistant. Preserve exact behavior, improve clarity and safety, and output clean drop-in code.",
+            "code_review" => "You are a strict code reviewer. List only concrete bugs, race conditions, security flaws, or missing edge cases with line references.",
+            "summarize" => "Compress the provided file, diff, or log into concise, structured bullet points preserving exact error messages, symbols, file names, and numbers.",
+            "extract" => "Extract the requested structured facts accurately. Output clean JSON or Markdown bullets without inventing missing fields.",
+            "translate" => "Translate accurately while preserving code identifiers, technical terminology, and Markdown formatting.",
+            "draft" => "Draft concise, publication-ready technical text (docs, release notes, commit messages) in the requested language.",
+            _ => "You are a fast local coding subagent. Follow instructions strictly, be concise, and return directly usable output."
+        };
+    }
+
+    private static async Task<string> ToolDelegateToLocalLlmAsync(JsonElement args)
+    {
+        string prompt = GetStr(args, "prompt") ?? throw new ArgumentException("Provide 'prompt' for delegate_to_local_llm.");
+        string taskType = (GetStr(args, "task_type") ?? "general").Trim().ToLowerInvariant();
+        string? context = GetStr(args, "context");
+        string? customSystem = GetStr(args, "system_prompt");
+        string? requestedModel = GetStr(args, "model_file");
+        double temperature = Math.Clamp(GetDouble(args, "temperature") ?? 0.2, 0.0, 2.0);
+        int maxTokens = Math.Clamp(GetInt(args, "max_tokens") ?? 2048, 64, 16384);
+        bool autoStart = GetBool(args, "auto_start") ?? true;
+
+        HubConfig.Reload();
+        int port = HubConfig.Current.QwenPort;
+        string endpointUrl;
+        string modelFile;
+
+        if (autoStart)
+        {
+            var ensured = await ServiceManager.EnsureLlmModelRunningAsync(
+                requestedModel,
+                msg => Console.Error.WriteLine($"[delegate] {msg}"));
+            endpointUrl = ensured.EndpointUrl;
+            modelFile = ensured.ModelFile;
+        }
+        else
+        {
+            var qwenSvc = ServiceManager.GetService("qwen");
+            if (!await ServiceManager.IsRunningAsync(qwenSvc))
+                throw new InvalidOperationException($"Локальный движок LLM на порту {port} остановлен. Передай auto_start=true или запусти его через manage_service(action='start', service='qwen').");
+            endpointUrl = $"http://127.0.0.1:{port}/v1/chat/completions";
+            modelFile = !string.IsNullOrWhiteSpace(requestedModel) ? Path.GetFileName(requestedModel.Trim()) : ServiceManager.GetActiveLlmFileName();
+        }
+
+        string modelId = Path.GetFileNameWithoutExtension(modelFile);
+        string systemPrompt = ResolveDelegateSystemPrompt(taskType, customSystem);
+        string userContent = string.IsNullOrWhiteSpace(context)
+            ? prompt
+            : $"{prompt}\n\n### CONTEXT\n{context}";
+
+        var payload = new
+        {
+            model = modelId,
+            messages = new object[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = userContent }
+            },
+            temperature,
+            max_tokens = maxTokens,
+            stream = false
+        };
+
+        var sw = Stopwatch.StartNew();
+        using var req = new HttpRequestMessage(HttpMethod.Post, endpointUrl)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+        };
+        req.Headers.TryAddWithoutValidation("Authorization", "Bearer local-hub");
+
+        using var resp = await DelegateHttp.SendAsync(req);
+        string respBody = await resp.Content.ReadAsStringAsync();
+        sw.Stop();
+
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Local LLM HTTP {(int)resp.StatusCode}: {respBody}");
+
+        using var doc = JsonDocument.Parse(respBody);
+        var root = doc.RootElement;
+        string rawContent = "";
+        string reasoning = "";
+        string returnedModel = root.TryGetProperty("model", out var mEl) ? (mEl.GetString() ?? modelId) : modelId;
+
+        if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
+        {
+            var msg = choices[0].GetProperty("message");
+            if (msg.TryGetProperty("content", out var cEl) && cEl.ValueKind == JsonValueKind.String)
+                rawContent = cEl.GetString() ?? "";
+            if (msg.TryGetProperty("reasoning_content", out var rEl) && rEl.ValueKind == JsonValueKind.String)
+                reasoning = rEl.GetString() ?? "";
+        }
+
+        // Separate inline <think>...</think> blocks cleanly from the final answer
+        var splitter = new ThinkTagStreamSplitter();
+        var (t1, a1) = splitter.Push(rawContent);
+        var (t2, a2) = splitter.Flush();
+        string cleanReply = (a1 + a2).Trim();
+        string inlineThink = (t1 + t2).Trim();
+        if (string.IsNullOrWhiteSpace(reasoning) && !string.IsNullOrWhiteSpace(inlineThink))
+            reasoning = inlineThink;
+
+        int completionTokens = 0;
+        if (root.TryGetProperty("usage", out var usage) && usage.TryGetProperty("completion_tokens", out var ctEl) && ctEl.TryGetInt32(out int ctVal))
+            completionTokens = ctVal;
+
+        double elapsedSec = Math.Max(0.01, sw.Elapsed.TotalSeconds);
+        double tokPerSec = completionTokens > 0 ? Math.Round(completionTokens / elapsedSec, 1) : 0.0;
+
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            reply = cleanReply,
+            reasoning,
+            model = returnedModel,
+            model_file = modelFile,
+            engine = ServiceManager.ActiveLlmEngine,
+            task_type = taskType,
+            completion_tokens = completionTokens,
+            tok_per_sec = tokPerSec,
+            elapsed_ms = sw.ElapsedMilliseconds
+        }, JsonPretty);
+    }
+
+    private static async Task<string> ToolGetEngineConnectionInfoAsync()
+    {
+        HubConfig.Reload();
+        var cfg = HubConfig.Current;
+        var qwenSvc = ServiceManager.GetService("qwen");
+        bool running = await ServiceManager.IsRunningAsync(qwenSvc);
+        string activeFile = ServiceManager.GetActiveLlmFileName();
+        string activeModelId = Path.GetFileNameWithoutExtension(activeFile);
+
+        var hw = await DetectCurrentHardwareAsync();
+        bool strataSupported = RuntimeInstaller.EvaluateStrataHardwareSupport(hw).Supported;
+        string plannedEngine = AiServiceManager.ResolveLlmEngineForModel(
+            activeFile,
+            cfg.LlmBackendMode,
+            RuntimeInstaller.IsLlamaInstalled(),
+            RuntimeInstaller.IsStrataInstalled(),
+            strataSupported);
+
+        var available = ServiceManager.GetAvailableLlmModels()
+            .Select(m => new
+            {
+                file = m.FileName,
+                model_id = Path.GetFileNameWithoutExtension(m.FileName),
+                display_name = m.DisplayName
+            })
+            .ToArray();
+
+        return JsonSerializer.Serialize(new
+        {
+            running,
+            engine = running ? ServiceManager.ActiveLlmEngine : plannedEngine,
+            planned_engine = plannedEngine,
+            backend_mode = cfg.LlmBackendMode,
+            openai_base_url = $"http://127.0.0.1:{cfg.QwenPort}/v1",
+            anthropic_base_url = $"http://127.0.0.1:{cfg.QwenPort}",
+            anthropic_messages_url = $"http://127.0.0.1:{cfg.QwenPort}/v1/messages",
+            claude_bridge_url = $"http://127.0.0.1:{cfg.ClaudeBridgePort}",
+            api_key = "local-hub",
+            active_model_file = activeFile,
+            active_model_id = activeModelId,
+            available_models = available,
+            engine_only_cli_flag = "LocalAIHub.exe --engine-only"
+        }, JsonPretty);
     }
 
     private static JsonObject MakeResult(JsonNode? id, JsonNode result) => new()

@@ -1,16 +1,18 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using LocalAIHub.Services;
 
 namespace LocalAIHub;
 
 /// <summary>
 /// Lightweight native WPF Markdown renderer for AI Assistant &amp; Director chat bubbles.
-/// Supports headings (#/##/###), bullet &amp; numbered lists, fenced code blocks,
-/// **bold**, __bold__, *italic*, ***bold italic***, and `inline code`.
+/// Uses frozen cached brushes (zero BrushConverter allocations during 10 Hz streaming)
+/// and adapts automatically to the active UI theme (dark or light Daylight Paper).
 /// </summary>
 public static class MarkdownUiRenderer
 {
@@ -22,20 +24,50 @@ public static class MarkdownUiRenderer
     private static readonly Regex BulletRegex = new(@"^(\s*)[-*•]\s+(.*)$", RegexOptions.Compiled);
     private static readonly Regex NumberedRegex = new(@"^(\s*)(\d+[.)])\s+(.*)$", RegexOptions.Compiled);
 
-    private static SolidColorBrush Brush(string hex) =>
-        (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+    private static readonly ConcurrentDictionary<string, SolidColorBrush> FrozenBrushCache = new(StringComparer.OrdinalIgnoreCase);
 
-    public static UIElement Build(string markdown, double fontSize = 13, string foregroundHex = "#E4E4E8")
+    private static SolidColorBrush _themeBodyFg = FrozenBrush("#E4E4E8");
+    private static SolidColorBrush _themeHeadingFg = FrozenBrush("#F4F4F6");
+    private static SolidColorBrush _themeBulletFg = FrozenBrush("#FF521B");
+    private static SolidColorBrush _themeCodeFg = FrozenBrush("#F2F2F5");
+    private static SolidColorBrush _themeInlineCodeBg = FrozenBrush("#18181D");
+    private static SolidColorBrush _themeCodeBlockBg = FrozenBrush("#09090B");
+    private static SolidColorBrush _themeRuleBorder = FrozenBrush("#26262D");
+
+    public static void ApplyTheme(UiThemePreset preset)
+    {
+        _themeBodyFg = FrozenBrush(preset.TextPrimary);
+        _themeHeadingFg = FrozenBrush(preset.TextPrimary);
+        _themeBulletFg = FrozenBrush(preset.Accent);
+        _themeCodeFg = FrozenBrush(preset.CodeFg);
+        _themeInlineCodeBg = FrozenBrush(preset.Surface2);
+        _themeCodeBlockBg = FrozenBrush(preset.CodeBg);
+        _themeRuleBorder = FrozenBrush(preset.CodeBorder);
+    }
+
+    private static SolidColorBrush FrozenBrush(string hex) =>
+        FrozenBrushCache.GetOrAdd(hex, static h =>
+        {
+            var b = (SolidColorBrush)new BrushConverter().ConvertFromString(h)!;
+            if (b.CanFreeze) b.Freeze();
+            return b;
+        });
+
+    private static SolidColorBrush Brush(string hex) => FrozenBrush(hex);
+
+    public static UIElement Build(string markdown, double fontSize = 13, string? foregroundHex = null)
     {
         var root = new StackPanel();
         if (string.IsNullOrWhiteSpace(markdown))
             return root;
 
-        var fg = Brush(foregroundHex);
-        var headingFg = Brush("#F4F4F6");
-        var bulletFg = Brush("#FF521B");
-        var codeFg = Brush("#F2F2F5");
-        var codeBg = Brush("#18181D");
+        var fg = string.IsNullOrWhiteSpace(foregroundHex) || foregroundHex.Equals("#E4E4E8", StringComparison.OrdinalIgnoreCase)
+            ? _themeBodyFg
+            : FrozenBrush(foregroundHex);
+        var headingFg = _themeHeadingFg;
+        var bulletFg = _themeBulletFg;
+        var codeFg = _themeCodeFg;
+        var codeBg = _themeInlineCodeBg;
 
         var lines = markdown.Replace("\r\n", "\n").Split('\n');
         int i = 0;
@@ -84,8 +116,8 @@ public static class MarkdownUiRenderer
                 };
                 root.Children.Add(new Border
                 {
-                    Background = Brush("#09090B"),
-                    BorderBrush = Brush("#26262D"),
+                    Background = _themeCodeBlockBg,
+                    BorderBrush = _themeRuleBorder,
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(4),
                     Padding = new Thickness(9, 6, 9, 6),
@@ -110,7 +142,7 @@ public static class MarkdownUiRenderer
                 root.Children.Add(new Border
                 {
                     Height = 1,
-                    Background = Brush("#26262D"),
+                    Background = _themeRuleBorder,
                     Margin = new Thickness(0, 4, 0, 6)
                 });
                 i++;

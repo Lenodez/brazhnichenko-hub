@@ -222,32 +222,75 @@ public class ModelManager {
         if (files == null) return null;
         List<File> mmprojs = new ArrayList<>();
         for (File f : files) {
-            if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".gguf")
-                    && f.getName().toLowerCase(Locale.ROOT).contains("mmproj")
-                    && f.length() > 1024 * 1024) {
+            String lower = f.getName().toLowerCase(Locale.ROOT);
+            if (f.isFile() && lower.endsWith(".gguf") && lower.contains("mmproj") && f.length() > 1024 * 1024) {
                 mmprojs.add(f);
             }
         }
         if (mmprojs.isEmpty()) return null;
 
-        String stem = modelFileName.replace(".gguf", "").toLowerCase(Locale.ROOT);
-        String[] tokens = stem.split("[-_.\\s]+");
+        String mLower = modelFileName.toLowerCase(Locale.ROOT);
+        String mFam = extractModelFamily(mLower);
+        String mSize = extractParamSize(mLower);
+        boolean mIsVl = isVisionMarked(mLower);
+
+        // Text-only models (e.g. Qwen3-4B-Instruct) must NEVER pair with a VL-only projector unless family natively has vision (gemma-3 / qwen3.6 / qwen3.5 / llama-3.2-vision / minicpm-v)
+        boolean mCanHaveVision = mIsVl
+                || "gemma3".equals(mFam)
+                || "qwen3.6".equals(mFam)
+                || "qwen3.5".equals(mFam)
+                || "minicpmv".equals(mFam)
+                || "internvl".equals(mFam);
+        if (!mCanHaveVision) return null;
+
         File best = null;
         int bestScore = 0;
         for (File mp : mmprojs) {
             String mpLower = mp.getName().toLowerCase(Locale.ROOT);
-            int score = 0;
-            for (String t : tokens) {
-                if (t.length() >= 3 && !t.startsWith("q4") && !t.startsWith("q5") && !t.startsWith("q6") && mpLower.contains(t)) {
-                    score++;
-                }
-            }
+            String mpFam = extractModelFamily(mpLower);
+            String mpSize = extractParamSize(mpLower);
+            boolean mpIsVl = isVisionMarked(mpLower);
+
+            // Strict family match required
+            if (mFam.isEmpty() || !mFam.equals(mpFam)) continue;
+            // If mmproj is VL-specific (e.g. qwen3-vl / qwen2.5-vl), model MUST also be VL
+            if (mpIsVl && !mIsVl) continue;
+            // If both specify parameter sizes (4b vs 7b vs 12b), they MUST match
+            if (!mSize.isEmpty() && !mpSize.isEmpty() && !mSize.equals(mpSize)) continue;
+
+            int score = 10;
+            if (!mSize.isEmpty() && mSize.equals(mpSize)) score += 6;
+            if (mIsVl && mpIsVl) score += 4;
             if (score > bestScore) {
                 bestScore = score;
                 best = mp;
             }
         }
-        return bestScore > 0 ? best : null;
+        return best;
+    }
+
+    private static String extractModelFamily(String lower) {
+        if (lower.contains("qwen3.6") || lower.contains("qwen3_6") || lower.contains("qwen-3.6")) return "qwen3.6";
+        if (lower.contains("qwen3.5") || lower.contains("qwen3_5") || lower.contains("qwen-3.5")) return "qwen3.5";
+        if (lower.contains("qwen2.5") || lower.contains("qwen2_5") || lower.contains("qwen-2.5")) return "qwen2.5";
+        if (lower.contains("qwen3") || lower.contains("qwen-3")) return "qwen3";
+        if (lower.contains("gemma-3") || lower.contains("gemma3") || lower.contains("gemma_3")) return "gemma3";
+        if (lower.contains("minicpm-v") || lower.contains("minicpm_v")) return "minicpmv";
+        if (lower.contains("internvl")) return "internvl";
+        if (lower.contains("llama-3.2") || lower.contains("llama3.2")) return "llama3.2";
+        if (lower.contains("smolvlm")) return "smolvlm";
+        if (lower.contains("llava")) return "llava";
+        return "";
+    }
+
+    private static boolean isVisionMarked(String lower) {
+        return lower.contains("-vl") || lower.contains("_vl") || lower.contains("vl-")
+                || lower.contains("vision") || lower.contains("vlm") || lower.contains("llava");
+    }
+
+    private static String extractParamSize(String lower) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?<![a-z0-9])(\\d+(?:\\.\\d+)?b)(?![a-z0-9])").matcher(lower);
+        return m.find() ? m.group(1) : "";
     }
 
     public double[] getRamStatsGB() {

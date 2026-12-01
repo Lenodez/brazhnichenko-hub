@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using LocalAIHub.Services;
 using MediaColor = System.Windows.Media.Color;
 
@@ -18,19 +19,18 @@ public partial class NotesViewerWindow : Window
     private AssistantNoteEntry? _current;
     private string? _activeTag;
     private bool _editMode;
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+    private readonly DispatcherTimer _searchDebounce;
 
     public NotesViewerWindow()
     {
         InitializeComponent();
-        SourceInitialized += (_, _) =>
+        _searchDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        _searchDebounce.Tick += (_, _) =>
         {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            int dark = 1;
-            DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
+            _searchDebounce.Stop();
+            ApplyFilterAndBind(_current?.FilePath);
         };
+        SourceInitialized += (_, _) => ThemeManager.ApplyWindowTitleBarMode(this, !ThemeManager.Current.IsLight);
         ReloadNotes();
     }
 
@@ -92,9 +92,19 @@ public partial class NotesViewerWindow : Window
     private void ApplyFilterAndBind(string? selectFilePath = null)
     {
         string q = SearchBox.Text.Trim();
-        _filteredNotes = AssistantNotesService.ListNotes(
-            searchQuery: string.IsNullOrWhiteSpace(q) ? null : q,
-            tagFilter: _activeTag);
+        _filteredNotes = _allNotes.Where(n =>
+        {
+            if (!string.IsNullOrWhiteSpace(_activeTag) &&
+                !n.Tags.Any(t => t.Equals(_activeTag, StringComparison.OrdinalIgnoreCase)))
+                return false;
+
+            if (string.IsNullOrWhiteSpace(q)) return true;
+
+            return n.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || n.Preview.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || n.FileName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || n.Tags.Any(t => t.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }).ToList();
 
         NotesCountBadge.Text = _filteredNotes.Count == _allNotes.Count
             ? $"{_allNotes.Count} заметок"
@@ -343,7 +353,11 @@ public partial class NotesViewerWindow : Window
         }
     }
 
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilterAndBind(_current?.FilePath);
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _searchDebounce.Stop();
+        _searchDebounce.Start();
+    }
 
     private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {

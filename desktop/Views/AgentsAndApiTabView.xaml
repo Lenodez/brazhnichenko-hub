@@ -1,0 +1,213 @@
+<UserControl x:Class="LocalAIHub.Views.AgentsAndApiTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Clean Segmented Mode Bar (Scenario 1 vs Scenario 2) -->
+        <Border Grid.Row="0" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,9" Margin="0,0,0,10">
+            <DockPanel>
+                <Border DockPanel.Dock="Right" Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="9,4" VerticalAlignment="Center">
+                    <TextBlock x:Name="AgentsHeaderEngineStatusText" Text="○ ДВИЖОК ОСТАНОВЛЕН · :18080" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" x:FieldModifier="internal" />
+                </Border>
+                <WrapPanel>
+                    <Button x:Name="AgentsModeSubagentBtn" Content="Кодовый субагент (MCP + Скрипт)" Style="{StaticResource PrimaryButton}" Padding="12,5" Margin="0,0,6,2" Click="AgentsModeSubagentBtn_Click" x:FieldModifier="internal" />
+                    <Button x:Name="AgentsModeEngineBtn" Content="Чисто движок (API для харнесса)" Style="{StaticResource DarkButton}" Padding="12,5" Margin="0,0,0,2" Click="AgentsModeEngineBtn_Click" x:FieldModifier="internal" />
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ================================================================ -->
+        <!-- SCENARIO 1: CODING SUBAGENT FOR BIG FRONTIER MODELS              -->
+        <!-- ================================================================ -->
+        <ScrollViewer x:Name="AgentsSubagentView" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,2,8,12" x:FieldModifier="internal">
+            <StackPanel MaxWidth="1060" HorizontalAlignment="Left">
+
+                <!-- 1A. Top-5 Coding Harnesses 1-Click MCP Connector -->
+                <Border Style="{StaticResource CardBorder}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="2,1,1,1" Margin="0,0,0,12">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <Button x:Name="AgentsConnectAllBtn" Content="Подключить ко всем найденным" Style="{StaticResource PrimaryButton}" Padding="11,5" FontSize="12" Margin="0,0,6,0" Click="AgentsConnectAllBtn_Click" x:FieldModifier="internal" />
+                                <Button x:Name="AgentsRefreshHarnessesBtn" Content="Обновить" Style="{StaticResource DarkButton}" Padding="10,5" FontSize="12" Click="AgentsRefreshHarnessesBtn_Click" x:FieldModifier="internal" />
+                            </WrapPanel>
+                            <StackPanel>
+                                <TextBlock Text="Подключить MCP в Топ-5 кодовых харнессов (21 инструмент)" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="Подключи локальную модель как бесплатного ($0/токен) кодового субагента через инструмент delegate_to_local_llm. Конфиги обновляются безопасно — существующие MCP-серверы не затираются." FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <Border Style="{StaticResource WellBorder}" Margin="0,0,0,10">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Left" Text="MCP SERVER:" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock x:Name="AgentsMcpPathText" Text="LocalAIHub.Mcp.exe" FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
+                            </DockPanel>
+                        </Border>
+
+                        <TextBlock Text="ТОП-5 КОДОВЫХ ХАРНЕССОВ" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,6" />
+                        <StackPanel x:Name="AgentsTop5HarnessesPanel" Margin="0,0,0,10" x:FieldModifier="internal" />
+
+                        <TextBlock Text="ДЕСКТОП-КЛИЕНТЫ" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,6" />
+                        <StackPanel x:Name="AgentsBonusHarnessesPanel" x:FieldModifier="internal" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 1B. Delegation Playbook & CLI Script for Frontier Models -->
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <Button x:Name="AgentsCopyScriptBtn" Content="Скопировать" Style="{StaticResource PrimaryButton}" Padding="11,5" FontSize="12" Margin="0,0,6,0" Click="AgentsCopyScriptBtn_Click" x:FieldModifier="internal" />
+                                <Button x:Name="AgentsSaveScriptBtn" Content="Сохранить в проект…" Style="{StaticResource SuccessButton}" Padding="11,5" FontSize="12" Click="AgentsSaveScriptBtn_Click" x:FieldModifier="internal" />
+                            </WrapPanel>
+                            <StackPanel>
+                                <TextBlock Text="Скрипт и протокол делегирования для большой модели" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="Передай этот файл в CLAUDE.md / AGENTS.md (или положи local-subagent.py в корень репозитория), чтобы большая облачная модель понимала, какие задачи отдавать малой локальной модели и как её вызывать." FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button x:Name="AgentsScriptMdBtn" Content="CLAUDE.md / AGENTS.md (Протокол)" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="12" Margin="0,0,6,2" Click="AgentsScriptMdBtn_Click" x:FieldModifier="internal" />
+                            <Button x:Name="AgentsScriptPyBtn" Content="local-subagent.py (Python CLI)" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Margin="0,0,0,2" Click="AgentsScriptPyBtn_Click" x:FieldModifier="internal" />
+                        </WrapPanel>
+
+                        <TextBox x:Name="AgentsDelegationPreviewBox"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 TextWrapping="NoWrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 Height="270"
+                                 FontFamily="{StaticResource MonoFontFamily}"
+                                 FontSize="11.5"
+                                 Background="{StaticResource CodeBgBrush}"
+                                 Foreground="{StaticResource CodeFgBrush}"
+                                 BorderBrush="{StaticResource CodeBorderBrush}"
+                                 BorderThickness="1"
+                                 Padding="10,8"
+                                 x:FieldModifier="internal" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ================================================================ -->
+        <!-- SCENARIO 2: PURE ENGINE MODE (API SERVER FOR EXTERNAL HARNESS)   -->
+        <!-- ================================================================ -->
+        <ScrollViewer x:Name="AgentsPureEngineView" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="0,2,8,12" x:FieldModifier="internal">
+            <StackPanel MaxWidth="1060" HorizontalAlignment="Left">
+
+                <!-- 2A. Minimalist Engine Control Panel -->
+                <Border Style="{StaticResource CardBorder}" BorderBrush="{StaticResource SuccessBrush}" BorderThickness="2,1,1,1" Margin="0,0,0,12">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,12">
+                            <Border x:Name="EngineStatusBadge" DockPanel.Dock="Right" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10,4" VerticalAlignment="Center" x:FieldModifier="internal">
+                                <TextBlock x:Name="EngineStatusBadgeText" Text="○ ОСТАНОВЛЕН" FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" x:FieldModifier="internal" />
+                            </Border>
+                            <StackPanel>
+                                <TextBlock Text="Чисто движок — локальный OpenAI &amp; Anthropic API-сервер" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="Выбери модель, запусти движок и подключай свой любимый харнесс напрямую — без лишних вкладок, чата и затрат памяти. Можно свернуть движок в трей или запускать сразу флагом --engine-only." FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,12,0" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="АКТИВНАЯ МОДЕЛЬ (.GGUF / .STRATA)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="EngineModelCombo" FontSize="12.5" Padding="8,6" SelectionChanged="EngineModelCombo_SelectionChanged" x:FieldModifier="internal" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="ДВИЖОК (BACKEND)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="EngineBackendCombo" FontSize="12.5" Padding="8,6" SelectionChanged="EngineBackendCombo_SelectionChanged" x:FieldModifier="internal">
+                                    <ComboBoxItem Content="Авто (Strata для MoE / llama.cpp)" Tag="auto" />
+                                    <ComboBoxItem Content="⚡ Strata MoE Engine" Tag="strata" />
+                                    <ComboBoxItem Content="llama.cpp (CUDA / Vulkan / Metal)" Tag="llama" />
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+
+                        <WrapPanel Margin="0,0,0,12">
+                            <Button x:Name="EngineStartBtn" Content="▶ Запустить движок" Style="{StaticResource SuccessButton}" Padding="14,7" FontSize="12.5" Margin="0,0,8,4" Click="EngineStartBtn_Click" x:FieldModifier="internal" />
+                            <Button x:Name="EngineStopBtn" Content="■ Остановить" Style="{StaticResource DangerButton}" Padding="12,7" FontSize="12.5" Margin="0,0,8,4" Click="EngineStopBtn_Click" x:FieldModifier="internal" />
+                            <Button x:Name="EnginePingBtn" Content="Проверить /v1/models" Style="{StaticResource DarkButton}" Padding="12,7" FontSize="12.5" Margin="0,0,8,4" Click="EnginePingBtn_Click" x:FieldModifier="internal" />
+                            <Button x:Name="EngineMinimizeTrayBtn" Content="Свернуть движок в трей" Style="{StaticResource PrimaryButton}" Padding="12,7" FontSize="12.5" Margin="0,0,0,4" Click="EngineMinimizeTrayBtn_Click" x:FieldModifier="internal" />
+                        </WrapPanel>
+
+                        <!-- Endpoints Quick Copy Strip -->
+                        <Border Style="{StaticResource WellBorder}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="155" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="OPENAI BASE URL" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,2" />
+                                <TextBlock x:Name="EngineOpenAiUrlText" Grid.Row="0" Grid.Column="1" Text="http://127.0.0.1:18080/v1" FontSize="12" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,2" x:FieldModifier="internal" />
+                                <Button Grid.Row="0" Grid.Column="2" Content="Копировать" Style="{StaticResource DarkButton}" Padding="8,3" FontSize="11" Margin="8,2,0,2" Click="EngineCopyOpenAiUrlBtn_Click" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="ANTHROPIC BASE URL" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,2" />
+                                <TextBlock x:Name="EngineAnthropicUrlText" Grid.Row="1" Grid.Column="1" Text="http://127.0.0.1:18080" FontSize="12" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,2" x:FieldModifier="internal" />
+                                <Button Grid.Row="1" Grid.Column="2" Content="Копировать" Style="{StaticResource DarkButton}" Padding="8,3" FontSize="11" Margin="8,2,0,2" Click="EngineCopyAnthropicUrlBtn_Click" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="HEADLESS CLI ЗАПУСК" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,2" />
+                                <TextBlock x:Name="EngineCliFlagText" Grid.Row="2" Grid.Column="1" Text="LocalAIHub.exe --engine-only" FontSize="12" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,2" x:FieldModifier="internal" />
+                                <Button Grid.Row="2" Grid.Column="2" Content="Копировать" Style="{StaticResource DarkButton}" Padding="8,3" FontSize="11" Margin="8,2,0,2" Click="EngineCopyCliFlagBtn_Click" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- 2B. Ready-to-paste Snippets for External Harnesses -->
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <Button x:Name="EngineCopySnippetBtn" DockPanel.Dock="Right" Content="Копировать сниппет" Style="{StaticResource PrimaryButton}" Padding="11,5" FontSize="12" VerticalAlignment="Center" Click="EngineCopySnippetBtn_Click" x:FieldModifier="internal" />
+                            <StackPanel>
+                                <TextBlock Text="Подключение своего харнесса к локальному движку" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="Выбери свой клиент — сниппет автоматически подставит актуальный порт, имя модели и активный бэкенд." FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button x:Name="EngineSnipOpenAiBtn" Content="OpenAI API" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="12" Margin="0,0,6,2" Click="EngineSnipOpenAiBtn_Click" x:FieldModifier="internal" />
+                            <Button x:Name="EngineSnipClaudeBtn" Content="Claude Code" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Margin="0,0,6,2" Click="EngineSnipClaudeBtn_Click" x:FieldModifier="internal" />
+                            <Button x:Name="EngineSnipCodexBtn" Content="Codex CLI" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Margin="0,0,6,2" Click="EngineSnipCodexBtn_Click" x:FieldModifier="internal" />
+                            <Button x:Name="EngineSnipClineBtn" Content="OpenCode / Cline / Aider" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Margin="0,0,0,2" Click="EngineSnipClineBtn_Click" x:FieldModifier="internal" />
+                        </WrapPanel>
+
+                        <TextBox x:Name="EngineSnippetBox"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 TextWrapping="NoWrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 Height="250"
+                                 FontFamily="{StaticResource MonoFontFamily}"
+                                 FontSize="11.5"
+                                 Background="{StaticResource CodeBgBrush}"
+                                 Foreground="{StaticResource CodeFgBrush}"
+                                 BorderBrush="{StaticResource CodeBorderBrush}"
+                                 BorderThickness="1"
+                                 Padding="10,8"
+                                 x:FieldModifier="internal" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

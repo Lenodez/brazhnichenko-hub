@@ -85,10 +85,10 @@
                 <StackPanel>
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
-                            <Border x:Name="LocalChatVisionBadge" Background="#18181C" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="Поддержка картинок (mmproj-*.gguf)" x:FieldModifier="internal">
+                            <Border x:Name="LocalChatVisionBadge" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="Поддержка картинок (mmproj-*.gguf)" x:FieldModifier="internal">
                                 <TextBlock x:Name="LocalChatVisionBadgeText" Text="ТЕКСТ" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" x:FieldModifier="internal" />
                             </Border>
-                            <Border x:Name="ChatLlmStatusBadge" Background="#18181C" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="3" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center" x:FieldModifier="internal">
+                            <Border x:Name="ChatLlmStatusBadge" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="3" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center" x:FieldModifier="internal">
                                 <TextBlock x:Name="ChatLlmStatusBadgeText" Text="○ АВТОСТАРТ" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" x:FieldModifier="internal" />
                             </Border>
                             <Button x:Name="ChatLlmStartBtn" Content="Загрузить в GPU" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Margin="0,0,4,0" Click="ChatLlmStartBtn_Click" x:FieldModifier="internal" />
@@ -127,7 +127,7 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Left Receding Sessions Column (No outer rounded box — separated cleanly by right hairline) -->
-                <Border x:Name="LocalChatSidebarBorder" Grid.Column="0" Background="#0E0E11" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="9" Margin="0,0,12,0" x:FieldModifier="internal">
+                <Border x:Name="LocalChatSidebarBorder" Grid.Column="0" Background="{StaticResource HeaderBgBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="9" Margin="0,0,12,0" x:FieldModifier="internal">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />

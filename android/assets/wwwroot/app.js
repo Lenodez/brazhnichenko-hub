@@ -51,6 +51,30 @@ document.addEventListener('click', (e) => {
   else if (act === 'stt-dl') downloadSttModel(el.dataset.a);
 });
 
+const HUB_THEMES = [
+  { id: 'industrial', label: 'Industrial', dot: '#FF521B' },
+  { id: 'warm_craft', label: 'Warm Craft', dot: '#D97757' },
+  { id: 'daylight_paper', label: 'Paper Light', dot: '#1F6F54' },
+  { id: 'cinema_studio', label: 'Cinema', dot: '#4F8BFF' }
+];
+function applyTheme(id, notify) {
+  const t = HUB_THEMES.find(x => x.id === id) || HUB_THEMES[0];
+  document.documentElement.setAttribute('data-theme', t.id);
+  const lbl = document.getElementById('themeCycleLabel');
+  if (lbl) { lbl.textContent = '● ' + t.label; lbl.style.color = t.dot; }
+  try { localStorage.setItem('hub_ui_theme', t.id); } catch { }
+  if (notify && typeof toast === 'function') toast('Тема: ' + t.label);
+}
+function cycleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'industrial';
+  const idx = HUB_THEMES.findIndex(x => x.id === cur);
+  applyTheme(HUB_THEMES[(idx + 1) % HUB_THEMES.length].id, true);
+  haptic('tick');
+}
+window.addEventListener('DOMContentLoaded', () => {
+  try { applyTheme(localStorage.getItem('hub_ui_theme') || 'industrial', false); } catch { }
+});
+
 let sessions = [];
 let activeSessionId = null;
 let attachedImg = null;

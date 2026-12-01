@@ -1,11 +1,11 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.4</h1>
+  <h1>Brazhnichenko Hub v5.6</h1>
   <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-34D399?style=flat-square" alt="License: MIT" /></a>
-    <a href="docs/MCP.md"><img src="https://img.shields.io/badge/MCP-19%20Tools-FF521B?style=flat-square" alt="MCP 19 Tools" /></a>
+    <a href="docs/MCP.md"><img src="https://img.shields.io/badge/MCP-21%20Tools-FF521B?style=flat-square" alt="MCP 21 Tools" /></a>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/badge/Android-Snapdragon%20NPU%20%2F%20GPU-18181D?style=flat-square" alt="Android ARM64" /></a>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/badge/Desktop-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-18181D?style=flat-square" alt="Desktop Platforms" /></a>
   </p>
@@ -15,7 +15,17 @@
 
 ---
 
-## Что нового в `v5.4` (Strata MoE Engine + Поиск 2.0 + Safe-Tools + Sherpa-ONNX)
+## Что нового в `v5.6` (Кодовый субагент MCP → Топ-5 Harness + Скрипт делегирования + Режим «Чисто движок»)
+
+- **Сценарий 1 — Локальный кодовый субагент для большой модели (`v5.6.0`):**
+  - Новая вкладка **«Агенты и API»** с подключением MCP в **1 клик** в **Топ-5 кодовых харнессов** — **Claude Code** (`~/.claude.json`), **Cursor** (`~/.cursor/mcp.json`), **OpenAI Codex CLI** (`~/.codex/config.toml`), **Windsurf** (`~/.codeium/windsurf/mcp_config.json`) и **VS Code Copilot** (`Code/User/mcp.json`), плюс **Antigravity** и **Claude Desktop** (безопасный merge без затирания существующих серверов + кнопка «Подключить ко всем найденным»).
+  - Новые MCP-инструменты **`delegate_to_local_llm`** и **`get_engine_connection_info`** (всего **21 инструмент**): большая облачная модель (Claude Opus / GPT-5 / Gemini Pro) делегирует рутинные тесты, рефакторинг, саммари логов, код-ревью и NDA-тексты локальной модели (`$0`/токен, автостарт движка, отделение `<think>`).
+  - Готовые к копированию и сохранению в проект **протокол делегирования (`CLAUDE.md` / `AGENTS.md`)** и zero-dependency Python CLI-скрипт **`local-subagent.py`**.
+- **Сценарий 2 — «Чисто движок» (`v5.6.0`):**
+  - Минималистичная панель запуска локальной модели (`.gguf` / `.strata` + `Авто` / `⚡ Strata` / `llama.cpp`) как чистого **OpenAI (`/v1`) и Anthropic (`/v1/messages`) API-сервера** для подключения любого внешнего харнесса.
+  - Готовые сниппеты подключения (**OpenAI API**, **Claude Code `ANTHROPIC_BASE_URL`**, **OpenAI Codex CLI**, **OpenCode / Cline / Roo Code / Aider**), кнопка **«Свернуть движок в трей»** и CLI-флаг **`LocalAIHub.exe --engine-only`** для прямого старта движка в системный трей.
+- **4 темы интерфейса с мгновенным переключением в 1 клик (`v5.5.0`):** **Industrial Mono**, **Warm Editorial Craft**, **Daylight Paper & Ink** (светлая) и **Cinema Slate** — переключаются без перезапуска (`Ctrl+Shift+T`) на Windows, macOS, Linux и Android.
+- **Стабильность Android 15+, паритет CrossPlatform, Windows Job Objects и CI (`v5.5.0`):** `onTimeout()` + `bindService(BIND_IMPORTANT)` + `opencl` + строгий `--mmproj` на Android, **⚡ Strata** и **Поиск 2.0** на macOS/Linux, `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, оптимизация UI и GitHub Actions CI.
 
 - **⚡ Второй LLM-движок Strata MoE Engine (`v5.4.0`, MIT):** встроенная поддержка [`Niko1221/Strata`](https://github.com/Niko1221/Strata) с адаптивным кэшем экспертов в VRAM, одновременным расчётом CPU+GPU, SSD-оффлоадом n-gram таблиц и спекулятивным декодингом **DFlash 2 / MTP**. Устанавливается в 1 клик (`~68 МБ`, SHA-256) для NVIDIA CUDA 12/13, AMD HIP, Apple Silicon Metal и Linux Intel SYCL. В каталоге доступны **Inkling 2 Mini (SQ-10 / SQ-15 / GSQ-RCO IQ3_S)**, **Qwen 3.8 Flash Next Coder** и **Qwen 3.6 35B-A3B MoE** + нативный **Anthropic API (`/v1/messages`)**.
 - **Поиск в интернете 2.0 (`v5.4.1`):** полностью обновлённый бесплатный гибридный веб-поиск без API-ключей (**Bing Search RSS** + параллельный **Hugging Face API** с чтением таблиц бенчмарков и архитектуры из `README.md` + **GitHub API** + извлечение текста топ-2 веб-страниц + опциональные Tavily / Brave). Умеет очищать разговорный шум, склеивать уточнения (*«Это MoE модель, поищи получше»*) с контекстом предыдущего вопроса и показывает раскрывающийся блок **`ИСТОЧНИКИ`** с кликабельными ссылками прямо в Чате 2.0.
@@ -23,17 +33,17 @@
 - **Усиление безопасности (`v5.4.4`, Security Hardening):** шифрование API-ключей и токенов через Windows DPAPI (`dpapi:`), маскирование секретов и блокировка выхода из песочницы в MCP, авторизация по криптографическому токену `X-Hub-Auth` + проверка `Host`/`Origin` + CSP + защита от Port Squatting и DOM XSS на локальных HTTP-серверах (macOS/Linux и Android), защита от Zip-Slip / Path Traversal / SSRF и строгий HTTPS + обязательная проверка SHA-256 при автообновлении.
 - **Быстрый офлайн-голос Sherpa-ONNX на Windows (`v5.3.0`):** те же модели, что на Android — **GigaAM v2 Russian (~230 МБ, ~14× быстрее реального времени на CPU)** и **NVIDIA Parakeet-TDT v3 (~670 МБ, RU+EN)** — с живым индикатором громкости микрофона и авто-остановкой по тишине (`~1.25 с`).
 - **Нативная поддержка Windows Intel Arc / AMD Vulkan (`v5.2.0–v5.2.3`):** авто-определение встроенной/дискретной графики (включая **Intel Arc 140V 16–18 ГБ**), 8 проверенных **Vision-комплектов** (`Qwen 3 VL 4B/8B/30B`, `Gemma 3 4B/12B/27B`, `Qwen 2.5 VL 3B/7B`), калькулятор рекомендуемого контекста (`CTX ~...`), «★ Топ популярных на HF под мой ПК», фильтры «Для ассистента» / «Только Vision» / «⚡ Strata MoE», чек-лист первого запуска и плавный скролл тачпадом.
-- **MCP-сервер v5.4 (19 инструментов):** обновлённый `LocalAIHub.Mcp.exe` для Claude Desktop, Antigravity, Cursor и VS Code — подробности в [**docs/MCP.md**](docs/MCP.md).
+- **MCP-сервер v5.6 (21 инструмент):** `LocalAIHub.Mcp.exe` с `delegate_to_local_llm` и `get_engine_connection_info` для Claude Code, Cursor, Codex CLI, Windsurf, VS Code Copilot, Antigravity и Claude Desktop — подробности в [**docs/MCP.md**](docs/MCP.md).
 
 ---
 
-## Скачать готовые сборки (`v5.4.4`)
+## Скачать готовые сборки (`v5.6.0`)
 
-Перейдите в [**Releases → Latest (`v5.4.4`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
+Перейдите в [**Releases → Latest (`v5.6.0`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
 
 | Платформа | Артефакт в Releases | Описание |
 |---|---|---|
-| **Windows (x64)** | `BrazhnichenkoHub-Setup.exe` | Нативное WPF-приложение (.NET 11) + инсталлятор **Industrial Mono**: `llama.cpp` (CUDA / Vulkan) + **⚡ Strata Engine**, Чат 2.0 с Поиском 2.0, `Alt+Space` Safe-Tools ассистент, Sherpa-ONNX STT (`GigaAM v2` / `Parakeet v3`), ComfyUI, **19 MCP-инструментов** |
+| **Windows (x64)** | `BrazhnichenkoHub-Setup.exe` | Нативное WPF-приложение (.NET 11) + инсталлятор: 4 темы, вкладка **«Агенты и API»** (1-click MCP в Топ-5 харнессов + «Чисто движок» `--engine-only`), `llama.cpp` + **⚡ Strata Engine**, Чат 2.0, `Alt+Space` ассистент, Sherpa-ONNX STT, ComfyUI, **21 MCP-инструмент** |
 | **Android (ARM64 NPU/GPU)** | `BrazhnichenkoHub-Android-arm64.apk` | Snapdragon Hexagon NPU + Adreno GPU + CPU, плавающий системный ассистент по кнопке питания, офлайн-голос (`Sherpa-ONNX`), домашний виджет и автообновление Android 14–17 |
 | **macOS (Apple Silicon M1–M6)** | `BrazhnichenkoHub-macOS-arm64.tar.gz` | Готовый `Brazhnichenko Hub.app` бандл (self-contained, ускорение Apple Metal) в дизайне **Industrial Mono** |
 | **Linux (x64)** | `BrazhnichenkoHub-linux-x64.tar.gz` | Self-contained сборка (CUDA / ROCm / Vulkan / CPU) со скриптами `run.sh` и `install-desktop.sh` |
@@ -68,16 +78,16 @@
 
 ---
 
-## Подключение по MCP (Claude Desktop, Antigravity, Cursor, VS Code)
+## Подключение по MCP (Claude Code, Cursor, Codex CLI, Windsurf, VS Code, Antigravity, Claude Desktop)
 
-В состав Windows-сборки входит нативный MCP-сервер **`LocalAIHub.Mcp.exe`** (JSON-RPC 2.0 over stdio, **19 инструментов**): управление сервисами и движками (`llama.cpp` / `Strata` / `ComfyUI`), диагностика железа, установка моделей с Hugging Face, **Поиск в интернете 2.0**, заметки Obsidian, напоминания, голосовой стек, RAG-база знаний и пайплайны Фото/Видео-историй.
+В состав Windows-сборки входит нативный MCP-сервер **`LocalAIHub.Mcp.exe`** (JSON-RPC 2.0 over stdio, **21 инструмент**): делегирование кодовых подзадач малой локальной модели (`delegate_to_local_llm`), инспекция API-движка (`get_engine_connection_info`), управление сервисами (`llama.cpp` / `Strata` / `ComfyUI`), диагностика железа, установка моделей с Hugging Face, **Поиск в интернете 2.0**, заметки Obsidian, напоминания, голосовой стек, RAG-база знаний и пайплайны Фото/Видео-историй.
 
-Быстрое подключение доступно в 1 клик во вкладке **«Система → Конфигурация → MCP»**, либо вручную:
+Подключение в **1 клик** доступно во вкладке **«Агенты и API → Кодовый субагент»** (вместе с готовым протоколом `CLAUDE.md` / `AGENTS.md` и CLI-скриптом `local-subagent.py`), либо вручную:
 
 ```json
 {
   "mcpServers": {
-    "local-ai-hub": {
+    "brazhnichenko-hub": {
       "command": "C:\\Users\\<USER>\\AppData\\Local\\LocalAIHub\\app\\LocalAIHub.Mcp.exe",
       "args": []
     }

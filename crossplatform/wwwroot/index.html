@@ -20,6 +20,9 @@
       <span id="platformPill" class="pill mono">Cross-Platform</span>
     </div>
     <div class="topbar-actions">
+      <button id="themeCycleBtn" class="btn sm" onclick="cycleTheme()" title="Переключить тему интерфейса (4 темы)">
+        <span class="mono" id="themeCycleLabel">● Industrial</span>
+      </button>
       <button class="btn sm" onclick="openAssistantTab()" title="Открыть встроенную базу знаний (RAG)">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
         Справка
@@ -162,6 +165,9 @@
                 <button class="btn icon-btn" title="Прикрепить изображение (или Ctrl+V)" onclick="document.getElementById('visionFileInput').click()">
                   <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
                 </button>
+                <label class="row" style="font-size:11.5px;color:var(--text-secondary);white-space:nowrap;cursor:pointer;" title="Поиск в интернете 2.0 (Bing RSS + Hugging Face + GitHub)">
+                  <input type="checkbox" id="chatWebSearchCheck" /> Сеть
+                </label>
                 <textarea id="chatInput" rows="2" placeholder="Сообщение (Enter — отправить, Shift+Enter — перенос, Ctrl+V — изображение)..." onkeydown="onChatKeyDown(event)"></textarea>
                 <button id="btnSendChat" class="btn signal" onclick="sendChatMessage()">Отправить</button>
                 <button id="btnStopChat" class="btn danger" style="display:none;" onclick="abortChatStream()">Стоп</button>

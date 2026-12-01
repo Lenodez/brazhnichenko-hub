@@ -1219,6 +1219,7 @@ public sealed class AiServiceManager
             }
 
             var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Не удалось запустить {Path.GetFileName(exe)}");
+            ProcessJobGuard.TryAssign(proc);
 
             static void PumpStreamToLogFile(StreamReader reader, string logPath)
             {

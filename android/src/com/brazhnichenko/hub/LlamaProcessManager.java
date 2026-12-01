@@ -1,9 +1,12 @@
 package com.brazhnichenko.hub;
 
 import android.app.ActivityManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.SharedPreferences;
+import android.os.IBinder;
 import android.os.Process;
 
 import java.io.BufferedReader;
@@ -33,6 +36,11 @@ public class LlamaProcessManager {
     private final Context ctx;
     private final ModelManager models;
     private final StatusListener listener;
+    private volatile boolean llamaServiceBound = false;
+    private final ServiceConnection llamaServiceConn = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, IBinder service) { }
+        @Override public void onServiceDisconnected(ComponentName name) { }
+    };
     private final File logFile;
     private final File stateFile;
     private final Object lock = new Object();
@@ -175,6 +183,10 @@ public class LlamaProcessManager {
     }
 
     private void killLlamaProcessNow() {
+        if (llamaServiceBound) {
+            try { ctx.unbindService(llamaServiceConn); } catch (Exception ignored) { }
+            llamaServiceBound = false;
+        }
         try { ctx.stopService(new Intent(ctx, LlamaServiceProcess.class)); } catch (Exception ignored) { }
         int pid = activeLlamaPid;
         if (pid > 1 && pid != Process.myPid()) {
@@ -285,8 +297,8 @@ public class LlamaProcessManager {
             File mmproj = models.findMatchingMmproj(modelFile);
 
             if ("auto".equals(desiredBackend)) {
-                // On Snapdragon, Hexagon NPU -> CPU is fast and reliable (OpenCL stays available as manual option)
-                for (String candidate : new String[]{"hexagon", "cpu"}) {
+                // On Snapdragon: Hexagon NPU -> Adreno OpenCL GPU -> ARM64 CPU
+                for (String candidate : new String[]{"hexagon", "opencl", "cpu"}) {
                     if (cancelRequested) {
                         throw new RuntimeException("Загрузка модели отменена.");
                     }
@@ -364,6 +376,12 @@ public class LlamaProcessManager {
         startIntent.putExtra(LlamaServiceProcess.EXTRA_STATE_PATH, stateFile.getAbsolutePath());
         try {
             ctx.startService(startIntent);
+            if (!llamaServiceBound) {
+                llamaServiceBound = ctx.bindService(
+                        new Intent(ctx, LlamaServiceProcess.class),
+                        llamaServiceConn,
+                        Context.BIND_AUTO_CREATE | Context.BIND_IMPORTANT);
+            }
         } catch (Exception startEx) {
             appendLog("[Hub] Ошибка startService(:llama): " + startEx.toString());
             throw new RuntimeException("Не удалось запустить сервис :llama: " + startEx.getMessage());

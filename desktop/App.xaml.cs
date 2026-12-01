@@ -29,6 +29,8 @@ public partial class App : System.Windows.Application
     private EventWaitHandle? _activateEvent;
     private CancellationTokenSource? _listenerCts;
 
+    public static bool StartEngineOnly { get; private set; }
+
     public static string CrashLogPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "LocalAIHub",
@@ -37,6 +39,10 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        StartEngineOnly = e.Args.Any(a =>
+            a.Equals("--engine-only", StringComparison.OrdinalIgnoreCase)
+            || a.Equals("--engine", StringComparison.OrdinalIgnoreCase)
+            || a.Equals("/engine-only", StringComparison.OrdinalIgnoreCase));
         RegisterGlobalExceptionHandlers();
 
         _singleInstanceMutex = new Mutex(true, MutexName, out bool createdNew);

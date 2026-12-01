@@ -10,7 +10,7 @@
         Foreground="{StaticResource TextPrimaryBrush}"
         PreviewKeyDown="Window_PreviewKeyDown">
 
-    <Border Background="#0D0D0F" BorderBrush="#2E2E36" BorderThickness="1" CornerRadius="8" Margin="10" SnapsToDevicePixels="True">
+    <Border Background="{StaticResource BgCanvasBrush}" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="8" Margin="10" SnapsToDevicePixels="True">
         <Border.Effect>
             <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.7" Color="#000000" />
         </Border.Effect>
@@ -25,7 +25,7 @@
             </Grid.RowDefinitions>
 
             <!-- Row 0: Precision Instrument Header -->
-            <Border Grid.Row="0" Background="#121216" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,9" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+            <Border Grid.Row="0" Background="{StaticResource HeaderBgBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,9" MouseLeftButtonDown="Header_MouseLeftButtonDown">
                 <DockPanel>
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                         <Button x:Name="OpenNotesBtn" Style="{StaticResource DarkButton}" Padding="9,4" FontSize="11.5" Margin="0,0,6,0" ToolTip="Открыть встроенный вьювер заметок (.md)" Click="OpenNotesBtn_Click" Content="Заметки" />
@@ -91,11 +91,11 @@
             </ScrollViewer>
 
             <!-- Row 4: Sleek Command Composer -->
-            <Border Grid.Row="4" Background="#121216" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="0,1,0,0" Padding="14,10">
+            <Border Grid.Row="4" Background="{StaticResource HeaderBgBrush}" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="0,1,0,0" Padding="14,10">
                 <StackPanel>
                     <TextBox x:Name="InputBox" MinHeight="32" MaxHeight="96" AcceptsReturn="True" TextWrapping="Wrap"
                              VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
-                             Foreground="{StaticResource TextPrimaryBrush}" CaretBrush="#FF521B"
+                             Foreground="{StaticResource TextPrimaryBrush}" CaretBrush="{StaticResource AccentBrush}"
                              FontSize="13.5" Padding="2,2" PreviewKeyDown="InputBox_PreviewKeyDown" />
 
                     <DockPanel Margin="0,7,0,0">

@@ -13,10 +13,12 @@
             <FontFamily x:Key="UiFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
             <FontFamily x:Key="MonoFontFamily">JetBrains Mono, Cascadia Code, Consolas</FontFamily>
 
-            <!-- Core Industrial Mono Palette Brushes (Zero Slate Blue, Single Signal Orange #FF521B) -->
+            <!-- Core Theme Palette Brushes (Live-Mutable by ThemeManager) -->
             <SolidColorBrush x:Key="BgBrush" Color="#0B0B0C"/>
             <SolidColorBrush x:Key="BgCanvasBrush" Color="#0B0B0C"/>
             <SolidColorBrush x:Key="WellBrush" Color="#080809"/>
+            <SolidColorBrush x:Key="HeaderBgBrush" Color="#0E0E11"/>
+            <SolidColorBrush x:Key="TelemetryBgBrush" Color="#0C0C0E"/>
             <SolidColorBrush x:Key="SurfaceBrush" Color="#121214"/>
             <SolidColorBrush x:Key="Surface1Brush" Color="#121214"/>
             <SolidColorBrush x:Key="Surface2Brush" Color="#1A1A1E"/>
@@ -34,7 +36,27 @@
             <SolidColorBrush x:Key="TextMutedBrush" Color="#7E7E87"/>
             <SolidColorBrush x:Key="TextDisabledBrush" Color="#4A4A52"/>
             <SolidColorBrush x:Key="AccentBrush" Color="#FF521B"/>
+            <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF6635"/>
+            <SolidColorBrush x:Key="AccentPressedBrush" Color="#E04210"/>
             <SolidColorBrush x:Key="AccentTintBrush" Color="#29140E"/>
+            <SolidColorBrush x:Key="AccentFgBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="PrimaryBtnBgBrush" Color="#F2F2F5"/>
+            <SolidColorBrush x:Key="PrimaryBtnHoverBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="PrimaryBtnPressedBrush" Color="#D8D8DF"/>
+            <SolidColorBrush x:Key="PrimaryBtnFgBrush" Color="#09090B"/>
+            <SolidColorBrush x:Key="DarkBtnBgBrush" Color="#18181C"/>
+            <SolidColorBrush x:Key="DarkBtnHoverBrush" Color="#222228"/>
+            <SolidColorBrush x:Key="DarkBtnPressedBrush" Color="#111114"/>
+            <SolidColorBrush x:Key="DangerBtnBgBrush" Color="#261215"/>
+            <SolidColorBrush x:Key="DangerBtnHoverBrush" Color="#38181D"/>
+            <SolidColorBrush x:Key="DangerBtnBorderBrush" Color="#7A242B"/>
+            <SolidColorBrush x:Key="DangerBtnFgBrush" Color="#FCA5A5"/>
+            <SolidColorBrush x:Key="GhostDangerBgBrush" Color="#161213"/>
+            <SolidColorBrush x:Key="GhostDangerHoverBrush" Color="#2E1518"/>
+            <SolidColorBrush x:Key="PopupBgBrush" Color="#141417"/>
+            <SolidColorBrush x:Key="TrackBgBrush" Color="#1C1C21"/>
+            <SolidColorBrush x:Key="ThumbBgBrush" Color="#2A2A30"/>
+            <SolidColorBrush x:Key="ThumbHoverBrush" Color="#484852"/>
             <SolidColorBrush x:Key="GreenBrush" Color="#34D399"/>
             <SolidColorBrush x:Key="SuccessBrush" Color="#34D399"/>
             <SolidColorBrush x:Key="SuccessTintBrush" Color="#0F241B"/>
@@ -45,6 +67,9 @@
             <SolidColorBrush x:Key="DangerBrush" Color="#EF4444"/>
             <SolidColorBrush x:Key="DangerTintBrush" Color="#281114"/>
             <SolidColorBrush x:Key="InfoCyanBrush" Color="#D4D4DC"/>
+            <SolidColorBrush x:Key="CodeBgBrush" Color="#09090B"/>
+            <SolidColorBrush x:Key="CodeBorderBrush" Color="#26262D"/>
+            <SolidColorBrush x:Key="CodeFgBrush" Color="#F2F2F5"/>
 
             <!-- Reusable Surface Panel Styles (Sharp 5px Architectural Geometry) -->
             <Style x:Key="CardBorder" TargetType="Border">
@@ -65,10 +90,10 @@
                 <Setter Property="SnapsToDevicePixels" Value="True"/>
             </Style>
 
-            <!-- Progressive Disclosure Expander (Industrial Mono) -->
+            <!-- Progressive Disclosure Expander -->
             <Style x:Key="StudioExpanderStyle" TargetType="Expander">
                 <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
-                <Setter Property="Background" Value="#0E0E11"/>
+                <Setter Property="Background" Value="{StaticResource HeaderBgBrush}"/>
                 <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="SnapsToDevicePixels" Value="True"/>
@@ -121,7 +146,7 @@
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="HdrBd" Property="Background" Value="#18181C"/>
+                                                        <Setter TargetName="HdrBd" Property="Background" Value="{StaticResource Surface2Brush}"/>
                                                         <Setter TargetName="HdrBd" Property="TextElement.Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                                                         <Setter TargetName="Chevron" Property="Stroke" Value="{StaticResource AccentBrush}"/>
                                                     </Trigger>
@@ -195,15 +220,15 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="Thumb">
                             <Border x:Name="ThumbBd"
-                                    Background="#2A2A30"
+                                    Background="{StaticResource ThumbBgBrush}"
                                     CornerRadius="2"
                                     SnapsToDevicePixels="True"/>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="ThumbBd" Property="Background" Value="#484852"/>
+                                    <Setter TargetName="ThumbBd" Property="Background" Value="{StaticResource ThumbHoverBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsDragging" Value="True">
-                                    <Setter TargetName="ThumbBd" Property="Background" Value="#FF521B"/>
+                                    <Setter TargetName="ThumbBd" Property="Background" Value="{StaticResource AccentBrush}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -266,16 +291,16 @@
             </Style>
 
             <!-- ================================================================ -->
-            <!-- 2. Industrial TextBox & PasswordBox (4px crisp edges)            -->
+            <!-- 2. Theme-Aware TextBox & PasswordBox (4px crisp edges)           -->
             <!-- ================================================================ -->
             <Style TargetType="TextBox">
-                <Setter Property="Background" Value="#080809"/>
-                <Setter Property="Foreground" Value="#F4F4F6"/>
-                <Setter Property="BorderBrush" Value="#28282E"/>
+                <Setter Property="Background" Value="{StaticResource WellBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Padding" Value="8,5"/>
-                <Setter Property="CaretBrush" Value="#FF521B"/>
-                <Setter Property="SelectionBrush" Value="#FF521B"/>
+                <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}"/>
+                <Setter Property="SelectionBrush" Value="{StaticResource AccentBrush}"/>
                 <Setter Property="SelectionOpacity" Value="0.35"/>
                 <Setter Property="SnapsToDevicePixels" Value="True"/>
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -295,10 +320,10 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#3F3F48"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderHoverBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#FF521B"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderFocusBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter TargetName="Bd" Property="Opacity" Value="0.5"/>
@@ -310,14 +335,14 @@
             </Style>
 
             <Style TargetType="PasswordBox">
-                <Setter Property="Background" Value="#080809"/>
-                <Setter Property="Foreground" Value="#F4F4F6"/>
-                <Setter Property="BorderBrush" Value="#28282E"/>
+                <Setter Property="Background" Value="{StaticResource WellBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Padding" Value="8,5"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
-                <Setter Property="CaretBrush" Value="#FF521B"/>
-                <Setter Property="SelectionBrush" Value="#FF521B"/>
+                <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}"/>
+                <Setter Property="SelectionBrush" Value="{StaticResource AccentBrush}"/>
                 <Setter Property="SelectionOpacity" Value="0.35"/>
                 <Setter Property="SnapsToDevicePixels" Value="True"/>
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -337,10 +362,10 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#3F3F48"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderHoverBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#FF521B"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderFocusBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter TargetName="Bd" Property="Opacity" Value="0.5"/>
@@ -352,12 +377,12 @@
             </Style>
 
             <!-- ================================================================ -->
-            <!-- 3. Mechanical CheckBox (15x15 3px square, Signal Orange active)  -->
+            <!-- 3. Mechanical CheckBox                                           -->
             <!-- ================================================================ -->
             <Style TargetType="CheckBox">
-                <Setter Property="Foreground" Value="#E4E4E8"/>
-                <Setter Property="Background" Value="#0E0E11"/>
-                <Setter Property="BorderBrush" Value="#3A3A42"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                <Setter Property="Background" Value="{StaticResource WellBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource BorderHoverBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
                 <Setter Property="Cursor" Value="Hand"/>
@@ -407,26 +432,26 @@
                             </Grid>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="#FF521B"/>
-                                    <Setter TargetName="CheckBoxBorder" Property="Background" Value="#18181D"/>
+                                    <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                    <Setter TargetName="CheckBoxBorder" Property="Background" Value="{StaticResource Surface2Brush}"/>
                                 </Trigger>
                                 <Trigger Property="IsChecked" Value="True">
                                     <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
-                                    <Setter TargetName="CheckBoxBorder" Property="Background" Value="#FF521B"/>
-                                    <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="#FF6B3D"/>
+                                    <Setter TargetName="CheckBoxBorder" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                    <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{StaticResource AccentHoverBrush}"/>
                                 </Trigger>
                                 <MultiTrigger>
                                     <MultiTrigger.Conditions>
                                         <Condition Property="IsChecked" Value="True"/>
                                         <Condition Property="IsMouseOver" Value="True"/>
                                     </MultiTrigger.Conditions>
-                                    <Setter TargetName="CheckBoxBorder" Property="Background" Value="#FF6938"/>
-                                    <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="#FF855E"/>
+                                    <Setter TargetName="CheckBoxBorder" Property="Background" Value="{StaticResource AccentHoverBrush}"/>
+                                    <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{StaticResource AccentHoverBrush}"/>
                                 </MultiTrigger>
                                 <Trigger Property="IsChecked" Value="{x:Null}">
                                     <Setter TargetName="IndeterminateMark" Property="Visibility" Value="Visible"/>
-                                    <Setter TargetName="CheckBoxBorder" Property="Background" Value="#FF521B"/>
-                                    <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="#FF6B3D"/>
+                                    <Setter TargetName="CheckBoxBorder" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                    <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{StaticResource AccentHoverBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
                                     <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{StaticResource BorderFocusBrush}"/>
@@ -452,7 +477,7 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="RepeatButton">
                             <Grid Background="Transparent" Height="18">
-                                <Border Height="3" CornerRadius="1" Background="#FF521B" VerticalAlignment="Center"/>
+                                <Border Height="3" CornerRadius="1" Background="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
                             </Grid>
                         </ControlTemplate>
                     </Setter.Value>
@@ -487,18 +512,18 @@
                                     Width="10"
                                     Height="14"
                                     CornerRadius="2"
-                                    Background="#F4F4F6"
-                                    BorderBrush="#080809"
+                                    Background="{StaticResource TextPrimaryBrush}"
+                                    BorderBrush="{StaticResource WellBrush}"
                                     BorderThickness="1"
                                     SnapsToDevicePixels="True"/>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="ThumbCap" Property="Background" Value="#FFFFFF"/>
-                                    <Setter TargetName="ThumbCap" Property="BorderBrush" Value="#FF521B"/>
+                                    <Setter TargetName="ThumbCap" Property="Background" Value="{StaticResource PrimaryBtnHoverBrush}"/>
+                                    <Setter TargetName="ThumbCap" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsDragging" Value="True">
-                                    <Setter TargetName="ThumbCap" Property="Background" Value="#FF521B"/>
-                                    <Setter TargetName="ThumbCap" Property="BorderBrush" Value="#FFFFFF"/>
+                                    <Setter TargetName="ThumbCap" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                    <Setter TargetName="ThumbCap" Property="BorderBrush" Value="{StaticResource AccentFgBrush}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -520,7 +545,7 @@
                                 <Border x:Name="TrackBackground"
                                         Height="3"
                                         CornerRadius="1"
-                                        Background="#26262C"
+                                        Background="{StaticResource TrackBgBrush}"
                                         VerticalAlignment="Center"/>
                                 <Track x:Name="PART_Track">
                                     <Track.DecreaseRepeatButton>
@@ -548,8 +573,8 @@
             <!-- 5. Precision ProgressBar (crisp 2px radius, Signal Orange)       -->
             <!-- ================================================================ -->
             <Style TargetType="ProgressBar">
-                <Setter Property="Background" Value="#1B1B20"/>
-                <Setter Property="Foreground" Value="#FF521B"/>
+                <Setter Property="Background" Value="{StaticResource TrackBgBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
                 <Setter Property="BorderBrush" Value="Transparent"/>
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="Height" Value="5"/>
@@ -617,10 +642,10 @@
             <!-- 6. Monochrome ToolTip                                            -->
             <!-- ================================================================ -->
             <Style TargetType="ToolTip">
-                <Setter Property="Background" Value="#161619"/>
-                <Setter Property="BorderBrush" Value="#34343D"/>
+                <Setter Property="Background" Value="{StaticResource PopupBgBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource BorderHoverBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Foreground" Value="#F4F4F6"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                 <Setter Property="FontSize" Value="12"/>
                 <Setter Property="Padding" Value="10,6"/>
                 <Setter Property="HasDropShadow" Value="False"/>
@@ -666,10 +691,10 @@
             <Style TargetType="Separator" BasedOn="{StaticResource {x:Static MenuItem.SeparatorStyleKey}}"/>
 
             <Style TargetType="ContextMenu">
-                <Setter Property="Background" Value="#141417"/>
-                <Setter Property="BorderBrush" Value="#2E2E36"/>
+                <Setter Property="Background" Value="{StaticResource PopupBgBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Foreground" Value="#F4F4F6"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                 <Setter Property="HasDropShadow" Value="False"/>
                 <Setter Property="SnapsToDevicePixels" Value="True"/>
                 <Setter Property="Template">
@@ -697,7 +722,7 @@
 
             <Style TargetType="MenuItem">
                 <Setter Property="Background" Value="Transparent"/>
-                <Setter Property="Foreground" Value="#E4E4E8"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                 <Setter Property="FontSize" Value="12.5"/>
                 <Setter Property="Padding" Value="10,6"/>
                 <Setter Property="Cursor" Value="Hand"/>
@@ -731,7 +756,7 @@
                                     <Path x:Name="CheckGlyph"
                                           Grid.Column="0"
                                           Data="M 0,4 L 3,7 L 8.5,1"
-                                          Stroke="#FF521B"
+                                          Stroke="{StaticResource AccentBrush}"
                                           StrokeThickness="1.8"
                                           VerticalAlignment="Center"
                                           HorizontalAlignment="Center"
@@ -747,7 +772,7 @@
                                     <TextBlock x:Name="GestureText"
                                                Grid.Column="2"
                                                Text="{TemplateBinding InputGestureText}"
-                                               Foreground="#7E7E87"
+                                               Foreground="{StaticResource TextMutedBrush}"
                                                FontFamily="{StaticResource MonoFontFamily}"
                                                FontSize="11"
                                                Margin="16,0,0,0"
@@ -756,7 +781,7 @@
                                     <Path x:Name="SubmenuArrow"
                                           Grid.Column="3"
                                           Data="M 0,0 L 4.5,4 L 0,8"
-                                          Stroke="#7E7E87"
+                                          Stroke="{StaticResource TextMutedBrush}"
                                           StrokeThickness="1.5"
                                           VerticalAlignment="Center"
                                           Margin="12,0,2,0"
@@ -770,8 +795,8 @@
                                            HorizontalOffset="-2"
                                            VerticalOffset="-5"
                                            PopupAnimation="Fade">
-                                        <Border Background="#141417"
-                                                BorderBrush="#2E2E36"
+                                        <Border Background="{StaticResource PopupBgBrush}"
+                                                BorderBrush="{StaticResource BorderDefaultBrush}"
                                                 BorderThickness="1"
                                                 CornerRadius="5"
                                                 Padding="4"
@@ -802,9 +827,9 @@
                                     <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible"/>
                                 </Trigger>
                                 <Trigger Property="IsHighlighted" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#24242A"/>
-                                    <Setter Property="Foreground" Value="#FFFFFF"/>
-                                    <Setter TargetName="SubmenuArrow" Property="Stroke" Value="#FFFFFF"/>
+                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource Surface2Brush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                    <Setter TargetName="SubmenuArrow" Property="Stroke" Value="{StaticResource TextPrimaryBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
@@ -822,7 +847,7 @@
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="BorderBrush" Value="Transparent"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Foreground" Value="#D4D4DC"/>
+                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
                 <Setter Property="Padding" Value="9,6"/>
                 <Setter Property="Margin" Value="0,1"/>
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -842,7 +867,7 @@
                                 <Grid>
                                     <Border x:Name="ActiveBar"
                                             Width="2"
-                                            Background="#FF521B"
+                                            Background="{StaticResource AccentBrush}"
                                             HorizontalAlignment="Left"
                                             Margin="-9,-6,0,-6"
                                             Visibility="Collapsed"/>
@@ -853,15 +878,15 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#18181C"/>
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#2A2A32"/>
-                                    <Setter Property="Foreground" Value="#F4F4F6"/>
+                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource Surface2Brush}"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#1C1C21"/>
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#34343E"/>
+                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceSelectedBrush}"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderHoverBrush}"/>
                                     <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible"/>
-                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
@@ -912,73 +937,73 @@
                 </Setter>
             </Style>
 
-            <!-- Secondary Matte Carbon Button -->
+            <!-- Secondary Neutral Button -->
             <Style TargetType="Button" x:Key="DarkButton" BasedOn="{StaticResource BaseModernButton}">
-                <Setter Property="Background" Value="#18181C"/>
-                <Setter Property="BorderBrush" Value="#2A2A31"/>
-                <Setter Property="Foreground" Value="#E4E4E8"/>
+                <Setter Property="Background" Value="{StaticResource DarkBtnBgBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="#222228"/>
-                        <Setter Property="BorderBrush" Value="#42424C"/>
-                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                        <Setter Property="Background" Value="{StaticResource DarkBtnHoverBrush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource BorderHoverBrush}"/>
+                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                     </Trigger>
                     <Trigger Property="IsPressed" Value="True">
-                        <Setter Property="Background" Value="#111114"/>
-                        <Setter Property="BorderBrush" Value="#32323A"/>
+                        <Setter Property="Background" Value="{StaticResource DarkBtnPressedBrush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>
 
-            <!-- Monochrome Inverted Primary / Active Mode Button (Surgical White + Black Ink) -->
+            <!-- High-Contrast Inverted Primary / Active Mode Button -->
             <Style TargetType="Button" x:Key="PrimaryButton" BasedOn="{StaticResource BaseModernButton}">
-                <Setter Property="Background" Value="#F2F2F5"/>
-                <Setter Property="BorderBrush" Value="#F2F2F5"/>
-                <Setter Property="Foreground" Value="#09090B"/>
+                <Setter Property="Background" Value="{StaticResource PrimaryBtnBgBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource PrimaryBtnBgBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource PrimaryBtnFgBrush}"/>
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="#FFFFFF"/>
-                        <Setter Property="BorderBrush" Value="#FFFFFF"/>
-                        <Setter Property="Foreground" Value="#000000"/>
+                        <Setter Property="Background" Value="{StaticResource PrimaryBtnHoverBrush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource PrimaryBtnHoverBrush}"/>
+                        <Setter Property="Foreground" Value="{StaticResource PrimaryBtnFgBrush}"/>
                     </Trigger>
                     <Trigger Property="IsPressed" Value="True">
-                        <Setter Property="Background" Value="#D8D8DF"/>
-                        <Setter Property="BorderBrush" Value="#D8D8DF"/>
+                        <Setter Property="Background" Value="{StaticResource PrimaryBtnPressedBrush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource PrimaryBtnPressedBrush}"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>
 
-            <!-- Signal Orange Hardware Trigger Button (Generate / Install / Download / Save) -->
+            <!-- Accent Hardware Trigger Button (Generate / Install / Download / Save) -->
             <Style TargetType="Button" x:Key="SuccessButton" BasedOn="{StaticResource BaseModernButton}">
-                <Setter Property="Background" Value="#FF521B"/>
-                <Setter Property="BorderBrush" Value="#FF6938"/>
-                <Setter Property="Foreground" Value="#FFFFFF"/>
+                <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource AccentHoverBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource AccentFgBrush}"/>
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="#FF6635"/>
-                        <Setter Property="BorderBrush" Value="#FF8057"/>
-                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                        <Setter Property="Background" Value="{StaticResource AccentHoverBrush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource AccentHoverBrush}"/>
+                        <Setter Property="Foreground" Value="{StaticResource AccentFgBrush}"/>
                     </Trigger>
                     <Trigger Property="IsPressed" Value="True">
-                        <Setter Property="Background" Value="#E04210"/>
-                        <Setter Property="BorderBrush" Value="#FF521B"/>
+                        <Setter Property="Background" Value="{StaticResource AccentPressedBrush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>
 
             <Style TargetType="Button" x:Key="DangerButton" BasedOn="{StaticResource BaseModernButton}">
-                <Setter Property="Background" Value="#261215"/>
-                <Setter Property="BorderBrush" Value="#7A242B"/>
-                <Setter Property="Foreground" Value="#FCA5A5"/>
+                <Setter Property="Background" Value="{StaticResource DangerBtnBgBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource DangerBtnBorderBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource DangerBtnFgBrush}"/>
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="#38181D"/>
-                        <Setter Property="BorderBrush" Value="#EF4444"/>
-                        <Setter Property="Foreground" Value="#FEE2E2"/>
+                        <Setter Property="Background" Value="{StaticResource DangerBtnHoverBrush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
+                        <Setter Property="Foreground" Value="{StaticResource DangerBtnFgBrush}"/>
                     </Trigger>
                     <Trigger Property="IsPressed" Value="True">
-                        <Setter Property="Background" Value="#1C0C0F"/>
-                        <Setter Property="BorderBrush" Value="#991B1B"/>
+                        <Setter Property="Background" Value="{StaticResource DangerBtnBgBrush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>
@@ -986,43 +1011,43 @@
             <Style TargetType="Button" x:Key="GhostButton" BasedOn="{StaticResource BaseModernButton}">
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="BorderBrush" Value="Transparent"/>
-                <Setter Property="Foreground" Value="#9E9EA8"/>
+                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="#1C1C21"/>
-                        <Setter Property="BorderBrush" Value="#2E2E36"/>
-                        <Setter Property="Foreground" Value="#F4F4F6"/>
+                        <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
+                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                     </Trigger>
                     <Trigger Property="IsPressed" Value="True">
-                        <Setter Property="Background" Value="#131316"/>
-                        <Setter Property="BorderBrush" Value="#26262D"/>
+                        <Setter Property="Background" Value="{StaticResource Surface1Brush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>
 
             <Style TargetType="Button" x:Key="GhostDangerButton" BasedOn="{StaticResource BaseModernButton}">
-                <Setter Property="Background" Value="#161213"/>
-                <Setter Property="BorderBrush" Value="#452226"/>
-                <Setter Property="Foreground" Value="#F87171"/>
+                <Setter Property="Background" Value="{StaticResource GhostDangerBgBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource DangerBtnBorderBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource DangerBtnFgBrush}"/>
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="#2E1518"/>
-                        <Setter Property="BorderBrush" Value="#EF4444"/>
-                        <Setter Property="Foreground" Value="#FECACA"/>
+                        <Setter Property="Background" Value="{StaticResource GhostDangerHoverBrush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
+                        <Setter Property="Foreground" Value="{StaticResource DangerBtnFgBrush}"/>
                     </Trigger>
                     <Trigger Property="IsPressed" Value="True">
-                        <Setter Property="Background" Value="#1E0D10"/>
-                        <Setter Property="BorderBrush" Value="#B91C1C"/>
+                        <Setter Property="Background" Value="{StaticResource GhostDangerBgBrush}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>
 
             <!-- ================================================================ -->
-            <!-- 10. Precision Monochrome ComboBox & ComboBoxItem                 -->
+            <!-- 10. Theme-Aware ComboBox & ComboBoxItem                          -->
             <!-- ================================================================ -->
             <Style TargetType="ComboBoxItem">
                 <Setter Property="Background" Value="Transparent"/>
-                <Setter Property="Foreground" Value="#E4E4E8"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                 <Setter Property="Padding" Value="9,6"/>
                 <Setter Property="Margin" Value="3,1"/>
                 <Setter Property="SnapsToDevicePixels" Value="True"/>
@@ -1040,20 +1065,20 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsHighlighted" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#24242B"/>
-                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource Surface2Brush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#2B1A14"/>
-                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceSelectedBrush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                                 </Trigger>
                                 <MultiTrigger>
                                     <MultiTrigger.Conditions>
                                         <Condition Property="IsSelected" Value="True"/>
                                         <Condition Property="IsHighlighted" Value="True"/>
                                     </MultiTrigger.Conditions>
-                                    <Setter TargetName="Bd" Property="Background" Value="#FF521B"/>
-                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource AccentFgBrush}"/>
                                 </MultiTrigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -1062,9 +1087,9 @@
             </Style>
 
             <Style TargetType="ComboBox">
-                <Setter Property="Background" Value="#0C0C0E"/>
-                <Setter Property="Foreground" Value="#F4F4F6"/>
-                <Setter Property="BorderBrush" Value="#2A2A31"/>
+                <Setter Property="Background" Value="{StaticResource WellBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Padding" Value="8,5"/>
                 <Setter Property="SnapsToDevicePixels" Value="True"/>
@@ -1093,7 +1118,7 @@
                                                     <Path x:Name="Arrow"
                                                           Grid.Column="1"
                                                           Data="M 0,0 L 4.2,4.4 L 8.4,0"
-                                                          Stroke="#7E7E87"
+                                                          Stroke="{StaticResource TextMutedBrush}"
                                                           StrokeThickness="1.6"
                                                           HorizontalAlignment="Center"
                                                           VerticalAlignment="Center"/>
@@ -1101,12 +1126,12 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#42424C"/>
-                                                    <Setter TargetName="Arrow" Property="Stroke" Value="#F4F4F6"/>
+                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderHoverBrush}"/>
+                                                    <Setter TargetName="Arrow" Property="Stroke" Value="{StaticResource TextPrimaryBrush}"/>
                                                 </Trigger>
                                                 <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#FF521B"/>
-                                                    <Setter TargetName="Arrow" Property="Stroke" Value="#FF521B"/>
+                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                    <Setter TargetName="Arrow" Property="Stroke" Value="{StaticResource AccentBrush}"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -1126,8 +1151,8 @@
                                        AllowsTransparency="True"
                                        Focusable="False"
                                        PopupAnimation="Slide">
-                                    <Border Background="#141417"
-                                            BorderBrush="#2E2E36"
+                                    <Border Background="{StaticResource PopupBgBrush}"
+                                            BorderBrush="{StaticResource BorderDefaultBrush}"
                                             BorderThickness="1"
                                             CornerRadius="5"
                                             Padding="0,3"

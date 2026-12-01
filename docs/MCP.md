@@ -1,19 +1,27 @@
-# Brazhnichenko Hub — MCP Server Reference (`v5.4.3`)
+# Brazhnichenko Hub — MCP Server Reference (`v5.6.0`)
 
-`LocalAIHub.Mcp.exe` — локальный **Model Context Protocol (MCP)** сервер (JSON-RPC 2.0 поверх `stdio`, протокол `2024-11-05`), входящий в состав Brazhnichenko Hub. Позволяет внешним AI-клиентам (**Claude Desktop, Antigravity, Cursor, VS Code, Windsurf**) безопасно диагностировать железо, устанавливать и запускать локальные движки (`llama.cpp`, `⚡ Strata`, `ComfyUI`), искать в интернете, работать с заметками Obsidian, напоминаниями и пайплайнами Фото/Видео-историй.
+`LocalAIHub.Mcp.exe` — локальный **Model Context Protocol (MCP)** сервер (JSON-RPC 2.0 поверх `stdio`, протокол `2024-11-05`), входящий в состав Brazhnichenko Hub. Позволяет внешним AI-агентам и IDE (**Claude Code, Cursor, OpenAI Codex CLI, Windsurf, VS Code Copilot, Antigravity, Claude Desktop**) использовать локальную LLM как бесплатного (`$0`/токен) кодового субагента, безопасно диагностировать железо, устанавливать и запускать локальные движки (`llama.cpp`, `⚡ Strata`, `ComfyUI`), искать в интернете, работать с заметками Obsidian, напоминаниями и пайплайнами Фото/Видео-историй.
 
 ---
 
 ## Подключение
 
-### Автоматически (рекомендуется)
-Откройте **Brazhnichenko Hub → Система → Конфигурация → Интеграция MCP** и нажмите **«Подключить в Claude Desktop»** или **«Подключить в Antigravity»** (или **«Копировать JSON»**).
+### Автоматически в 1 клик (Топ-5 Coding Harnesses)
+Откройте **Brazhnichenko Hub → Агенты и API** и нажмите **«Подключить MCP»** напротив нужного клиента (или **«Подключить ко всем найденным»**):
+- **Claude Code** (`~/.claude.json`)
+- **Cursor** (`~/.cursor/mcp.json`)
+- **OpenAI Codex CLI** (`~/.codex/config.toml`)
+- **Windsurf** (`~/.codeium/windsurf/mcp_config.json`)
+- **VS Code Copilot** (`%APPDATA%\Code\User\mcp.json`)
+- Плюс **Antigravity** и **Claude Desktop**
 
-### Вручную (`claude_desktop_config.json` / `mcp_config.json`)
+Там же можно в 1 клик скопировать или сохранить в корень проекта инструкцию делегирования (`CLAUDE.md` / `AGENTS.md`) и zero-dependency CLI-скрипт `local-subagent.py` для большой модели.
+
+### Вручную (`claude_desktop_config.json` / `mcp.json`)
 ```json
 {
   "mcpServers": {
-    "local-ai-hub": {
+    "brazhnichenko-hub": {
       "command": "C:\\Users\\<USER>\\AppData\\Local\\LocalAIHub\\app\\LocalAIHub.Mcp.exe",
       "args": []
     }
@@ -23,7 +31,14 @@
 
 ---
 
-## Список инструментов (19)
+## Список инструментов (21)
+
+### 0. Кодовый субагент и «Чисто движок» (v5.6.0)
+
+| Инструмент | Описание | Основные параметры |
+|---|---|---|
+| `delegate_to_local_llm` | Делегирует подзадачу (юнит-тесты, рефакторинг, код-ревью, саммари логов, извлечение фактов, переводы, NDA-данные) локальной LLM в Brazhnichenko Hub (`$0`/токен, офлайн). Сам поднимает движок при `auto_start: true` и отделяет `<think>` от чистого ответа. | `prompt` *(обяз.)*, `task_type` (`tests`/`refactor`/`code_review`/`summarize`/`extract`/`translate`/`draft`/`general`), `context`, `system_prompt`, `model_file`, `temperature`, `max_tokens`, `auto_start` |
+| `get_engine_connection_info` | Возвращает живые реквизиты локального API-движка: OpenAI Base URL (`/v1`), Anthropic Messages URL (`/v1/messages`), статус `running`, активную модель, движок (`llama`/`strata`) и список доступных `.gguf`/`.strata`. | — |
 
 ### 1. Железо, диагностика и база знаний
 

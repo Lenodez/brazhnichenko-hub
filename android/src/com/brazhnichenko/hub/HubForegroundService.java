@@ -116,6 +116,17 @@ public class HubForegroundService extends Service {
     }
 
     @Override
+    public void onTimeout(int startId, int fgsType) {
+        // Android 15+ enforces a 6-hour limit on dataSync foreground services;
+        // stop cleanly here instead of triggering a RemoteServiceException crash.
+        try {
+            if (llamaManager != null) llamaManager.stop();
+        } catch (Exception ignored) { }
+        updateExternalSurfaces("Остановлен по системному лимиту фона (Android 15+)");
+        stopSelf(startId);
+    }
+
+    @Override
     public void onDestroy() {
         watchdogAlive = false;
         sLlmRunning = false;

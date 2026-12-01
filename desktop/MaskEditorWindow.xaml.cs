@@ -127,30 +127,45 @@ public partial class MaskEditorWindow : Window
             int y = (int)Math.Round(a.Y + dy * t);
             PaintCircle(x, y, radius);
         }
-        RefreshOverlay();
+
+        // Dirty-region WritePixels: update only the affected stroke bounding box instead of copying the entire 16 MB buffer
+        int rx0 = Math.Max(0, (int)Math.Floor(Math.Min(a.X, b.X)) - radius - 1);
+        int ry0 = Math.Max(0, (int)Math.Floor(Math.Min(a.Y, b.Y)) - radius - 1);
+        int rx1 = Math.Min(_w - 1, (int)Math.Ceiling(Math.Max(a.X, b.X)) + radius + 1);
+        int ry1 = Math.Min(_h - 1, (int)Math.Ceiling(Math.Max(a.Y, b.Y)) + radius + 1);
+        if (rx1 >= rx0 && ry1 >= ry0)
+            RefreshOverlayRegion(rx0, ry0, rx1 - rx0 + 1, ry1 - ry0 + 1);
     }
 
-    private void RefreshOverlay()
+    private void RefreshOverlay() => RefreshOverlayRegion(0, 0, _w, _h);
+
+    private void RefreshOverlayRegion(int rx, int ry, int rw, int rh)
     {
-        for (int i = 0; i < _mask.Length; i++)
+        if (rw <= 0 || rh <= 0) return;
+        int stride = _w * 4;
+        for (int y = ry; y < ry + rh; y++)
         {
-            int p = i * 4;
-            if (_mask[i] > 0)
+            int maskRow = y * _w;
+            for (int x = rx; x < rx + rw; x++)
             {
-                _overlayBgra[p] = 27;      // B
-                _overlayBgra[p + 1] = 82;  // G
-                _overlayBgra[p + 2] = 255; // R (#FF521B Signal Orange highlight)
-                _overlayBgra[p + 3] = 215; // A
-            }
-            else
-            {
-                _overlayBgra[p] = 0;
-                _overlayBgra[p + 1] = 0;
-                _overlayBgra[p + 2] = 0;
-                _overlayBgra[p + 3] = 0;
+                int p = (maskRow + x) * 4;
+                if (_mask[maskRow + x] > 0)
+                {
+                    _overlayBgra[p] = 27;      // B
+                    _overlayBgra[p + 1] = 82;  // G
+                    _overlayBgra[p + 2] = 255; // R (#FF521B highlight)
+                    _overlayBgra[p + 3] = 215; // A
+                }
+                else
+                {
+                    _overlayBgra[p] = 0;
+                    _overlayBgra[p + 1] = 0;
+                    _overlayBgra[p + 2] = 0;
+                    _overlayBgra[p + 3] = 0;
+                }
             }
         }
-        _overlayBmp.WritePixels(new Int32Rect(0, 0, _w, _h), _overlayBgra, _w * 4, 0);
+        _overlayBmp.WritePixels(new Int32Rect(rx, ry, rw, rh), _overlayBgra, stride, rx, ry);
     }
 
     private void PaintSurface_MouseDown(object sender, MouseButtonEventArgs e)

@@ -2,6 +2,7 @@ package com.brazhnichenko.hub;
 
 import android.app.Service;
 import android.content.Intent;
+import android.os.Binder;
 import android.os.IBinder;
 import android.os.Process;
 
@@ -23,6 +24,7 @@ public class LlamaServiceProcess extends Service {
     public static final String EXTRA_STATE_PATH = "state_path";
 
     private static volatile boolean started = false;
+    private final IBinder localBinder = new Binder();
 
     static {
         try { System.loadLibrary("hub_jni"); } catch (Throwable ignored) { }
@@ -97,6 +99,6 @@ public class LlamaServiceProcess extends Service {
 
     @Override
     public IBinder onBind(Intent intent) {
-        return null;
+        return localBinder;
     }
 }

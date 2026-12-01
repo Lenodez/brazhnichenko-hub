@@ -53,6 +53,27 @@ document.addEventListener('click', (e) => {
   else if (act === 'toggle-fav') toggleFav(el.dataset.a);
 });
 
+const HUB_THEMES = [
+  { id: 'industrial', label: 'Industrial' },
+  { id: 'warm_craft', label: 'Warm Craft' },
+  { id: 'daylight_paper', label: 'Paper Light' },
+  { id: 'cinema_studio', label: 'Cinema' }
+];
+function applyTheme(id, notify) {
+  const t = HUB_THEMES.find(x => x.id === id) || HUB_THEMES[0];
+  document.documentElement.setAttribute('data-theme', t.id);
+  const lbl = document.getElementById('themeCycleLabel');
+  if (lbl) lbl.textContent = '● ' + t.label;
+  try { localStorage.setItem('hub_ui_theme', t.id); } catch { }
+  if (notify) showToast('Тема: ' + t.label);
+}
+function cycleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'industrial';
+  const idx = HUB_THEMES.findIndex(x => x.id === cur);
+  applyTheme(HUB_THEMES[(idx + 1) % HUB_THEMES.length].id, true);
+}
+try { applyTheme(localStorage.getItem('hub_ui_theme') || 'industrial', false); } catch { }
+
 let wikiData = { appleSilicon: [], nvidia: [] };
 let lastStatus = null;
 let simMode = 'auto';
@@ -520,6 +541,24 @@ function selectSession(id) {
   renderActiveSession();
 }
 
+function renderMarkdownSafe(raw) {
+  let s = esc(raw || '');
+  const blocks = [];
+  s = s.replace(/```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+    const idx = blocks.length;
+    blocks.push(`<pre style="background:var(--bg-stage);border:1px solid var(--border-default);padding:8px 10px;border-radius:4px;overflow:auto;margin:6px 0;"><code class="mono">${code}</code></pre>`);
+    return `@@CB_${idx}@@`;
+  });
+  s = s.replace(/`([^`\n]+)`/g, '<code class="mono" style="background:var(--surface-2);padding:1px 4px;border-radius:3px;">$1</code>');
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/^###\s+(.+)$/gm, '<div style="font-weight:700;margin:6px 0 3px;">$1</div>');
+  s = s.replace(/^##\s+(.+)$/gm, '<div style="font-weight:700;font-size:14px;margin:8px 0 4px;">$1</div>');
+  s = s.replace(/^#\s+(.+)$/gm, '<div style="font-weight:700;font-size:15px;margin:8px 0 4px;">$1</div>');
+  s = s.replace(/\n/g, '<br/>');
+  blocks.forEach((b, i) => { s = s.replace(`@@CB_${i}@@`, b); });
+  return s;
+}
+
 function renderActiveSession() {
   const s = sessions.find(x => x.id === activeSessionId);
   const box = document.getElementById('chatMessages');
@@ -532,13 +571,15 @@ function renderActiveSession() {
     box.innerHTML = `<div class="msg assistant"><div class="msg-head">ЛОКАЛЬНАЯ LLM · ГОТОВА К РАБОТЕ</div>Введите сообщение или вставьте изображение (Ctrl+V) для Vision. Сервер выбранной модели запустится автоматически.</div>`;
     return;
   }
-  box.innerHTML = s.messages.map(m => `
+  box.innerHTML = s.messages.map(m => {
+    const thinkText = m.reasoning || m.thinking || '';
+    return `
     <div class="msg ${m.role === 'user' ? 'user' : 'assistant'}">
       <div class="msg-head">${m.role === 'user' ? 'ВЫ' : 'ЛОКАЛЬНАЯ LLM'}</div>
-      ${m.thinking ? `<details class="think-box"><summary>РАЗМЫШЛЕНИЯ · THINK</summary><div>${esc(m.thinking)}</div></details>` : ''}
-      <div>${esc(m.content)}</div>
-    </div>
-  `).join('');
+      ${thinkText ? `<details class="think-box"><summary>РАЗМЫШЛЕНИЯ · THINK</summary><div>${esc(thinkText)}</div></details>` : ''}
+      <div>${m.role === 'user' ? esc(m.content) : renderMarkdownSafe(m.content)}</div>
+    </div>`;
+  }).join('');
   box.scrollTop = box.scrollHeight;
 }
 
@@ -613,10 +654,11 @@ async function sendChatMessage() {
 
   const aEl = document.createElement('div');
   aEl.className = 'msg assistant';
-  aEl.innerHTML = `<div class="msg-head"><span>ЛОКАЛЬНАЯ LLM</span><span class="mono" id="liveTok">...</span></div><details class="think-box" style="display:none;"><summary>РАЗМЫШЛЕНИЯ · THINK</summary><div class="think-text"></div></details><div class="ans-text">Подключение...</div>`;
+  aEl.innerHTML = `<div class="msg-head"><span>ЛОКАЛЬНАЯ LLM</span><span class="mono" id="liveTok">...</span></div><div class="src-host"></div><details class="think-box" style="display:none;"><summary>РАЗМЫШЛЕНИЯ · THINK</summary><div class="think-text"></div></details><div class="ans-text">Подключение...</div>`;
   box.appendChild(aEl);
   box.scrollTop = box.scrollHeight;
 
+  const srcHost = aEl.querySelector('.src-host');
   const ansNode = aEl.querySelector('.ans-text');
   const thinkBox = aEl.querySelector('.think-box');
   const thinkNode = aEl.querySelector('.think-text');
@@ -636,7 +678,8 @@ async function sendChatMessage() {
         personaId: document.getElementById('personaSelect').value,
         temperature: Number(document.getElementById('tempRange').value),
         modelFile: document.getElementById('llmModelSelect').value || null,
-        imageBase64: imgToSend
+        imageBase64: imgToSend,
+        webSearch: !!document.getElementById('chatWebSearchCheck')?.checked
       })
     });
 
@@ -644,6 +687,7 @@ async function sendChatMessage() {
     const dec = new TextDecoder();
     let buf = '';
     let started = false;
+    let rawAns = '';
 
     while (true) {
       const { done, value } = await reader.read();
@@ -656,12 +700,21 @@ async function sendChatMessage() {
         const ev = JSON.parse(part.slice(5).trim());
         if (ev.type === 'status') {
           ansNode.textContent = ev.data;
+        } else if (ev.type === 'sources' && ev.data?.results?.length) {
+          const rows = ev.data.results.map((r, idx) => {
+            const safeUrl = /^https?:\/\//i.test(r.url || '') ? r.url : '';
+            return safeUrl
+              ? `<div><a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--signal);">[${idx + 1}] ${esc(r.title)}</a>${r.hasExcerpt ? ' <span class="muted">· прочитано</span>' : ''}</div>`
+              : `<div>[${idx + 1}] ${esc(r.title)}</div>`;
+          }).join('');
+          srcHost.innerHTML = `<details class="think-box" style="margin-bottom:6px;"><summary>ИСТОЧНИКИ (${ev.data.results.length} · ${esc(ev.data.provider)})</summary><div style="display:flex;flex-direction:column;gap:3px;padding-top:4px;">${rows}</div></details>`;
         } else if (ev.type === 'think') {
           thinkBox.style.display = 'block';
           thinkNode.textContent += ev.data;
         } else if (ev.type === 'token') {
-          if (!started) { ansNode.textContent = ''; started = true; }
-          ansNode.textContent += ev.data;
+          if (!started) { rawAns = ''; started = true; }
+          rawAns += ev.data;
+          ansNode.innerHTML = renderMarkdownSafe(rawAns);
         } else if (ev.type === 'vision_missing') {
           aEl.className = 'msg warn';
           aEl.innerHTML = `<div class="msg-head">VISION (MMPROJ) НЕ АКТИВИРОВАН</div><div>${esc(ev.data.message)}</div>

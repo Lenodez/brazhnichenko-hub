@@ -374,9 +374,24 @@ public static class Program
                 return Results.BadRequest(new { error = "repoId and filePath required" });
 
             string fileName = Path.GetFileName(req.FilePath);
-            string targetSubdir = string.IsNullOrWhiteSpace(req.TargetSubdir)
-                ? (fileName.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) ? "llm_models" : "diffusion_models")
-                : req.TargetSubdir;
+            string[] allowedSubdirs = ["llm_models", "diffusion_models", "loras", "text_encoders", "vae", "upscale_models"];
+            string targetSubdir;
+            if (!string.IsNullOrWhiteSpace(req.TargetSubdir) && allowedSubdirs.Contains(req.TargetSubdir.Trim(), StringComparer.OrdinalIgnoreCase))
+            {
+                targetSubdir = req.TargetSubdir.Trim().ToLowerInvariant();
+            }
+            else if (fileName.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".strata", StringComparison.OrdinalIgnoreCase))
+            {
+                targetSubdir = "llm_models";
+            }
+            else
+            {
+                string lowerPath = req.FilePath.ToLowerInvariant();
+                targetSubdir = lowerPath.Contains("lora") ? "loras"
+                    : lowerPath.Contains("vae") ? "vae"
+                    : lowerPath.Contains("text_encoder") || lowerPath.Contains("clip") || lowerPath.Contains("t5") ? "text_encoders"
+                    : "diffusion_models";
+            }
 
             string destPath = ModelCatalog.ResolveLocalPath(new CatalogFileSpec(req.RepoId, req.FilePath, targetSubdir, fileName, 0));
             string jobId = StartBackgroundJob("hf", $"HF: {fileName}", async (report, ct) =>
@@ -384,7 +399,7 @@ public static class Program
                 await Hf.DownloadSingleFileAsync(fileName, req.RepoId, req.FilePath, destPath, 1, 1,
                     p => report(p.CurrentFile, p.Percent, p.SpeedMBs), ct);
             });
-            return Results.Ok(new { jobId, destPath });
+            return Results.Ok(new { jobId, destPath, targetSubdir });
         });
 
         app.MapGet("/api/jobs", () => Results.Ok(Jobs.Values.OrderByDescending(j => j.Status == "running").ToList()));
@@ -441,6 +456,9 @@ public static class Program
                 {
                     case "llama":
                         await RtInstaller.InstallLlamaCppAsync(hw, prog, ct);
+                        break;
+                    case "strata":
+                        await RtInstaller.InstallStrataAsync(hw, prog, ct);
                         break;
                     case "comfyui":
                         await RtInstaller.InstallComfyUiAsync(hw, prog, ct);
@@ -516,24 +534,17 @@ public static class Program
 
                 string activeFile = Svc.GetActiveLlmFileName();
                 bool hasImage = !string.IsNullOrWhiteSpace(req.ImageBase64);
-                string? mmproj = Svc.FindMatchingMmprojForModel(activeFile);
+                bool hasVision = Svc.HasVisionForModel(activeFile);
 
-                if (hasImage && string.IsNullOrWhiteSpace(mmproj))
+                if (hasImage && !hasVision)
                 {
                     await SendEventAsync("vision_missing", new
                     {
                         activeLlm = activeFile,
                         canDownloadQwen36Mmproj = activeFile.Contains("qwen3.6", StringComparison.OrdinalIgnoreCase) && activeFile.Contains("hauhau", StringComparison.OrdinalIgnoreCase),
-                        message = "Для анализа картинок нужен Vision-модуль (mmproj-*.gguf). Скачай его в 1 клик ниже или выбери Vision-модель (Qwen 2.5 VL 7B / Gemma 3 12B Vision)."
+                        message = "Для анализа картинок нужен Vision-модуль (mmproj-*.gguf или Strata Vision). Скачай его в 1 клик ниже или выбери Vision-модель."
                     });
                     return;
-                }
-
-                var qwenSvc = Svc.GetService("qwen");
-                if (!await Svc.IsRunningAsync(qwenSvc))
-                {
-                    await SendEventAsync("status", "Запуск локальной LLM...");
-                    await Svc.SwitchAndStartAsync("qwen");
                 }
 
                 var sessions = ChatSessionService.LoadAll();
@@ -550,10 +561,60 @@ public static class Program
                 if (session.Messages.Count == 0 && !string.IsNullOrWhiteSpace(userText))
                     session.Title = ChatSessionService.AutoTitleFromPrompt(userText);
 
+                // Overlap LLM startup and Hybrid Web Search 2.0 in parallel!
+                var qwenSvc = Svc.GetService("qwen");
+                Task? llmStartTask = null;
+                if (!await Svc.IsRunningAsync(qwenSvc))
+                {
+                    llmStartTask = Svc.SwitchAndStartAsync("qwen");
+                    _ = llmStartTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                }
+
+                string webBlock = "";
+                if (req.WebSearch && !string.IsNullOrWhiteSpace(userText))
+                {
+                    string? prevUserMsg = session.Messages
+                        .LastOrDefault(m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase))?.Content;
+                    string previewQ = DesktopWebSearchService.BuildSmartSearchQuery(userText, prevUserMsg);
+                    await SendEventAsync("status", string.IsNullOrWhiteSpace(previewQ)
+                        ? "Поиск в интернете 2.0..."
+                        : $"Поиск в интернете: «{previewQ}»...");
+                    try
+                    {
+                        var sr = await DesktopWebSearchService.SearchAsync(userText, prevUserMsg, ct);
+                        if (sr.Results.Count > 0)
+                        {
+                            webBlock = sr.BuildPromptContext();
+                            await SendEventAsync("sources", new
+                            {
+                                provider = sr.Provider,
+                                query = sr.EffectiveQuery,
+                                results = sr.Results.Select(r => new { r.Title, r.Url, hasExcerpt = !string.IsNullOrWhiteSpace(r.Excerpt) })
+                            });
+                        }
+                        else
+                        {
+                            webBlock = $"[ПОИСК В ИНТЕРНЕТЕ ПО ЗАПРОСУ «{previewQ}» НЕ ВЕРНУЛ РЕЗУЛЬТАТОВ. Не выдумывай факты — честно сообщи пользователю.]";
+                        }
+                    }
+                    catch { }
+                }
+
+                if (llmStartTask is not null)
+                {
+                    if (!llmStartTask.IsCompleted)
+                        await SendEventAsync("status", "Запуск локальной LLM...");
+                    await llmStartTask.WaitAsync(ct);
+                }
+
                 var persona = ChatSessionService.GetPersona(session.PersonaId);
                 var apiMessages = new List<object> { new { role = "system", content = persona.SystemPrompt } };
                 foreach (var m in session.Messages.TakeLast(16))
                     apiMessages.Add(new { role = m.Role, content = m.Content });
+
+                string userTurnText = string.IsNullOrWhiteSpace(webBlock)
+                    ? userText
+                    : $"{userText}\n\n{webBlock}";
 
                 if (hasImage)
                 {
@@ -565,14 +626,14 @@ public static class Program
                         role = "user",
                         content = new object[]
                         {
-                            new { type = "text", text = string.IsNullOrWhiteSpace(userText) ? "Что изображено на этом фото?" : userText },
+                            new { type = "text", text = string.IsNullOrWhiteSpace(userTurnText) ? "Что изображено на этом фото?" : userTurnText },
                             new { type = "image_url", image_url = new { url = dataUrl } }
                         }
                     });
                 }
                 else
                 {
-                    apiMessages.Add(new { role = "user", content = userText });
+                    apiMessages.Add(new { role = "user", content = userTurnText });
                 }
 
                 var body = new { messages = apiMessages, temperature = session.Temperature, stream = true };
@@ -600,6 +661,7 @@ public static class Program
 
                 var fullContent = new StringBuilder();
                 var fullThink = new StringBuilder();
+                var thinkSplitter = new ThinkTagStreamSplitter();
                 int tokenCount = 0;
                 var sw = Stopwatch.StartNew();
 
@@ -632,14 +694,28 @@ public static class Program
                             string t = cEl.GetString() ?? "";
                             if (t.Length > 0)
                             {
-                                fullContent.Append(t);
-                                tokenCount++;
-                                await SendEventAsync("token", t);
+                                var (thinkChunk, answerChunk) = thinkSplitter.Push(t);
+                                if (thinkChunk.Length > 0)
+                                {
+                                    fullThink.Append(thinkChunk);
+                                    tokenCount++;
+                                    await SendEventAsync("think", thinkChunk);
+                                }
+                                if (answerChunk.Length > 0)
+                                {
+                                    fullContent.Append(answerChunk);
+                                    tokenCount++;
+                                    await SendEventAsync("token", answerChunk);
+                                }
                             }
                         }
                     }
                     catch { }
                 }
+
+                var (tailThink, tailAns) = thinkSplitter.Flush();
+                if (tailThink.Length > 0) { fullThink.Append(tailThink); await SendEventAsync("think", tailThink); }
+                if (tailAns.Length > 0) { fullContent.Append(tailAns); await SendEventAsync("token", tailAns); }
 
                 sw.Stop();
                 double tokPerSec = sw.Elapsed.TotalSeconds > 0.15 ? Math.Round(tokenCount / sw.Elapsed.TotalSeconds, 1) : 0;
@@ -812,6 +888,8 @@ public static class Program
             if (!string.IsNullOrWhiteSpace(updated.LlmRoot)) cur.LlmRoot = updated.LlmRoot.Trim();
             if (!string.IsNullOrWhiteSpace(updated.MediaRoot)) cur.MediaRoot = updated.MediaRoot.Trim();
             if (!string.IsNullOrWhiteSpace(updated.StoriesRoot)) cur.StoriesRoot = updated.StoriesRoot.Trim();
+            if (!string.IsNullOrWhiteSpace(updated.LlmBackendMode) && updated.LlmBackendMode.Trim().ToLowerInvariant() is "auto" or "strata" or "llama")
+                cur.LlmBackendMode = updated.LlmBackendMode.Trim().ToLowerInvariant();
             cur.LlmCtxSize = updated.LlmCtxSize;
             cur.LlmTemperature = updated.LlmTemperature;
             cur.LlmPresencePenalty = updated.LlmPresencePenalty;
@@ -1165,7 +1243,7 @@ public sealed record ServiceActionRequest(string Id, string? ModelFile = null);
 public sealed record RuntimeInstallRequest(string Runtime);
 public sealed record CreateSessionRequest(string? PersonaId, double? Temperature);
 public sealed record UpdateSessionRequest(string? Title, string? PersonaId, double? Temperature, bool? ClearMessages);
-public sealed record ChatStreamRequest(string? SessionId, string? Message, string? PersonaId, double? Temperature, string? ModelFile, string? ImageBase64);
+public sealed record ChatStreamRequest(string? SessionId, string? Message, string? PersonaId, double? Temperature, string? ModelFile, string? ImageBase64, bool WebSearch = false);
 public sealed record AssistantHistoryItem(string Role, string Content);
 public sealed record AssistantAskRequest(string? Message, List<AssistantHistoryItem>? History, string? SimulatedPlatform = null, string? SimulatedChip = null, double SimulatedRamGB = 0);
 public sealed record StudioPhotoRequest(string? Engine, string Prompt, int Width = 1024, int Height = 1024, long? Seed = null);

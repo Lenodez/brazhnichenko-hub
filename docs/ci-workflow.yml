@@ -1,0 +1,46 @@
+name: CI — Build & Test Brazhnichenko Hub
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  windows-build-and-test:
+    name: Windows (Desktop + MCP + CrossPlatform + xUnit)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout monorepo
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          dotnet-quality: 'preview'
+
+      - name: Build solution (Release)
+        run: dotnet build ./brazhnichenko-hub.slnx -c Release
+
+      - name: Run isolated xUnit tests
+        run: dotnet test ./tests/LocalAIHub.Tests/LocalAIHub.Tests.csproj -c Release --no-build --verbosity normal
+
+  linux-crossplatform-and-mcp:
+    name: Linux (CrossPlatform + MCP)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout monorepo
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          dotnet-quality: 'preview'
+
+      - name: Build CrossPlatform (Linux)
+        run: dotnet build ./crossplatform/LocalAIHub.CrossPlatform.csproj -c Release
+
+      - name: Build MCP Server (Linux)
+        run: dotnet build ./desktop/Mcp/LocalAIHub.Mcp.csproj -c Release

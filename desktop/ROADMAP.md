@@ -1,8 +1,9 @@
 # Brazhnichenko Hub — Планы развития (Roadmap)
 
-## Реализовано (`v5.0` → `v5.4.4`)
+## Реализовано (`v5.0` → `v5.6.0`)
 
-- **Единый дизайн Industrial Mono (`v5.0`):** Android, Windows WPF, macOS, Linux, нативный Setup-инсталлятор.
+- **Единый дизайн и 4 переключаемые темы (`v5.0–v5.5.0`):** **Industrial Mono**, **Warm Editorial Craft**, **Daylight Paper & Ink** (светлая) и **Cinema Slate** — Android, Windows WPF (`Ctrl+Shift+T`), macOS, Linux.
+- **Кодовый субагент для больших моделей + «Чисто движок» (`v5.6.0`):** вкладка «Агенты и API», 1-click MCP в Топ-5 харнессов (**Claude Code, Cursor, OpenAI Codex CLI, Windsurf, VS Code Copilot** + Antigravity/Claude Desktop), `delegate_to_local_llm` + `get_engine_connection_info` (**21 MCP-инструмент**), протокол `CLAUDE.md`/`AGENTS.md` + `local-subagent.py`, а также минималистичный режим «Чисто движок» (`--engine-only` в трей + сниппеты OpenAI/Anthropic/Codex/OpenCode).
 - **Нативный Windows Intel Arc / AMD Vulkan (`v5.2.0`):** автодетект Vulkan GPU (включая Arc 140V 16–18 ГБ), 8 Vision-комплектов, калькулятор контекста `CTX ~...`, топ HF под текущее железо, плавный скролл тачпадом, чек-лист первого запуска.
 - **Персональный ассистент `Alt+Space` Safe-Tools (`v5.2.0–v5.4.4`):** мгновенный фоновый прогрев LLM при открытии оверлея + параллельный веб-поиск, песочница заметок Obsidian (`.md`) со встроенным просмотрщиком/редактором, локальные напоминания/таймеры, умный классификатор намерений.
 - **Локальный голос Sherpa-ONNX на Windows (`v5.3.0–v5.4.3`):** `GigaAM v2 Russian` (~14× realtime на CPU) и `NVIDIA Parakeet-TDT v3` с живым микрофоном и авто-стопом по тишине во всех вкладках.

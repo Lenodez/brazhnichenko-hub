@@ -24,10 +24,13 @@
           </svg>
           <span class="brand-full mono">BRAZHNICHENKO HUB</span>
           <span class="brand-short mono">HUB</span>
-          <span class="pill info mono ver-pill">v5.4.4</span>
+          <span class="pill info mono ver-pill">v5.6.0</span>
         </div>
       </div>
       <div class="head-right">
+        <button id="themeCycleBtn" class="btn sm" onclick="cycleTheme()" title="Переключить тему (4 темы)" style="padding:4px 8px;">
+          <span id="themeCycleLabel" class="mono" style="font-size:11px;">●</span>
+        </button>
         <button id="llmToggleBtn" class="llm-pill" onclick="toggleLlmPower()" title="Запустить или остановить локальную нейросеть">
           <span class="dot"></span>
           <span id="llmTopText" class="mono">СТАРТ LLM</span>
@@ -407,7 +410,7 @@
       <div class="card">
         <div class="row" style="justify-content:space-between;">
           <strong>Обновления (GitHub Releases)</strong>
-          <span id="updVersionPill" class="pill mono">v5.4.4</span>
+          <span id="updVersionPill" class="pill mono">v5.6.0</span>
         </div>
         <div id="updStatusText" class="muted">Репозиторий: github.com/Lenodez/brazhnichenko-hub</div>
         <div id="updProgWrap" style="display:none;flex-direction:column;gap:5px;">

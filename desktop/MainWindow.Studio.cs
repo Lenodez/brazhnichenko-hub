@@ -1016,6 +1016,16 @@ public partial class MainWindow
 
     private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (e.Key == Key.T
+            && (Keyboard.Modifiers & ModifierKeys.Control) != 0
+            && (Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+        {
+            e.Handled = true;
+            var next = ThemeManager.CycleNextTheme();
+            ShowToast($"Тема: {next.DisplayName} (Ctrl+Shift+T)", "info");
+            return;
+        }
+
         if (e.Key != Key.V || (Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
         if (_storyBusy) return;
 

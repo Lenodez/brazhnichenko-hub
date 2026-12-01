@@ -65,6 +65,7 @@ public sealed class HubConfigData
     // UX state
     public bool FirstRunCompleted { get; set; } = false;
     public bool ShowFirstStartGuideOnLaunch { get; set; } = true;
+    public string UiTheme { get; set; } = "industrial"; // industrial | warm_craft | daylight_paper | cinema_studio
 }
 
 public static class HubConfig

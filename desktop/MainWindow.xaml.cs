@@ -66,10 +66,14 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        ProcessJobGuard.EnableForCurrentProcess();
         InitializeComponent();
+        var activeTheme = ThemeManager.ApplyTheme(HubConfig.Current.UiTheme, saveConfig: false);
+        UpdateThemePickerUi(activeTheme);
+        ThemeManager.ThemeChanged += OnUiThemeChanged;
         SourceInitialized += (_, _) =>
         {
-            EnableDarkTitleBar();
+            ThemeManager.ApplyWindowTitleBarMode(this, !ThemeManager.Current.IsLight);
             InitDesktopAssistantHotkeyHook();
         };
         BuildServiceCards();
@@ -82,6 +86,7 @@ public partial class MainWindow : Window
         InitLocalVoice();
         InitTelemetryAndBackup();
         InitQueueAndPresets();
+        InitAgentsAndApi();
         InitLogSelector();
         LoadModelsTable();
         SetChatSubMode("llm");
@@ -99,20 +104,93 @@ public partial class MainWindow : Window
             await RefreshStatusAsync();
             _pollTimer.Start();
             _ = CheckUpdatesSilentlyOnStartupAsync();
-            MaybeShowFirstStartChecklistOnLaunch();
+            if (App.StartEngineOnly)
+                await StartEngineOnlyModeAsync();
+            else
+                MaybeShowFirstStartChecklistOnLaunch();
         };
     }
 
-    // Native Windows 11 Dark Title Bar
+    private void OnUiThemeChanged(UiThemePreset preset)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            UpdateThemePickerUi(preset);
+            ThemeManager.ApplyWindowTitleBarMode(this, !preset.IsLight);
+            try { RenderLocalChatHistory(); } catch { }
+            try { RefreshAgentsAndApiUi(); } catch { }
+        });
+    }
+
+    private void UpdateThemePickerUi(UiThemePreset preset)
+    {
+        if (ThemePickerText is not null)
+            ThemePickerText.Text = $"{preset.ShortLabel} ▾";
+    }
+
+    private void ThemePickerBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new System.Windows.Controls.ContextMenu();
+        foreach (var preset in ThemeCatalog.All)
+        {
+            var swatch = new Border
+            {
+                Width = 18,
+                Height = 14,
+                CornerRadius = new CornerRadius(3),
+                Background = (SolidColorBrush)new BrushConverter().ConvertFromString(preset.BgCanvas)!,
+                BorderBrush = (SolidColorBrush)new BrushConverter().ConvertFromString(preset.BorderHover)!,
+                BorderThickness = new Thickness(1),
+                Child = new System.Windows.Shapes.Ellipse
+                {
+                    Width = 7,
+                    Height = 7,
+                    Fill = (SolidColorBrush)new BrushConverter().ConvertFromString(preset.Accent)!,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center
+                }
+            };
+
+            var headerStack = new StackPanel();
+            headerStack.Children.Add(new TextBlock
+            {
+                Text = preset.DisplayName + (preset.IsLight ? "  ☀" : ""),
+                FontWeight = FontWeights.SemiBold,
+                FontSize = 12.5
+            });
+            headerStack.Children.Add(new TextBlock
+            {
+                Text = preset.SubtitleRu,
+                FontSize = 11,
+                Foreground = (System.Windows.Media.Brush)FindResource("TextMutedBrush")
+            });
+
+            var mi = new System.Windows.Controls.MenuItem
+            {
+                Icon = swatch,
+                Header = headerStack,
+                IsCheckable = true,
+                IsChecked = preset.Id.Equals(ThemeManager.Current.Id, StringComparison.OrdinalIgnoreCase)
+            };
+            string id = preset.Id;
+            mi.Click += (_, _) =>
+            {
+                var applied = ThemeManager.ApplyTheme(id, saveConfig: true);
+                ShowToast($"Тема: {applied.DisplayName}", "info");
+            };
+            menu.Items.Add(mi);
+        }
+
+        menu.PlacementTarget = ThemePickerBtn;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    // Native Windows 11 Dark Title Bar (preserved for compatibility)
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    private void EnableDarkTitleBar()
-    {
-        var hwnd = new WindowInteropHelper(this).Handle;
-        int dark = 1;
-        DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
-    }
+    private void EnableDarkTitleBar() => ThemeManager.ApplyWindowTitleBarMode(this, !ThemeManager.Current.IsLight);
 
     private void SetupTrayIcon()
     {
@@ -136,6 +214,11 @@ public partial class MainWindow : Window
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Ассистент ПК (заметки / таймер / экран / сеть)", null, (_, _) => Dispatcher.Invoke(() => _ = OpenDesktopAssistantOverlayAsync()));
         menu.Items.Add("Заметки ассистента (.md)", null, (_, _) => Dispatcher.Invoke(() => OpenNotesViewer(null)));
+        menu.Items.Add("Агенты и API / Чисто движок", null, (_, _) => Dispatcher.Invoke(() =>
+        {
+            RestoreFromTray();
+            MainTabs.SelectedItem = AgentsTab;
+        }));
         menu.Items.Add("Открыть Brazhnichenko Hub", null, (_, _) => Dispatcher.Invoke(RestoreFromTray));
         menu.Items.Add("Освободить GPU (остановить всё)", null, async (_, _) =>
         {
@@ -934,6 +1017,8 @@ public partial class MainWindow : Window
                     ChatLlmStopBtn.Visibility = Visibility.Collapsed;
                 }
             }
+
+            UpdateAgentsEngineStatusUi(llmRunning, llmBusy);
         }
         catch (Exception ex)
         {
@@ -1368,6 +1453,7 @@ public partial class MainWindow : Window
         PopulateDesktopAssistantModelCombo();
         RefreshStudioEngineStatuses();
         RefreshAssistantStatusUi();
+        RefreshAgentsAndApiUi();
     }
 
     internal void RefreshModelsBtn_Click(object sender, RoutedEventArgs e) => LoadModelsTable();
@@ -1397,6 +1483,10 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(MainTabs.SelectedItem, ChatTab))
         {
             RefreshAssistantStatusUi();
+        }
+        else if (ReferenceEquals(MainTabs.SelectedItem, AgentsTab))
+        {
+            RefreshAgentsAndApiUi();
         }
         else if (ReferenceEquals(MainTabs.SelectedItem, SystemTab))
         {
