@@ -69,7 +69,7 @@ internal static class Program
                     ["serverInfo"] = new JsonObject
                     {
                         ["name"] = "local-ai-hub",
-                        ["version"] = "2.0.0"
+                        ["version"] = AppUpdateService.CurrentVersion
                     }
                 }),
                 "ping" => MakeResult(idNode, new JsonObject()),
@@ -111,7 +111,7 @@ internal static class Program
         return
         [
             Tool("get_hardware_profile",
-                "Detect this PC's NVIDIA GPU, VRAM, RAM, free disk space, architecture capabilities (FP16/BF16/FP8/FP4), and matched GTX 10 - RTX 50 wiki profile.",
+                "Detect this PC's GPU (NVIDIA CUDA, Intel Arc / AMD Vulkan, Apple Silicon Metal), VRAM, RAM, free disk space, Strata Engine compatibility, installed runtimes, and voice stack status.",
                 new JsonObject()),
 
             Tool("lookup_gpu_wiki",
@@ -124,10 +124,11 @@ internal static class Program
                 }),
 
             Tool("list_recommended_models",
-                "List curated AI models across text (LLM), photo, and video evaluated against this PC's exact GPU+RAM (or simulated specs), with install status.",
+                "List curated AI models across text (LLM, Vision, Strata MoE), photo, and video evaluated against this PC's exact GPU+RAM (or simulated specs), with recommended context size and install status.",
                 new JsonObject
                 {
                     ["category"] = Str("Filter: 'all', 'text', 'photo', or 'video' (default 'all')"),
+                    ["filter"] = Str("Optional text sub-filter: 'all', 'assistant', 'vision', or 'strata'"),
                     ["simulate_gpu"] = Str("Optional GPU name from wiki to simulate another PC, e.g. 'RTX 3060 12GB'"),
                     ["simulate_ram_gb"] = Num("Optional RAM in GB for simulation")
                 }),
@@ -156,29 +157,34 @@ internal static class Program
                 }),
 
             Tool("install_runtime",
-                "Install or check execution engine runtimes needed to run models: 'llama' (llama.cpp NVIDIA CUDA 12.4/13.x or Vulkan for LLMs) or 'comfyui' (ComfyUI Portable NVIDIA + SVI node for photo/video).",
+                "Install or check execution engine runtimes needed to run models: 'llama' (llama.cpp CUDA/Vulkan/Metal), 'strata' (Strata MoE Engine for Inkling 2 Mini / Qwen 3.8 Flash Next / Qwen 3.6 with SHA-256 verification), or 'comfyui' (ComfyUI Portable NVIDIA + SVI node).",
                 new JsonObject
                 {
-                    ["runtime"] = Str("'llama' or 'comfyui'"),
-                    ["dry_run"] = Bool("If true, only resolve and return the GitHub release plan & download size for this PC's GPU without downloading")
+                    ["runtime"] = Str("'llama', 'strata', or 'comfyui'"),
+                    ["dry_run"] = Bool("If true, only resolve and return the GitHub release plan, hardware support & download size without downloading")
                 },
                 ["runtime"]),
 
             Tool("get_hub_settings",
-                "Inspect Local AI Hub paths, ports, Hugging Face auth status, active LLM model, and internal LLM/ComfyUI tuning parameters.",
+                "Inspect Local AI Hub paths, ports, LLM backend priority (auto/strata/llama), Hugging Face auth status, active LLM model, installed runtimes, voice modules, and tuning parameters.",
                 new JsonObject()),
 
             Tool("update_hub_settings",
-                "Tune Local AI Hub internal settings (LLM context size, fit target, temperature; Wan 2.2 shift, SVI lightning strength, SVI tail frames; active LLM model; default engines; data paths).",
+                "Tune Local AI Hub internal settings (LLM backend priority auto/strata/llama, context size, fit target, temperature, idle unload; desktop STT & notes folder; Wan 2.2 shift, SVI strength; active LLM model; default engines; data paths).",
                 new JsonObject
                 {
+                    ["llm_backend_mode"] = Str("LLM engine priority: 'auto' (default), 'strata' (prefer Strata for compatible MoE), or 'llama'"),
                     ["llm_ctx_size"] = Int("LLM context size override (0 = auto per model, or e.g. 16384, 32768, 65536, 131072)"),
                     ["llm_fit_target_mib"] = Int("LLM VRAM headroom in MiB (0 = auto, or e.g. 512, 1024, 2048)"),
                     ["llm_temperature"] = Num("LLM sampling temperature (e.g. 0.6 - 1.0, recommended 1.0 for Qwen3/3.6/3.8)"),
                     ["llm_presence_penalty"] = Num("LLM presence penalty anti-loop (0.0 - 2.0, recommended 1.5 for Qwen3/3.6/3.8)"),
                     ["llm_dry_multiplier"] = Num("LLM DRY anti-repetition multiplier (0.0 - 2.0, recommended 0.5)"),
                     ["llm_reasoning_budget"] = Int("Max thinking tokens per reply (-1 = unlimited, 0 = disable thinking, 4096 = recommended anti-loop cap)"),
-                    ["active_llm_file"] = Str("Filename of installed GGUF in LLM models folder to set active"),
+                    ["llm_idle_unload_minutes"] = Int("Auto-unload LLM after idle minutes (0 = disabled, or e.g. 10, 15, 30, 60)"),
+                    ["active_llm_file"] = Str("Filename of installed .gguf or .strata model in LLM models folder to set active"),
+                    ["desktop_stt_model"] = Str("Desktop offline STT model: 'gigaam-v2-ru', 'parakeet-tdt-v3', or 'whisper'"),
+                    ["assistant_notes_dir"] = Str("Folder for Obsidian-compatible .md notes created by Personal Assistant"),
+                    ["desktop_assistant_auto_web_search"] = Bool("Default state of Web Search toggle in Alt+Space Personal Assistant"),
                     ["wan_shift"] = Num("Wan 2.2 ModelSamplingSD3 shift (2.0 - 10.0, default 5.0)"),
                     ["wan_svi_high_lightning_strength"] = Num("Wan 2.2 Lightning HIGH LoRA strength when stacked with SVI 2.0 Pro (0.4 - 1.2, default 0.85)"),
                     ["wan_svi_tail_frames"] = Int("Number of trailing frames for SVI 2.0 Pro motion velocity (1 or 5, default 5)"),
@@ -254,6 +260,67 @@ internal static class Program
                     }
                 },
                 ["stages"]),
+
+            Tool("web_search",
+                "Run Brazhnichenko Hub Hybrid Web Search 2.0 (Bing RSS + Hugging Face READMEs + GitHub Repos + clean page excerpts, optional Tavily/Brave keys) with context-aware query optimization.",
+                new JsonObject
+                {
+                    ["query"] = Str("Search query (Russian or English)"),
+                    ["previous_context"] = Str("Optional previous user question to resolve follow-up refinements automatically")
+                },
+                ["query"]),
+
+            Tool("list_notes",
+                "List or search sandboxed Obsidian-compatible Markdown (.md) notes in the Personal Assistant Notes directory.",
+                new JsonObject
+                {
+                    ["search_query"] = Str("Optional keyword filter across title and content"),
+                    ["tag_filter"] = Str("Optional #tag filter (without #)"),
+                    ["include_body"] = Bool("If true, include full Markdown body for each note (default false)")
+                }),
+
+            Tool("save_note",
+                "Create a new sandboxed Obsidian-compatible Markdown (.md) note with YAML frontmatter inside the configured Notes directory.",
+                new JsonObject
+                {
+                    ["title"] = Str("Note title"),
+                    ["body_markdown"] = Str("Markdown note body"),
+                    ["tags"] = new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["description"] = "Optional list of tag strings (e.g. ['work', 'ideas'])",
+                        ["items"] = new JsonObject { ["type"] = "string" }
+                    }
+                },
+                ["title", "body_markdown"]),
+
+            Tool("manage_reminders",
+                "List, create, or cancel local persistent reminders stored in Brazhnichenko Hub.",
+                new JsonObject
+                {
+                    ["action"] = Str("'list', 'add', or 'cancel'"),
+                    ["text"] = Str("Reminder text (required for 'add')"),
+                    ["delay_minutes"] = Num("Minutes from now until reminder fires (for 'add', e.g. 15)"),
+                    ["id"] = Str("Reminder ID to cancel (required for 'cancel')")
+                },
+                ["action"]),
+
+            Tool("query_hub_knowledge",
+                "Query Brazhnichenko Hub's live BM25 RAG knowledge base (current hardware, Strata MoE, Vision mmproj, NVIDIA/Apple GPU wiki, troubleshooting runbooks).",
+                new JsonObject
+                {
+                    ["query"] = Str("Question or topic in Russian or English"),
+                    ["top_k"] = Int("Number of top knowledge chunks to return (default 4, max 8)")
+                },
+                ["query"]),
+
+            Tool("install_voice_module",
+                "Check status or 1-click install local offline speech modules: Sherpa-ONNX ('gigaam' Russian / 'parakeet' RU+EN), 'whisper' STT, or 'piper' HD Russian TTS.",
+                new JsonObject
+                {
+                    ["module"] = Str("'status', 'gigaam', 'parakeet', 'whisper', or 'piper'")
+                },
+                ["module"]),
         ];
     }
 
@@ -281,6 +348,12 @@ internal static class Program
                 "get_director_context" => ServiceManager.LoadMediaDirectorContext(),
                 "create_video_story_pipeline" => await ToolCreateVideoStoryAsync(args),
                 "create_photo_story_pipeline" => ToolCreatePhotoStory(args),
+                "web_search" => await ToolWebSearchAsync(args),
+                "list_notes" => ToolListNotes(args),
+                "save_note" => ToolSaveNote(args),
+                "manage_reminders" => ToolManageReminders(args),
+                "query_hub_knowledge" => await ToolQueryHubKnowledgeAsync(args),
+                "install_voice_module" => await ToolInstallVoiceModuleAsync(args),
                 _ => throw new ArgumentException($"Unknown tool: {name}")
             };
 
@@ -330,7 +403,15 @@ internal static class Program
     private static async Task<string> ToolGetHardwareProfileAsync()
     {
         var hw = await DetectCurrentHardwareAsync();
-        return JsonSerializer.Serialize(hw, JsonPretty);
+        return JsonSerializer.Serialize(new
+        {
+            hub_version = AppUpdateService.CurrentVersion,
+            hardware = hw,
+            strata_support = RuntimeInstaller.EvaluateStrataHardwareSupport(hw),
+            runtimes = RuntimeInstaller.GetStatus(),
+            sherpa_stt = SherpaDesktopSttEngine.GetStatus(),
+            voice = LocalVoiceService.GetStatus()
+        }, JsonPretty);
     }
 
     private static string ToolLookupGpuWiki(JsonElement args)
@@ -362,6 +443,7 @@ internal static class Program
     private static async Task<string> ToolListRecommendedModelsAsync(JsonElement args)
     {
         string category = (GetStr(args, "category") ?? "all").ToLowerInvariant();
+        string filter = (GetStr(args, "filter") ?? "all").ToLowerInvariant();
         string? simGpu = GetStr(args, "simulate_gpu");
         double? simRam = GetDouble(args, "simulate_ram_gb");
 
@@ -382,6 +464,13 @@ internal static class Program
 
         var items = ModelCatalog.All
             .Where(m => category == "all" || m.Category.Equals(category, StringComparison.OrdinalIgnoreCase))
+            .Where(m => filter switch
+            {
+                "assistant" => m.IsAssistantRecommended,
+                "vision" => m.HasVision,
+                "strata" => m.PreferredEngine is "strata" or "llama_or_strata",
+                _ => true
+            })
             .Select(m =>
             {
                 var fit = HardwareAdvisor.EvaluateModel(m, hw);
@@ -392,12 +481,19 @@ internal static class Program
                     category = m.Category,
                     name = m.Name,
                     short_tag = m.ShortTag,
+                    preferred_engine = m.PreferredEngine,
+                    is_moe = m.IsMoe,
+                    has_vision = m.HasVision,
+                    is_assistant_recommended = m.IsAssistantRecommended,
                     total_size_gb = m.TotalSizeGB,
                     gated = m.IsGated,
+                    placement = fit.Placement.ToString(),
                     fit_level = fit.Level.ToString(),
                     badge = fit.BadgeText,
                     reason = fit.ReasonRu,
                     estimated_speed = fit.EstimatedSpeedHint,
+                    recommended_ctx_tokens = fit.RecommendedCtxTokens,
+                    recommended_ctx_hint = fit.RecommendedCtxHint,
                     installed = allInstalled,
                     files_present = $"{present}/{total}",
                     missing_gb = missingGB,
@@ -408,7 +504,13 @@ internal static class Program
             .ThenBy(x => x.fit_level)
             .ToList();
 
-        return JsonSerializer.Serialize(new { hardware = hw.OverallTierSummaryRu, ram_advice = hw.RamAdviceRu, models = items }, JsonPretty);
+        return JsonSerializer.Serialize(new
+        {
+            hardware = hw.OverallTierSummaryRu,
+            strata_support = RuntimeInstaller.EvaluateStrataHardwareSupport(hw),
+            ram_advice = hw.RamAdviceRu,
+            models = items
+        }, JsonPretty);
     }
 
     private static string ToolListInstalledModels()
@@ -509,6 +611,43 @@ internal static class Program
             return JsonSerializer.Serialize(new { success = true, runtime = "llama", message = msg, status = RuntimeInstaller.GetStatus() }, JsonPretty);
         }
 
+        if (runtime is "strata" or "strata-engine")
+        {
+            var support = RuntimeInstaller.EvaluateStrataHardwareSupport(hw);
+            if (dryRun)
+            {
+                if (!support.Supported)
+                {
+                    return JsonSerializer.Serialize(new
+                    {
+                        runtime = "strata",
+                        dry_run = true,
+                        supported = false,
+                        backend = support.BackendLabel,
+                        reason = support.ReasonRu
+                    }, JsonPretty);
+                }
+                var plan = await installer.ResolveLatestStrataPlanAsync();
+                return JsonSerializer.Serialize(new
+                {
+                    runtime = "strata",
+                    dry_run = true,
+                    supported = true,
+                    already_installed = RuntimeInstaller.IsStrataInstalled(),
+                    version = plan.Version,
+                    platform = plan.PlatformKey,
+                    backend = support.BackendLabel,
+                    file_name = plan.FileName,
+                    total_mb = Math.Round(plan.SizeBytes / 1048576.0, 1),
+                    sha256 = plan.ExpectedSha256
+                }, JsonPretty);
+            }
+            var prog = new Progress<RuntimeInstallProgress>(p =>
+                Console.Error.WriteLine($"[runtime strata] {p.Stage} ({p.Percent:F1}%, {p.SpeedMBs:F1} MB/s)"));
+            string msg = await installer.InstallStrataAsync(hw, prog);
+            return JsonSerializer.Serialize(new { success = true, runtime = "strata", message = msg, status = RuntimeInstaller.GetStatus() }, JsonPretty);
+        }
+
         if (runtime is "comfyui" or "comfy")
         {
             if (dryRun)
@@ -531,19 +670,35 @@ internal static class Program
             return JsonSerializer.Serialize(new { success = true, runtime = "comfyui", message = msg, status = RuntimeInstaller.GetStatus() }, JsonPretty);
         }
 
-        throw new ArgumentException("Provide runtime: 'llama' or 'comfyui'.");
+        throw new ArgumentException("Provide runtime: 'llama', 'strata', or 'comfyui'.");
     }
 
     private static async Task<string> ToolGetHubSettingsAsync()
     {
         HubConfig.Reload();
+        var hw = await DetectCurrentHardwareAsync();
         var hf = await HfClient.VerifyTokenAsync();
+        string activeLlm = ServiceManager.GetActiveLlmFileName();
+        var strataSupport = RuntimeInstaller.EvaluateStrataHardwareSupport(hw);
+        string plannedEngine = AiServiceManager.ResolveLlmEngineForModel(
+            activeLlm,
+            HubConfig.Current.LlmBackendMode,
+            RuntimeInstaller.IsLlamaInstalled(),
+            RuntimeInstaller.IsStrataInstalled(),
+            strataSupport.Supported);
+
         return JsonSerializer.Serialize(new
         {
+            hub_version = AppUpdateService.CurrentVersion,
             config_file = HubConfig.ConfigFilePath,
             config = HubConfig.Current,
             runtimes = RuntimeInstaller.GetStatus(),
-            active_llm = ServiceManager.GetActiveLlmFileName(),
+            strata_support = strataSupport,
+            sherpa_stt = SherpaDesktopSttEngine.GetStatus(),
+            voice = LocalVoiceService.GetStatus(),
+            notes_dir = HubConfig.AssistantNotesDir,
+            active_llm = activeLlm,
+            planned_llm_engine = plannedEngine,
             available_llms = ServiceManager.GetAvailableLlmModels().Select(m => m.FileName),
             huggingface = hf
         }, JsonPretty);
@@ -554,12 +709,21 @@ internal static class Program
         HubConfig.Reload();
         var cfg = HubConfig.Current;
 
+        if (GetStr(args, "llm_backend_mode") is string bm && bm.Trim().ToLowerInvariant() is "auto" or "strata" or "llama")
+            cfg.LlmBackendMode = bm.Trim().ToLowerInvariant();
         if (GetInt(args, "llm_ctx_size") is int ctx) cfg.LlmCtxSize = Math.Max(0, ctx);
         if (GetInt(args, "llm_fit_target_mib") is int fit) cfg.LlmFitTargetMiB = Math.Max(0, fit);
         if (GetDouble(args, "llm_temperature") is double temp) cfg.LlmTemperature = Math.Clamp(temp, 0.0, 2.0);
         if (GetDouble(args, "llm_presence_penalty") is double pres) cfg.LlmPresencePenalty = Math.Clamp(pres, 0.0, 2.0);
         if (GetDouble(args, "llm_dry_multiplier") is double dry) cfg.LlmDryMultiplier = Math.Clamp(dry, 0.0, 2.0);
         if (GetInt(args, "llm_reasoning_budget") is int tb) cfg.LlmReasoningBudget = Math.Max(-1, tb);
+        if (GetInt(args, "llm_idle_unload_minutes") is int idle) cfg.LlmIdleUnloadMinutes = Math.Max(0, idle);
+        if (GetStr(args, "desktop_stt_model") is string stt && stt.Trim().ToLowerInvariant() is "gigaam-v2-ru" or "parakeet-tdt-v3" or "whisper")
+            cfg.DesktopSttModel = stt.Trim().ToLowerInvariant();
+        if (GetStr(args, "assistant_notes_dir") is string nd && !string.IsNullOrWhiteSpace(nd))
+            cfg.AssistantNotesDir = nd.Trim();
+        if (GetBool(args, "desktop_assistant_auto_web_search") is bool autoWeb)
+            cfg.DesktopAssistantAutoWebSearch = autoWeb;
         if (GetDouble(args, "wan_shift") is double shift) cfg.WanShift = Math.Clamp(shift, 2.0, 10.0);
         if (GetDouble(args, "wan_svi_high_lightning_strength") is double lstr) cfg.WanSviHighLightningStrength = Math.Clamp(lstr, 0.4, 1.2);
         if (GetInt(args, "wan_svi_tail_frames") is int tail) cfg.WanSviTailFrames = Math.Clamp(tail, 1, 9);
@@ -724,6 +888,160 @@ internal static class Program
         string file = Path.Combine(HubConfig.StoriesRoot, "photo_story.json");
         File.WriteAllText(file, JsonSerializer.Serialize(stages, JsonPretty), Encoding.UTF8);
         return JsonSerializer.Serialize(new { success = true, saved_to = file, stages_count = stages.Count }, JsonPretty);
+    }
+
+    private static async Task<string> ToolWebSearchAsync(JsonElement args)
+    {
+        string query = GetStr(args, "query") ?? throw new ArgumentException("Provide 'query'.");
+        string? prev = GetStr(args, "previous_context");
+        var res = await DesktopWebSearchService.SearchAsync(query, prev);
+        return JsonSerializer.Serialize(new
+        {
+            provider = res.Provider,
+            effective_query = res.EffectiveQuery,
+            direct_answer = res.DirectAnswer,
+            count = res.Results.Count,
+            results = res.Results.Select(r => new
+            {
+                title = r.Title,
+                url = r.Url,
+                pub_date = r.PubDate,
+                snippet = r.Snippet,
+                excerpt = r.Excerpt
+            })
+        }, JsonPretty);
+    }
+
+    private static string ToolListNotes(JsonElement args)
+    {
+        HubConfig.Reload();
+        string? q = GetStr(args, "search_query");
+        string? tag = GetStr(args, "tag_filter");
+        bool includeBody = GetBool(args, "include_body") ?? false;
+        var notes = AssistantNotesService.ListNotes(q, tag);
+        return JsonSerializer.Serialize(new
+        {
+            notes_dir = HubConfig.AssistantNotesDir,
+            count = notes.Count,
+            notes = notes.Select(n => new
+            {
+                file_name = n.FileName,
+                file_path = n.FilePath,
+                title = n.Title,
+                tags = n.Tags,
+                created = n.CreatedLocal,
+                modified = n.ModifiedLocal,
+                preview = n.Preview,
+                body_markdown = includeBody ? n.BodyMarkdown : null
+            })
+        }, JsonPretty);
+    }
+
+    private static string ToolSaveNote(JsonElement args)
+    {
+        HubConfig.Reload();
+        string title = GetStr(args, "title") ?? throw new ArgumentException("Provide 'title'.");
+        string body = GetStr(args, "body_markdown") ?? throw new ArgumentException("Provide 'body_markdown'.");
+        var tags = new List<string>();
+        if (args.ValueKind == JsonValueKind.Object && args.TryGetProperty("tags", out var tEl) && tEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in tEl.EnumerateArray())
+            {
+                string? s = item.GetString();
+                if (!string.IsNullOrWhiteSpace(s)) tags.Add(s.Trim());
+            }
+        }
+        var saved = AssistantNotesService.SaveNote(title, body, tags);
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            file_name = saved.FileName,
+            file_path = saved.FilePath,
+            title = saved.Title,
+            tags = saved.Tags
+        }, JsonPretty);
+    }
+
+    private static string ToolManageReminders(JsonElement args)
+    {
+        string action = (GetStr(args, "action") ?? "list").Trim().ToLowerInvariant();
+        using var svc = new AssistantReminderService();
+        if (action == "list")
+        {
+            var items = svc.GetActiveReminders();
+            return JsonSerializer.Serialize(new { count = items.Count, reminders = items }, JsonPretty);
+        }
+        if (action == "add")
+        {
+            string text = GetStr(args, "text") ?? throw new ArgumentException("Provide 'text' for add.");
+            double delayMin = GetDouble(args, "delay_minutes") ?? 10;
+            var item = svc.AddReminder(text, DateTime.Now.AddMinutes(Math.Max(0.25, delayMin)));
+            return JsonSerializer.Serialize(new { success = true, reminder = item }, JsonPretty);
+        }
+        if (action == "cancel")
+        {
+            string id = GetStr(args, "id") ?? throw new ArgumentException("Provide 'id' for cancel.");
+            bool ok = svc.CancelReminder(id);
+            return JsonSerializer.Serialize(new { success = ok, id }, JsonPretty);
+        }
+        throw new ArgumentException($"Unknown reminder action: {action}. Use 'list', 'add', or 'cancel'.");
+    }
+
+    private static async Task<string> ToolQueryHubKnowledgeAsync(JsonElement args)
+    {
+        string query = GetStr(args, "query") ?? throw new ArgumentException("Provide 'query'.");
+        int topK = Math.Clamp(GetInt(args, "top_k") ?? 4, 1, 8);
+        var hw = await DetectCurrentHardwareAsync();
+        var hf = await HfClient.VerifyTokenAsync();
+        var corpus = HubKnowledgeBase.BuildLiveKnowledgeBase(hw, hf.Connected, hf.Username);
+        var hits = HubKnowledgeBase.Retrieve(query, corpus, topK);
+        return JsonSerializer.Serialize(new
+        {
+            query,
+            chunks = hits.Select(h => new
+            {
+                id = h.Chunk.Id,
+                category = h.Chunk.Category,
+                title = h.Chunk.Title,
+                score = Math.Round(h.Score, 2),
+                content = h.Chunk.Content
+            })
+        }, JsonPretty);
+    }
+
+    private static async Task<string> ToolInstallVoiceModuleAsync(JsonElement args)
+    {
+        string mod = (GetStr(args, "module") ?? "status").Trim().ToLowerInvariant();
+        if (mod == "status")
+        {
+            return JsonSerializer.Serialize(new
+            {
+                sherpa_stt = SherpaDesktopSttEngine.GetStatus(),
+                voice = LocalVoiceService.GetStatus()
+            }, JsonPretty);
+        }
+        if (mod is "gigaam" or "gigaam-v2-ru")
+        {
+            await SherpaDesktopSttEngine.InstallRuntimeAndModelAsync("gigaam-v2-ru", msg => Console.Error.WriteLine($"[sherpa] {msg}"));
+            return JsonSerializer.Serialize(new { success = true, module = "gigaam-v2-ru", sherpa_stt = SherpaDesktopSttEngine.GetStatus() }, JsonPretty);
+        }
+        if (mod is "parakeet" or "parakeet-tdt-v3")
+        {
+            await SherpaDesktopSttEngine.InstallRuntimeAndModelAsync("parakeet-tdt-v3", msg => Console.Error.WriteLine($"[sherpa] {msg}"));
+            return JsonSerializer.Serialize(new { success = true, module = "parakeet-tdt-v3", sherpa_stt = SherpaDesktopSttEngine.GetStatus() }, JsonPretty);
+        }
+        using var voiceSvc = new LocalVoiceService();
+        if (mod == "whisper")
+        {
+            await voiceSvc.InstallWhisperAsync(msg => Console.Error.WriteLine($"[whisper] {msg}"));
+            return JsonSerializer.Serialize(new { success = true, module = "whisper", voice = LocalVoiceService.GetStatus() }, JsonPretty);
+        }
+        if (mod == "piper")
+        {
+            await voiceSvc.InstallPiperRuAsync(msg => Console.Error.WriteLine($"[piper] {msg}"));
+            return JsonSerializer.Serialize(new { success = true, module = "piper", voice = LocalVoiceService.GetStatus() }, JsonPretty);
+        }
+        throw new ArgumentException("module must be 'status', 'gigaam', 'parakeet', 'whisper', or 'piper'.");
     }
 
     private static JsonObject MakeResult(JsonNode? id, JsonNode result) => new()

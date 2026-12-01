@@ -27,14 +27,15 @@ public static class HubKnowledgeBase
         ["фото"] = ["photo", "изображен", "рисова", "арт", "портрет", "апскейл", "upscale", "flux", "zimage", "qwen-image", "t2i", "i2i"],
         ["видео"] = ["video", "ролик", "клип", "анимац", "мультик", "кино", "wan", "ltx", "svi", "t2v", "i2v"],
         ["текст"] = ["llm", "чат", "chat", "код", "qwen", "gemma", "gguf", "текстов", "языков", "разговор", "llama", "сесси", "персон"],
-        ["голос"] = ["микрофон", "stt", "tts", "whisper", "piper", "озвучк", "дикт", "голосов", "аудио", "речь", "ffmpeg"],
+        ["голос"] = ["микрофон", "stt", "tts", "whisper", "piper", "sherpa", "gigaam", "parakeet", "озвучк", "дикт", "голосов", "аудио", "речь", "ffmpeg"],
         ["студия"] = ["маск", "inpaint", "инпейнт", "сравнен", "шторк", "вариац", "батч", "сетк", "пресет", "очеред", "истор"],
         ["галерея"] = ["избранн", "метаданн", "корзин", "превью", "кэш", "лайтбокс"],
         ["установ"] = ["скача", "поставить", "постав", "загрузи", "install", "download", "добав"],
         ["ошибк"] = ["сломал", "проблем", "падает", "сбой", "error", "fail", "timeout", "таймаут", "500", "crash", "краш"],
-        ["сеть"] = ["ssl", "впн", "vpn", "прокси", "proxy", "github", "интернет", "блокир", "dpi", "соединен", "connection"],
+        ["сеть"] = ["ssl", "впн", "vpn", "прокси", "proxy", "github", "интернет", "поиск", "bing", "tavily", "brave", "блокир", "dpi", "соединен", "connection"],
         ["hugging"] = ["hf", "токен", "token", "401", "403", "gated", "лиценз", "соглас", "подтверд", "доступ", "закрыт"],
-        ["движок"] = ["runtime", "llama.cpp", "llama-server", "comfy", "comfyui", "cuda", "рантайм"],
+        ["движок"] = ["runtime", "llama.cpp", "llama-server", "strata", "inkling", "comfy", "comfyui", "cuda", "vulkan", "рантайм", "moe"],
+        ["заметки"] = ["заметк", "obsidian", "md", "напомин", "таймер", "ассистент", "alt+space", "оверлей", "safe-tools"],
         ["цикл"] = ["круг", "повтор", "зацикл", "loop", "бесконечн", "think", "penalty", "dry", "антилуп", "анти-луп"],
         ["видеокарт"] = ["gpu", "vram", "память", "ram", "озу", "rtx", "gtx", "nvidia", "желез", "спек", "вики", "wiki", "влезет", "потянет", "график", "sparkline", "простой", "автовыгруз"],
         ["apple"] = ["mac", "macos", "мак", "макбук", "macbook", "silicon", "metal", "mps", "unified", "единая"],
@@ -50,16 +51,20 @@ public static class HubKnowledgeBase
         var chunks = new List<KnowledgeChunk>();
         var rt = RuntimeInstaller.GetStatus();
         var voiceSt = LocalVoiceService.GetStatus();
+        var sherpaSt = SherpaDesktopSttEngine.GetStatus();
+        var strataSupport = RuntimeInstaller.EvaluateStrataHardwareSupport(hw);
 
-        // Discover installed mmproj files so the assistant knows live Vision readiness!
+        // Discover installed mmproj / Strata Vision files so the assistant knows live Vision readiness!
         List<string> installedMmprojs = [];
         try
         {
             if (System.IO.Directory.Exists(HubConfig.LlmModelsDir))
             {
-                installedMmprojs = System.IO.Directory.GetFiles(HubConfig.LlmModelsDir, "*.gguf", System.IO.SearchOption.TopDirectoryOnly)
+                installedMmprojs = System.IO.Directory.GetFiles(HubConfig.LlmModelsDir, "*.*", System.IO.SearchOption.TopDirectoryOnly)
                     .Select(System.IO.Path.GetFileName)
-                    .Where(n => n is not null && n.Contains("mmproj", StringComparison.OrdinalIgnoreCase))
+                    .Where(n => n is not null && (
+                        (n.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && n.Contains("mmproj", StringComparison.OrdinalIgnoreCase)) ||
+                        (n.EndsWith(".strata", StringComparison.OrdinalIgnoreCase) && n.Contains("vision", StringComparison.OrdinalIgnoreCase))))
                     .Cast<string>()
                     .ToList();
             }
@@ -68,7 +73,7 @@ public static class HubKnowledgeBase
 
         string mmprojStatus = installedMmprojs.Count > 0
             ? $"УСТАНОВЛЕНЫ ({string.Join(", ", installedMmprojs)})"
-            : "НЕТ ни одного файла mmproj-*.gguf (поэтому картинки в Чате 2.0 пока выдают ошибку 500 — нужно скачать mmproj или Vision-модель из Каталога)";
+            : "НЕТ ни одного файла mmproj-*.gguf / *Vision*.strata (нужно скачать Vision-комплект из Каталога)";
 
         int idleMin = HubConfig.Current.LlmIdleUnloadMinutes;
         string idleStatus = idleMin > 0 ? $"включена (через {idleMin} мин простоя)" : "выключена (0 мин)";
@@ -87,19 +92,23 @@ public static class HubKnowledgeBase
         chunks.Add(new KnowledgeChunk(
             "live-pc-state",
             "hardware",
-            hw.IsAppleSilicon ? "Текущий Mac (Apple Silicon), движки, Vision (mmproj) и модули" : "Текущий ПК, движки, Vision (mmproj) и модули",
+            hw.IsAppleSilicon ? "Текущий Mac (Apple Silicon), движки, Vision и модули" : "Текущий ПК, движки (llama.cpp / Strata), Vision и модули",
             $"Brazhnichenko Hub v{AppUpdateService.CurrentVersion}. " +
             hwDetails +
             $"ОЗУ: {hw.DetectedRamGB:0.#} ГБ ({hw.RamTierLabel}). Свободно на диске {HubConfig.DataDriveLetter}: {hw.FreeDiskGB:0.#} ГБ. " +
-            $"Движок llama.cpp (для текстовых и Vision LLM): {(rt.LlamaInstalled ? "УСТАНОВЛЕН" : "НЕ УСТАНОВЛЕН (install_runtime|llama)")}. " +
+            $"Движок llama.cpp (основной LLM и Vision): {(rt.LlamaInstalled ? "УСТАНОВЛЕН" : "НЕ УСТАНОВЛЕН (install_runtime|llama)")}. " +
+            $"Движок ⚡ Strata Engine (турбо MoE: Inkling 2 Mini / Qwen 3.8 / Qwen 3.6): {(rt.StrataInstalled ? $"УСТАНОВЛЕН ({strataSupport.BackendLabel})" : (strataSupport.Supported ? $"не установлен ({strataSupport.BackendLabel}, ~68 МБ, install_runtime|strata)" : $"НЕДОСТУПЕН ({strataSupport.ReasonRu})"))}. " +
+            $"Приоритет движка LLM: {HubConfig.Current.LlmBackendMode}. " +
             $"Движок ComfyUI (для фото и видео): {(rt.ComfyInstalled ? "УСТАНОВЛЕН" : "НЕ УСТАНОВЛЕН (install_runtime|comfyui)")}. " +
-            $"Vision-модули (mmproj для картинок в Чате): {mmprojStatus}. " +
-            $"Локальный голос: Whisper STT (микрофон) = {(voiceSt.WhisperReady ? "УСТАНОВЛЕН" : "не установлен (Система → Локальный голос)")}; " +
-            $"Piper HD TTS = {(voiceSt.PiperReady ? "УСТАНОВЛЕН" : "не установлен, но встроенные офлайн-голоса ОС уже работают")}; " +
+            $"Vision-модули (mmproj / Strata Vision): {mmprojStatus}. " +
+            $"Локальный голос: Sherpa-ONNX (GigaAM v2 RU={(sherpaSt.GigaAmReady ? "ДА" : "нет")}, Parakeet v3={(sherpaSt.ParakeetReady ? "ДА" : "нет")}); " +
+            $"Whisper STT = {(voiceSt.WhisperReady ? "УСТАНОВЛЕН" : "не установлен")}; " +
+            $"Piper HD TTS = {(voiceSt.PiperReady ? "УСТАНОВЛЕН" : "не установлен (работают встроенные голоса ОС)")}; " +
             $"FFmpeg = {(voiceSt.FfmpegReady ? "УСТАНОВЛЕН" : "не найден")}. " +
-            $"Авто-выгрузка LLM из памяти при простое: {idleStatus}. " +
+            $"Папка заметок: {HubConfig.AssistantNotesDir}. " +
+            $"Авто-выгрузка LLM при простое: {idleStatus}. " +
             $"Hugging Face токен: {(hfConnected ? $"подключён (@{hfUser})" : "НЕ подключён (нужен для закрытых моделей вроде LTX-2.5)")}.",
-            ["пк", "mac", "macos", "apple", "железо", "gpu", "vram", "metal", "ram", "диск", "статус", "движок", "hf", "что установлено", "mmproj", "vision", "whisper", "piper", "голос"]
+            ["пк", "mac", "macos", "apple", "железо", "gpu", "vram", "metal", "vulkan", "ram", "диск", "статус", "движок", "strata", "hf", "что установлено", "mmproj", "vision", "sherpa", "gigaam", "whisper", "piper", "голос"]
         ));
 
         // 2. Curated models grouped by 3 directions + individual chunks for precise RAG retrieval
@@ -240,7 +249,7 @@ public static class HubKnowledgeBase
             "Нехватка места на диске, VRAM/RAM, удаление моделей, MCP-сервер",
             "1) Если мало места на диске: можно удалить ненужные модели кнопкой «Удалить» в «Модели и GPU» или в подразделе «На диске» (open_tab|models). Общие файлы (UMT5, VAE) при удалении сохраняются автоматически. " +
             "2) Если мало VRAM (6–8 ГБ): выбирай Qwen 3 8B (4.68 ГБ) или Qwen 3 4B (2.33 ГБ), для фото FLUX 3 Klein / 4x-UltraSharp, для видео при 8–12 ГБ и 32 ГБ RAM — Wan 2.2 GGUF Q4. " +
-            "3) Подключение подписочной нейросети (Claude Desktop, ChatGPT, Antigravity, Cursor) по MCP: во вкладке «Система → Настройки, HF и MCP» (open_tab|settings) есть готовый JSON и кнопки авто-подключения (13 инструментов управления Хабом).",
+            "3) Подключение подписочной нейросети (Claude Desktop, ChatGPT, Antigravity, Cursor) по MCP: во вкладке «Система → Конфигурация» (open_tab|settings) есть готовый JSON и кнопки авто-подключения (19 инструментов управления Хабом: железо, модели, Strata/llama/ComfyUI, поиск в сети 2.0, заметки, таймеры, голос, Видео/Фото-истории).",
             ["место", "диск", "удалить", "vram", "память", "ram", "mcp", "claude", "antigravity", "cursor", "настройки"]
         ));
 
@@ -346,14 +355,46 @@ public static class HubKnowledgeBase
         chunks.Add(new KnowledgeChunk(
             "voice-stt-tts-guide",
             "voice",
-            "Локальный голос: микрофон Whisper.cpp (STT) и озвучка видео (TTS + FFmpeg)",
-            "Все голосовые функции работают 100% локально на ПК: " +
-            "• Голосовой ввод (STT, кнопка микрофона в Чате, Фото-промпте и Видео-промпте): первый клик начинает запись с микрофона (кнопка краснеет), второй клик останавливает запись и распознаёт речь (RU/EN) через локальный `whisper.cpp` (`ggml-base.bin`). Устанавливается в 1 клик в «Система → Настройки → Локальный голос» (open_tab|settings, ~150 МБ). " +
-            "• Локальная озвучка видео (TTS): под результатом в Видео-студии есть сворачиваемый блок «Озвучка видео (Локальный TTS)». " +
-            "  - Встроенные офлайн-голоса Windows (Pavel RU мужской, Irina RU женский, Zira EN) работают сразу без скачивания. " +
-            "  - Нейросетевой русский голос Piper HD (Dmitri, ~80 МБ) ставится в 1 клик в разделе «Система → Локальный голос». " +
-            "  - Кнопка «Прослушать» проигрывает озвучку, а «Наложить на видео» микширует аудио с MP4 через FFmpeg в новый файл `*_voiced.mp4`.",
-            ["голос", "микрофон", "stt", "tts", "whisper", "piper", "озвучка", "озвучить видео", "диктовка", "речь", "аудио", "ffmpeg"]
+            "Локальный голос: Sherpa-ONNX (GigaAM v2 RU / Parakeet v3), Whisper STT и Piper HD TTS",
+            "Все голосовые функции работают 100% локально на ПК (на CPU, не занимая VRAM видеокарты): " +
+            "• Основной голосовой ввод — Sherpa-ONNX v2 (как на Android): модели GigaAM v2 Russian (~230 МБ, распознавание русской речи быстрее реального времени в ~14×) и NVIDIA Parakeet-TDT v3 (~670 МБ, RU+EN). В ассистенте Alt+Space работает живой микрофон с индикатором громкости и авто-остановкой по тишине (~1.25 с). Ставится в 1 клик в «Система → Конфигурация → Локальные движки» или в окне «Модули старта». " +
+            "• Резервный STT — whisper.cpp (ggml-base.bin, ~150 МБ), можно переключить в настройках. " +
+            "• Локальная озвучка (TTS): встроенные офлайн-голоса Windows работают сразу, нейросетевой русский голос Piper HD (~80 МБ) ставится в 1 клик и умеет озвучивать ответы ассистента и видео (через FFmpeg → *_voiced.mp4).",
+            ["голос", "микрофон", "stt", "tts", "sherpa", "gigaam", "parakeet", "whisper", "piper", "озвучка", "озвучить видео", "диктовка", "речь", "аудио", "ffmpeg"]
+        ));
+
+        chunks.Add(new KnowledgeChunk(
+            "strata-moe-engine-guide",
+            "strata",
+            "⚡ Strata MoE Engine: Inkling 2 Mini, Qwen 3.8 Flash Next, Qwen 3.6 MoE",
+            "В Brazhnichenko Hub v5.4+ встроен второй LLM-движок ⚡ Strata Engine (лицензия MIT, Niko1221/Strata) для тяжёлых sparse MoE-моделей: " +
+            "• Как ускоряет в 2–4×: адаптивный кэш «горячих» экспертов в VRAM + одновременный расчёт «холодных» экспертов на CPU в pinned RAM + стриминг n-gram таблиц с NVMe SSD + спекулятивный декодинг DFlash 2 / MTP. " +
+            "• Поддерживаемые модели (фильтр «⚡ Strata MoE» в «Модели и GPU»): Inkling 2 Mini (SQ-10 10.34 ГБ для 8–12 ГБ GPU, SQ-15 13.95 ГБ для 16 ГБ GPU, GSQ-RCO IQ3_S 10.64 ГБ), Qwen 3.8 Flash Next Coder (54.4 ГБ, 27.6 ГБ в RAM+VRAM + 26.8 ГБ на SSD) и Qwen 3.6 35B-A3B MoE. " +
+            "• Совместимость железа: NVIDIA RTX (CUDA 12/13), AMD Radeon / Strix Halo (HIP), Apple Silicon (Metal), Intel Arc на Linux (SYCL). На Windows Intel Arc (например Arc 140V) движка Strata нет — там используется llama.cpp Vulkan. " +
+            "• Установка: 1 клик в «Система → Локальные движки» (~68 МБ, SHA-256). Поднимает OpenAI API (/v1/chat/completions) и нативный Anthropic API (/v1/messages) на порту 18080.",
+            ["strata", "inkling", "sq-15", "sq-10", "qwen3.8", "flash-next", "moe", "dflash", "mtp", "anthropic", "кэш экспертов", "движок"]
+        ));
+
+        chunks.Add(new KnowledgeChunk(
+            "web-search-v2-guide",
+            "search",
+            "Поиск в интернете 2.0 (Чат 2.0 и Alt+Space): Bing + HuggingFace + GitHub + чтение страниц",
+            "В v5.4.1 полностью переработан бесплатный гибридный веб-поиск без API-ключей: " +
+            "• Провайдеры: Bing Search RSS (основной быстрый поиск RU/EN) + параллельно для AI/Tech запросов Hugging Face API (с чтением таблиц и архитектуры из README.md) и GitHub API + чтение текста топ-2 веб-страниц + резерв Wikipedia / Google News. При желании в «Система → Конфигурация» можно подключить ключи Tavily или Brave Search. " +
+            "• Контекстный переформулировщик: очищает разговорные слова и автоматически объединяет короткие уточнения («Это MoE модель, поищи получше») с темой прошлого сообщения. " +
+            "• Прозрачность: в Чате 2.0 виден точный поисковый запрос, а под ответом появляется раскрывающийся блок «ИСТОЧНИКИ» с кликабельными ссылками.",
+            ["поиск", "интернет", "сеть", "bing", "duckduckgo", "tavily", "brave", "источники", "huggingface", "github", "веб-поиск"]
+        ));
+
+        chunks.Add(new KnowledgeChunk(
+            "desktop-assistant-safetools-guide",
+            "assistant",
+            "Персональный ассистент ПК (Alt+Space): заметки Obsidian (.md), таймеры, экран Vision",
+            "Вызывается поверх любых окон по Alt+Space (или кликом по иконке в системном трее) и работает строго в безопасном режиме (Safe-Tools — без доступа к терминалу и произвольным файлам): " +
+            "• Заметки (.md / Obsidian): сохраняются с YAML frontmatter и #тегами только в выбранную папку (по умолчанию Документы\\Notes). Просмотр и редактирование (Ctrl+S, поиск, фильтр тегов) — кнопка «Заметки» в шапке Хаба. " +
+            "• Напоминания и таймеры: «напомни через 15 минут ...» или «в 18:30 ...» — локальное сохранение и всплывающее уведомление Windows со звуком. " +
+            "• Умный классификатор намерений: отличает обычное общение («привет, как дела») от команд создания заметки, таймера, анализа экрана (Vision) и веб-поиска, чтобы 4B-модели не делали лишних действий.",
+            ["ассистент", "alt+space", "заметки", "obsidian", "таймер", "напоминание", "оверлей", "экран", "safe-tools", "модули старта"]
         ));
 
         chunks.Add(new KnowledgeChunk(

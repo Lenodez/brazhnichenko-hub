@@ -1,45 +1,48 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.0</h1>
-  <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows · macOS · Linux</strong></p>
+  <h1>Brazhnichenko Hub v5.4</h1>
+  <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-34D399?style=flat-square" alt="License: MIT" /></a>
+    <a href="docs/MCP.md"><img src="https://img.shields.io/badge/MCP-19%20Tools-FF521B?style=flat-square" alt="MCP 19 Tools" /></a>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/badge/Android-Snapdragon%20NPU%20%2F%20GPU-18181D?style=flat-square" alt="Android ARM64" /></a>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/badge/Desktop-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-18181D?style=flat-square" alt="Desktop Platforms" /></a>
   </p>
 </div>
 
-Приватный локальный AI-хаб для запуска открытых **GGUF LLM, Vision-моделей, офлайн-диктовки и генерации медиа** полностью на вашем устройстве — на смартфоне (**Qualcomm Snapdragon Hexagon NPU + Adreno GPU + ARM64 CPU**) и на компьютере (**Windows WPF .NET 11, macOS Apple Silicon Metal, Linux x64/ARM64**). Без облачных подписок, телеметрии и утечки данных.
+Приватный локальный AI-хаб для запуска открытых **GGUF и `.strata` LLM, Vision-моделей, быстрой офлайн-диктовки (Sherpa-ONNX GigaAM v2 / Parakeet v3) и генерации медиа (ComfyUI)** полностью на вашем устройстве — на смартфоне (**Qualcomm Snapdragon Hexagon NPU + Adreno GPU + ARM64 CPU**) и на компьютере (**Windows WPF .NET 11 с NVIDIA CUDA / Intel Arc & AMD Vulkan / ⚡ Strata Engine, macOS Apple Silicon Metal, Linux x64/ARM64**). Без облачных подписок, телеметрии и утечки данных.
 
 ---
 
-## Что нового в `v5.0.0` (Industrial Mono)
+## Что нового в `v5.4` (Strata MoE Engine + Поиск 2.0 + Safe-Tools + Sherpa-ONNX)
 
-- **Единая дизайн-система Industrial Mono на всех платформах:** строгая аппаратная эстетика в духе измерительных приборов (матовый карбон `#080809` / `#0B0B0D` для OLED и десктопа, чёткая 1px геометрия, табличные моноширинные метрики, инвертированные основные кнопки и сигнальный акцент **Signal Orange `#FF521B`**), единая иконка-лимб для ПК, инсталлятора и Android.
-- **Переосмысленная эргономика чата и управления:** левый `Navigation Rail` и компактная шкала телеметрии на ПК и складных экранах, чистая вёрстка ответов без лишних вложенных рамок (максимум ширины для таблиц и кода), спокойные сворачиваемые блоки `<think>` и мгновенное переключение весов `llama-server` при смене модели в выпадающем списке.
-- **Плавающий оверлей ассистента на Android 14–16 / One UI (без закрытия текущего приложения):** удержание кнопки питания (Side Key) открывает компактную карточку **Industrial Mono** прямо поверх браузера, мессенджера или игры (`VoiceInteractionSession`), мгновенно запускает фоновый прогрев весов в RAM/NPU с живым секундомером готовности (`◧ ПРОГРЕВ NPU`), считывает контекст и скриншот экрана, ведёт диктовку внутри карточки и использует облегчённый системный промпт для быстрых лаконичных ответов.
-- **Надёжное автообновление Android 14–17:** скачивание APK с валидацией архива/пакета и прямой вызов системного `PackageInstaller` из активной `MainActivity` без блокировок фонового старта (`BAL`).
+- **⚡ Второй LLM-движок Strata MoE Engine (`v5.4.0`, MIT):** встроенная поддержка [`Niko1221/Strata`](https://github.com/Niko1221/Strata) с адаптивным кэшем экспертов в VRAM, одновременным расчётом CPU+GPU, SSD-оффлоадом n-gram таблиц и спекулятивным декодингом **DFlash 2 / MTP**. Устанавливается в 1 клик (`~68 МБ`, SHA-256) для NVIDIA CUDA 12/13, AMD HIP, Apple Silicon Metal и Linux Intel SYCL. В каталоге доступны **Inkling 2 Mini (SQ-10 / SQ-15 / GSQ-RCO IQ3_S)**, **Qwen 3.8 Flash Next Coder** и **Qwen 3.6 35B-A3B MoE** + нативный **Anthropic API (`/v1/messages`)**.
+- **Поиск в интернете 2.0 (`v5.4.1`):** полностью обновлённый бесплатный гибридный веб-поиск без API-ключей (**Bing Search RSS** + параллельный **Hugging Face API** с чтением таблиц бенчмарков и архитектуры из `README.md` + **GitHub API** + извлечение текста топ-2 веб-страниц + опциональные Tavily / Brave). Умеет очищать разговорный шум, склеивать уточнения (*«Это MoE модель, поищи получше»*) с контекстом предыдущего вопроса и показывает раскрывающийся блок **`ИСТОЧНИКИ`** с кликабельными ссылками прямо в Чате 2.0.
+- **Персональный ассистент ПК (`Alt+Space`, Safe-Tools):** поверх любых окон, строго в безопасной песочнице (без доступа к терминалу и системным файлам) — создаёт **Obsidian-совместимые `.md` заметки** с YAML frontmatter и встроенным редактором (`Ctrl+S`, теги), ставит **локальные напоминания/таймеры** с уведомлением Windows, анализирует экран через Vision и использует детерминированный классификатор намерений (исключает лишний веб-поиск и спонтанные заметки на 4B-моделях).
+- **Быстрый офлайн-голос Sherpa-ONNX на Windows (`v5.3.0`):** те же модели, что на Android — **GigaAM v2 Russian (~230 МБ, ~14× быстрее реального времени на CPU)** и **NVIDIA Parakeet-TDT v3 (~670 МБ, RU+EN)** — с живым индикатором громкости микрофона и авто-остановкой по тишине (`~1.25 с`).
+- **Нативная поддержка Windows Intel Arc / AMD Vulkan (`v5.2.0–v5.2.3`):** авто-определение встроенной/дискретной графики (включая **Intel Arc 140V 16–18 ГБ**), 8 проверенных **Vision-комплектов** (`Qwen 3 VL 4B/8B/30B`, `Gemma 3 4B/12B/27B`, `Qwen 2.5 VL 3B/7B`), калькулятор рекомендуемого контекста (`CTX ~...`), «★ Топ популярных на HF под мой ПК», фильтры «Для ассистента» / «Только Vision» / «⚡ Strata MoE», чек-лист первого запуска и плавный скролл тачпадом.
+- **MCP-сервер v5.4 (19 инструментов):** обновлённый `LocalAIHub.Mcp.exe` для Claude Desktop, Antigravity, Cursor и VS Code — подробности в [**docs/MCP.md**](docs/MCP.md).
 
 ---
 
-## Скачать готовые сборки (`v5.0.0`)
+## Скачать готовые сборки (`v5.4.1`)
 
-Перейдите в [**Releases → Latest (`v5.0.0`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
+Перейдите в [**Releases → Latest (`v5.4.1`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
 
 | Платформа | Артефакт в Releases | Описание |
 |---|---|---|
-| **Android (ARM64 NPU/GPU)** | `BrazhnichenkoHub-Android-arm64.apk` | Snapdragon Hexagon NPU + Adreno GPU + CPU, системный ассистент по кнопке питания, офлайн-голос (Sherpa-ONNX), домашний виджет и автообновление Android 14–17 |
-| **Windows (x64)** | `LocalAIHub-Setup.exe` | Нативное WPF-приложение (.NET 11) + инсталлятор в стиле **Industrial Mono**: локальный чат, Read-Only ассистент экрана, ComfyUI / SwarmUI, оптимизация VRAM/RAM, MCP-сервер |
-| **macOS (Apple Silicon M1–M4)** | `BrazhnichenkoHub-macOS-arm64.tar.gz` | Готовый `Brazhnichenko Hub.app` бандл (self-contained, ускорение Apple Metal) в дизайне **Industrial Mono** |
-| **Linux (x64)** | `BrazhnichenkoHub-linux-x64.tar.gz` | Self-contained сборка в дизайне **Industrial Mono** со скриптами `run.sh` и `install-desktop.sh` |
+| **Windows (x64)** | `LocalAIHub-Setup.exe` | Нативное WPF-приложение (.NET 11) + инсталлятор **Industrial Mono**: `llama.cpp` (CUDA / Vulkan) + **⚡ Strata Engine**, Чат 2.0 с Поиском 2.0, `Alt+Space` Safe-Tools ассистент, Sherpa-ONNX STT (`GigaAM v2` / `Parakeet v3`), ComfyUI, **19 MCP-инструментов** |
+| **Android (ARM64 NPU/GPU)** | `BrazhnichenkoHub-Android-arm64.apk` | Snapdragon Hexagon NPU + Adreno GPU + CPU, плавающий системный ассистент по кнопке питания, офлайн-голос (`Sherpa-ONNX`), домашний виджет и автообновление Android 14–17 |
+| **macOS (Apple Silicon M1–M6)** | `BrazhnichenkoHub-macOS-arm64.tar.gz` | Готовый `Brazhnichenko Hub.app` бандл (self-contained, ускорение Apple Metal) в дизайне **Industrial Mono** |
+| **Linux (x64)** | `BrazhnichenkoHub-linux-x64.tar.gz` | Self-contained сборка (CUDA / ROCm / Vulkan / CPU) со скриптами `run.sh` и `install-desktop.sh` |
 | **Linux (ARM64)** | `BrazhnichenkoHub-linux-arm64.tar.gz` | Self-contained сборка для ARM64 рабочих станций, одноплатников и серверов |
 
-> **Автообновление:** на **Android** и **Windows** новые релизы проверяются и устанавливаются в 1 клик прямо из раздела «Система» / верхней панели через `GitHub Releases`.
+> **Автообновление:** на **Windows** и **Android** новые релизы проверяются и устанавливаются в 1 клик прямо из раздела «Система» через `GitHub Releases`.
 
 ---
 
-## Скриншоты `v5.0.0` (Samsung Galaxy Z Fold · Snapdragon `SM8850`)
+## Скриншоты (Android · Samsung Galaxy Z Fold · Snapdragon `SM8850`)
 
 <p align="center">
   <img src="docs/screenshots/android-chat.png" width="48%" alt="Чат, источники и 2-панельный режим Industrial Mono" />
@@ -52,30 +55,45 @@
 
 ---
 
-## Ключевые возможности Android (`android/`)
+## Возможности Desktop: Windows (`desktop/`), macOS и Linux (`crossplatform/`)
 
-- **Ускорение Qualcomm Hexagon NPU (HTP v73–v85) + Adreno OpenCL GPU + ARM64 CPU** — встроенный `llama.cpp` запускается в изолированном процессе `:llama` через нативный JNI-мост (`libhub_jni.so`), без root и без Termux. На флагманском Snapdragon (`SM8850`): `Qwen 3 4B` ~`22–40 tok/s`, `Gemma 3 4B Vision` ~`14–20 tok/s`, `Qwen 3 8B` ~`11+ tok/s`.
-- **0% фонового расхода батареи** — нейросеть не держится в памяти впустую, загружается только по запросу и автоматически выгружается из RAM/NPU по настраиваемому таймеру простоя или кнопкой **«Освободить RAM»**.
-- **Плавающий системный ассистент поверх любых приложений (вместо Google Assistant / Gemini)** — сервисы `HubAssistService`, `HubAssistSessionService` и `HubRecognitionService`:
-  - Открывается компактным нижним оверлеем по удержанию кнопки питания, жесту с угла или кнопке гарнитуры, **не выбрасывая из текущего приложения** (с кнопкой **«В чат ↗»** для продолжения в полноэкранном режиме).
-  - Сразу при открытии запускает фоновый предпрогрев весов (`/api/llm/warmup`) и наглядно показывает статус загрузки в память (`◧ ПРОГРЕВ NPU · сек` → `■ ГОТОВА · HEXAGON`), позволяя диктовать или печатать вопрос параллельно с загрузкой.
-  - Передаёт как скриншот экрана для **Vision**, так и текстовое дерево интерфейса (`AssistStructure`) для быстрых текстовых моделей, использует оптимизированный лаконичный системный промпт ассистента и поддерживает 100% офлайн-диктовку (**Sherpa-ONNX**: `GigaAM v2 Russian` / `Whisper Tiny`) + озвучку ответа (TTS).
-- **Гибридный веб-поиск по запросу** — тумблер **`Сеть`** в поле ввода работает из коробки бесплатно и без API-ключей (`DuckDuckGo + Google News + Wikipedia`), а при желании подключает ключи **Tavily** или **Brave Search**. При выключенном тумблере — **100% офлайн**.
-- **Управление контекстом и памятью** — точный подсчёт токенов (окно до `32 768`), сжатие длинных диалогов локальной моделью (**«Сжать контекст»**), индивидуальный системный промпт и роль на каждый чат, экспорт в `.md`.
-- **Мультимодальность и документы** — Камера Vision, галерея, разбор PDF (извлечение текста или рендер первой страницы для скан-PDF в Vision), `TXT`, `MD`, `CSV`, `JSON`.
-- **Интеграция в систему Android** — матовый виджет рабочего стола с быстрым запуском голоса/камеры/PDF, плитка быстрых настроек («Local AI»), ярлыки иконки (App Shortcuts), меню «Поделиться» и действие над выделенным текстом («Спросить в Hub AI»).
-- **Адаптивная вёрстка для смартфонов и Fold-устройств** — на узком внешнем экране (`< 600dp`): нижняя панель вкладок, выезжающий список чатов и `Bottom Sheet` с жестами свайпа; на раскрытом Fold / планшете (`≥ 600dp` / `≥ 840dp`): левая приборная рельса навигации, верхняя полоса телеметрии и двухпанельный режим чатов.
+- **Два локальных LLM-движка под одной крышей:**
+  - **`llama.cpp` (CUDA 12/13, Vulkan для Intel Arc / AMD, Apple Metal, ROCm):** универсальный запуск любых `.gguf` и Vision (`--mmproj` со строгим подбором семейства и размера модели).
+  - **⚡ `Strata Engine` (CUDA 12/13, AMD HIP, Apple Metal, Linux Intel SYCL):** турбо-ускорение тяжёлых MoE (`Inkling 2 Mini SQ-10/15`, `Qwen 3.8 Flash Next Coder`, `Qwen 3.6 35B-A3B`) на картах 8–24 ГБ с OpenAI и Anthropic API на одном порту.
+- **Чат 2.0 + Поиск в интернете 2.0:** мультисессии, персоны, сворачиваемые `<think>`, Vision (Drag & Drop / `Ctrl+V`), контекстный бесплатный веб-поиск (`Bing + HuggingFace READMEs + GitHub + текст страниц`) с раскрывающимся блоком **`ИСТОЧНИКИ`**.
+- **Персональный ассистент ПК (`Alt+Space`):** быстрые заметки `.md` (Obsidian), локальные таймеры, анализ экрана Vision, живой микрофон **Sherpa-ONNX (`GigaAM v2 RU` / `Parakeet v3`)** с авто-стопом тишины и TTS озвучка (**Piper HD**).
+- **Фото- и Видео-студия (ComfyUI):** Z-Image Turbo, FLUX 3 Klein (референсы, Inpainting-маска, батч ×4), Qwen-Image 2.1, Wan 2.2 14B FP8 + SVI 2.0 Pro, LTX-2.5 (видео со звуком), ИИ-Режиссёр сценариев и автоматическая выгрузка LLM перед рендером.
+- **Советник железа и Поиск Hugging Face:** автоматический разбор GPU/VRAM/RAM (NVIDIA GTX 10 → RTX 50, Apple Silicon M1 → M6, Intel Arc / AMD Vulkan), расчёт рекомендуемого контекста `CTX ~...` и вкладка «★ Топ под мой ПК».
 
 ---
 
-## Возможности Desktop: Windows (`desktop/`), macOS и Linux (`crossplatform/`)
+## Подключение по MCP (Claude Desktop, Antigravity, Cursor, VS Code)
 
-- **Windows Studio на .NET 11 WPF (`desktop/`):**
-  - Приборная компоновка **Industrial Mono**: компактный `Navigation Rail` слева, живая телеметрия GPU / VRAM / RAM / диска в заголовке и явный индикатор активного сервера.
-  - **Безопасный системный ассистент экрана (Read-Only):** вызывается поверх любых окон по глобальному хоткею (`Alt+Space`, `Ctrl+Shift+Space`, `Alt+Q`) или кликом по иконке в трее; автоматически передаёт скриншот экрана в Vision-модель, поддерживает локальный голосовой ввод (**Whisper STT**), веб-поиск и озвучку ответа, не имея доступа к модификации файлов или выполнению команд.
-  - Единое управление `llama-server` (CUDA / Vulkan / CPU), генерацией фото и видео через **ComfyUI** и **SwarmUI** с автоматическим освобождением VRAM от конфликтующих процессов, советник совместимости моделей по памяти видеокарты, поиск по Hugging Face и встроенный **MCP-сервер**.
-- **macOS Apple Silicon & Linux (`crossplatform/`, .NET 11):**
-  - Единый веб-интерфейс в стиле **Industrial Mono** поверх локального сервера .NET 11 с автозагрузкой бинарников `llama.cpp` под **Apple Metal (M1–M4)** и **Linux (x64 / ARM64)**, мультисессиями чата, Vision, документами и каталогом GGUF.
+В состав Windows-сборки входит нативный MCP-сервер **`LocalAIHub.Mcp.exe`** (JSON-RPC 2.0 over stdio, **19 инструментов**): управление сервисами и движками (`llama.cpp` / `Strata` / `ComfyUI`), диагностика железа, установка моделей с Hugging Face, **Поиск в интернете 2.0**, заметки Obsidian, напоминания, голосовой стек, RAG-база знаний и пайплайны Фото/Видео-историй.
+
+Быстрое подключение доступно в 1 клик во вкладке **«Система → Конфигурация → MCP»**, либо вручную:
+
+```json
+{
+  "mcpServers": {
+    "local-ai-hub": {
+      "command": "C:\\Users\\<USER>\\AppData\\Local\\LocalAIHub\\app\\LocalAIHub.Mcp.exe",
+      "args": []
+    }
+  }
+}
+```
+
+Полный справочник всех 19 инструментов и параметров см. в [**docs/MCP.md**](docs/MCP.md).
+
+---
+
+## Ключевые возможности Android (`android/`)
+
+- **Ускорение Qualcomm Hexagon NPU (HTP v73–v85) + Adreno OpenCL GPU + ARM64 CPU** — встроенный `llama.cpp` в изолированном процессе `:llama` через JNI-мост (`libhub_jni.so`), без root и Termux.
+- **0% фонового расхода батареи** — авто-выгрузка по таймеру простоя и кнопка **«Освободить RAM»**.
+- **Плавающий системный ассистент поверх любых приложений** — удержание кнопки питания открывает компактный оверлей **Industrial Mono** с фоновым прогревом NPU, чтением экрана (`AssistStructure` + Vision), офлайн-диктовкой (**Sherpa-ONNX GigaAM v2**) и TTS.
+- **Документы, Vision, веб-поиск и адаптация под Fold** — камера, PDF, `TXT/MD/CSV/JSON`, 2-панельный режим на Fold/планшетах и домашний виджет.
 
 ---
 
@@ -84,36 +102,36 @@
 ```text
 brazhnichenko-hub/
 ├── android/          # Android ARM64 приложение (чистый Android SDK без Gradle: Java + JNI C++ + Web UI)
-├── desktop/          # Windows WPF приложение (.NET 11), нативный Setup-инсталлятор и скрипты сборки
+├── desktop/          # Windows WPF приложение (.NET 11), MCP-сервер (Mcp/), Setup-инсталлятор и скрипты сборки
 ├── crossplatform/    # Кроссплатформенный локальный хост (.NET 11) для macOS (arm64) и Linux (x64 / arm64)
-└── docs/screenshots/ # Актуальные скриншоты и графические материалы v5.0
+└── docs/             # Справочник MCP (MCP.md) и графические материалы (screenshots/)
 ```
 
 ---
 
 ## Сборка из исходников
 
-### 1. Android APK (`BrazhnichenkoHub-Android-arm64.apk`)
-Сборка работает напрямую на инструментах Android SDK (`aapt2`, `javac`, `d8`, `zipalign`, `apksigner`) без Gradle и тяжёлых зависимостей:
-
-1. Установите **JDK 11+** и **Android SDK** (`platforms;android-35` и `build-tools;35.0.0`).
-2. Задайте переменную окружения `ANDROID_HOME` (либо передайте путь через `-AndroidSdk`).
-3. Опционально укажите переменные подписи `HUB_KEYSTORE_PATH`, `HUB_KEYSTORE_ALIAS`, `HUB_KEYSTORE_PASS` (при отсутствии скрипт создаст локальный ключ автоматически).
-4. Выполните:
-   ```powershell
-   pwsh -ExecutionPolicy Bypass -File .\desktop\Build-Android.ps1 -Version "5.0.0"
-   ```
-   Готовый подписанный APK будет сохранён в `desktop\dist\BrazhnichenkoHub-Android-arm64.apk`.
-
-### 2. Windows Setup (`LocalAIHub-Setup.exe`) и macOS / Linux архивы
+### 1. Windows Setup (`LocalAIHub-Setup.exe`) и MCP-сервер
 Требуется **.NET 11 SDK**:
 
 ```powershell
-# Сборка Windows-приложения и инсталлятора LocalAIHub-Setup.exe
+# Сборка Windows-приложения, MCP-сервера LocalAIHub.Mcp.exe и инсталлятора LocalAIHub-Setup.exe
 pwsh -ExecutionPolicy Bypass -File .\desktop\Build-Installer.ps1
 
-# Сборка self-contained пакетов для macOS (arm64) и Linux (x64 / arm64)
-pwsh -ExecutionPolicy Bypass -File .\desktop\Build-CrossPlatform.ps1 -Version "5.0.0"
+# Запуск модульных тестов (156+ тестов)
+dotnet test .\desktop\LocalAIHub.Tests\LocalAIHub.Tests.csproj
+```
+
+### 2. Android APK (`BrazhnichenkoHub-Android-arm64.apk`)
+Сборка работает напрямую на инструментах Android SDK (`aapt2`, `javac`, `d8`, `zipalign`, `apksigner`) без Gradle:
+
+```powershell
+pwsh -ExecutionPolicy Bypass -File .\desktop\Build-Android.ps1 -Version "5.4.1"
+```
+
+### 3. macOS / Linux архивы
+```powershell
+pwsh -ExecutionPolicy Bypass -File .\desktop\Build-CrossPlatform.ps1 -Version "5.4.1"
 ```
 
 ---
