@@ -214,7 +214,7 @@
                         </Border>
 
                         <DockPanel Margin="0,0,0,5">
-                            <CheckBox x:Name="LocalChatWebSearchCheck" Content="Поиск в сети" IsChecked="False" DockPanel.Dock="Right" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="12,0,2,0" ToolTip="Подгружать свежие источники из интернета перед ответом" x:FieldModifier="internal" />
+                            <CheckBox x:Name="LocalChatWebSearchCheck" Content="Поиск в сети (скилл)" IsChecked="False" DockPanel.Dock="Right" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="12,0,2,0" ToolTip="Даёт модели скилл web_search — она сама решает, нужен ли интернет-поиск, и сама формулирует точный запрос" x:FieldModifier="internal" />
                             <TextBlock x:Name="LocalChatStatsText" Text="Enter — отправить · Shift+Enter — строка · Ctrl+V — скриншот" FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
                         </DockPanel>
 

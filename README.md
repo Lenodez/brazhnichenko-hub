@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.6</h1>
+  <h1>Brazhnichenko Hub v5.7</h1>
   <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
@@ -15,8 +15,10 @@
 
 ---
 
-## Что нового в `v5.6` (Кодовый субагент MCP → Топ-5 Harness + Скрипт делегирования + Режим «Чисто движок»)
+## Что нового в `v5.7` (Агентский скилл `web_search` + RFC 8305 Happy Eyeballs IPv4/IPv6)
 
+- **Агентский скилл `web_search` по инициативе модели (`v5.7.0`):** убран слепой пред-поиск до запуска LLM (который мог гуглить слово «привет» на скриншот-вопросах). Теперь при включённой галочке **«Сеть (скилл)»** (в `Alt+Space` и Чате 2.0) сама локальная модель решает, нужен ли выход в интернет, формулирует чистый поисковый запрос (`<web_search>...</web_search>` или `<tool_call>`), получает результаты (до 2 раундов) и формирует финальный ответ со сворачиваемым блоком **`ИСТОЧНИКИ`**.
+- **RFC 8305 Happy Eyeballs IPv4/IPv6 (`v5.7.0`, fixes #1):** реализован `HappyEyeballsHttp` для всех исходящих HTTP-клиентов (`HuggingFaceClient`, `DesktopWebSearchService`, `AppUpdateService`, `RuntimeInstaller`, `HubAssistantService`) — устраняет 15-секундный таймаут авторизации и скачивания с Hugging Face на VPN/сетях с битой IPv6-маршрутизацией без необходимости задавать `DOTNET_SYSTEM_NET_DISABLEIPV6=1` (с сохранением строгой SSRF-валидации IP).
 - **Сценарий 1 — Локальный кодовый субагент для большой модели (`v5.6.0`):**
   - Новая вкладка **«Агенты и API»** с подключением MCP в **1 клик** в **Топ-5 кодовых харнессов** — **Claude Code** (`~/.claude.json`), **Cursor** (`~/.cursor/mcp.json`), **OpenAI Codex CLI** (`~/.codex/config.toml`), **Windsurf** (`~/.codeium/windsurf/mcp_config.json`) и **VS Code Copilot** (`Code/User/mcp.json`), плюс **Antigravity** и **Claude Desktop** (безопасный merge без затирания существующих серверов + кнопка «Подключить ко всем найденным»).
   - Новые MCP-инструменты **`delegate_to_local_llm`** и **`get_engine_connection_info`** (всего **21 инструмент**): большая облачная модель (Claude Opus / GPT-5 / Gemini Pro) делегирует рутинные тесты, рефакторинг, саммари логов, код-ревью и NDA-тексты локальной модели (`$0`/токен, автостарт движка, отделение `<think>`).
@@ -37,9 +39,9 @@
 
 ---
 
-## Скачать готовые сборки (`v5.6.0`)
+## Скачать готовые сборки (`v5.7.0`)
 
-Перейдите в [**Releases → Latest (`v5.6.0`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
+Перейдите в [**Releases → Latest (`v5.7.0`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
 
 | Платформа | Артефакт в Releases | Описание |
 |---|---|---|

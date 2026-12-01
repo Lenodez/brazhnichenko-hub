@@ -52,7 +52,7 @@ public sealed record NetworkCheckResult(
 public sealed class HubAssistantService
 {
     private static readonly HttpClient LlmHttp = new() { Timeout = TimeSpan.FromMinutes(2) };
-    private static readonly HttpClient ProbeHttp = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(6) })
+    private static readonly HttpClient ProbeHttp = new(HappyEyeballsHttp.CreateHandler(connectTimeout: TimeSpan.FromSeconds(6)))
     {
         Timeout = TimeSpan.FromSeconds(7)
     };

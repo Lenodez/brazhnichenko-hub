@@ -626,93 +626,31 @@ public partial class MainWindow
 
         try
         {
-            // Start loading LLM immediately in parallel with web search if not already running
+            // Ensure LLM is running first — with agentic web_search skill, the model itself decides
+            // whether an internet search is needed and formulates the exact query (no blind pre-LLM searches).
             var qwenSvc = _manager.GetService("qwen");
-            Task? llmStartTask = null;
-            string? latestLlmStartMsg = null;
-            bool webSearchInFlight = LocalChatWebSearchCheck?.IsChecked == true && !string.IsNullOrWhiteSpace(text);
+            bool webSkillEnabled = LocalChatWebSearchCheck?.IsChecked == true;
 
             if (!await _manager.IsRunningAsync(qwenSvc))
             {
-                llmStartTask = _manager.SwitchAndStartAsync("qwen", msg =>
+                statusBubble = AppendLocalChatStatusBubble("Запускаю выбранную LLM...");
+                ScrollLocalChatToEnd(force: true);
+                if (LocalChatStatsText is not null)
+                    LocalChatStatsText.Text = "Запускаю выбранную LLM...";
+
+                await _manager.SwitchAndStartAsync("qwen", msg =>
                 {
-                    latestLlmStartMsg = msg;
                     try
                     {
                         Dispatcher.BeginInvoke(() =>
                         {
                             StatusFooterText.Text = msg;
-                            if (!webSearchInFlight)
-                            {
-                                if (statusBubble?.Child is TextBlock tb) tb.Text = msg;
-                                if (LocalChatStatsText is not null) LocalChatStatsText.Text = msg;
-                            }
+                            if (statusBubble?.Child is TextBlock tb) tb.Text = msg;
+                            if (LocalChatStatsText is not null) LocalChatStatsText.Text = msg;
                         });
                     }
                     catch { }
-                });
-                _ = llmStartTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-            }
-
-            string? webContextBlock = null;
-            DesktopSearchResponse? localSearchRes = null;
-            if (webSearchInFlight)
-            {
-                string? previousUserMsg = _activeChatSession.Messages
-                    .LastOrDefault(m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase))?.Content;
-                string previewQuery = DesktopWebSearchService.BuildSmartSearchQuery(text, previousUserMsg);
-                string searchLabel = string.IsNullOrWhiteSpace(previewQuery)
-                    ? "Ищу актуальную информацию в интернете..."
-                    : $"Ищу в интернете: «{previewQuery}»...";
-                if (llmStartTask is { IsCompleted: false })
-                    searchLabel += " (LLM загружается параллельно)";
-
-                statusBubble = AppendLocalChatStatusBubble(searchLabel);
-                ScrollLocalChatToEnd(force: true);
-                if (LocalChatStatsText is not null)
-                    LocalChatStatsText.Text = searchLabel;
-
-                try
-                {
-                    localSearchRes = await DesktopWebSearchService.SearchAsync(text, previousUserMsg, ct);
-                    if (localSearchRes.Results.Count > 0)
-                    {
-                        webContextBlock = localSearchRes.BuildPromptContext();
-                        if (LocalChatStatsText is not null)
-                            LocalChatStatsText.Text = $"Найдено источников: {localSearchRes.Results.Count} ({localSearchRes.Provider})";
-                    }
-                    else
-                    {
-                        webContextBlock = $"[ПОИСК В ИНТЕРНЕТЕ ПО ЗАПРОСУ «{previewQuery}» НЕ ВЕРНУЛ РЕЗУЛЬТАТОВ. Не выдумывай факты или бенчмарки — честно сообщи пользователю, что поиск не нашёл данных.]";
-                        if (LocalChatStatsText is not null)
-                            LocalChatStatsText.Text = $"Поиск «{previewQuery}»: 0 источников";
-                    }
-                }
-                catch { /* fallback silently to local knowledge */ }
-                finally
-                {
-                    webSearchInFlight = false;
-                }
-
-                if (statusBubble is not null)
-                {
-                    LocalChatMessagesPanel?.Children.Remove(statusBubble);
-                    statusBubble = null;
-                }
-            }
-
-            if (llmStartTask is not null)
-            {
-                if (!llmStartTask.IsCompleted)
-                {
-                    string waitLabel = latestLlmStartMsg ?? "Запускаю выбранную LLM...";
-                    statusBubble = AppendLocalChatStatusBubble(waitLabel);
-                    ScrollLocalChatToEnd(force: true);
-                    if (LocalChatStatsText is not null)
-                        LocalChatStatsText.Text = waitLabel;
-                }
-
-                await llmStartTask.WaitAsync(ct);
+                }).WaitAsync(ct);
 
                 ct.ThrowIfCancellationRequested();
                 await RefreshStatusAsync();
@@ -726,127 +664,199 @@ public partial class MainWindow
                 }
             }
 
-            var apiMessages = BuildLocalChatApiMessages(text, attachedImage, webContextBlock);
+            var apiMessages = BuildLocalChatApiMessages(text, attachedImage, enableWebSearchSkill: webSkillEnabled);
             var cfg = HubConfig.Current;
             int maxTokens = Math.Max(
                 2048,
                 cfg.LlmReasoningBudget > 0 ? cfg.LlmReasoningBudget + 2048 : 4096);
-
-            var body = new
-            {
-                messages = apiMessages,
-                stream = true,
-                temperature = Math.Clamp(_activeChatSession.Temperature, 0.0, 2.0),
-                top_p = cfg.LlmTopP,
-                presence_penalty = cfg.LlmPresencePenalty,
-                max_tokens = maxTokens
-            };
-
             string endpoint = $"http://127.0.0.1:{cfg.QwenPort}/v1/chat/completions";
-            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
-            {
-                Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
-            };
 
             (assistantBubble, thinkContainer, thinkExpander, thinkTextBlock, answerHost, streamingAnswerTb, copyBtn, bubbleMetaText) =
                 CreateStreamingAssistantBubble(modelLabel);
-            if (localSearchRes is not null && localSearchRes.Results.Count > 0 && assistantBubble.Child is StackPanel bubbleStack)
-            {
-                bubbleStack.Children.Add(BuildLocalChatSourcesExpander(localSearchRes));
-            }
             LocalChatMessagesPanel?.Children.Add(assistantBubble);
             ScrollLocalChatToEnd(force: true);
 
-            if (LocalChatStatsText is not null)
-                LocalChatStatsText.Text = "Ожидание первых токенов...";
+            int maxSearchRounds = webSkillEnabled ? WebSearchSkillService.MaxSearchRounds : 0;
+            var collectedSearches = new List<DesktopSearchResponse>();
+            Border? sourcesExpanderBorder = null;
 
-            using var resp = await LocalChatHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (!resp.IsSuccessStatusCode)
+            for (int searchRound = 0; searchRound <= maxSearchRounds; searchRound++)
             {
-                string errBody = await resp.Content.ReadAsStringAsync(ct);
-                throw new InvalidOperationException($"HTTP {(int)resp.StatusCode}: {TrimErrorSnippet(errBody)}");
-            }
-
-            using var stream = await resp.Content.ReadAsStreamAsync(ct);
-            using var reader = new StreamReader(stream, Encoding.UTF8);
-
-            while (!ct.IsCancellationRequested)
-            {
-                string? line = await reader.ReadLineAsync(ct);
-                if (line is null) break;
-                if (line.Length == 0 || !line.StartsWith("data:", StringComparison.Ordinal))
-                    continue;
-
-                string data = line.AsSpan(5).Trim().ToString();
-                if (data.Length == 0) continue;
-                if (data == "[DONE]") break;
-
-                try
+                bool allowSearchThisRound = webSkillEnabled && searchRound < maxSearchRounds;
+                if (searchRound > 0)
                 {
-                    using var doc = JsonDocument.Parse(data);
-                    var root = doc.RootElement;
+                    answerBuf.Clear();
+                    thinkSplitter = new ThinkTagStreamSplitter();
+                    if (streamingAnswerTb is not null)
+                        streamingAnswerTb.Text = "Формирую ответ по источникам... ▌";
+                }
 
-                    if (root.TryGetProperty("timings", out var timingsEl) && timingsEl.ValueKind == JsonValueKind.Object)
-                    {
-                        if (timingsEl.TryGetProperty("predicted_per_second", out var ppsEl) && ppsEl.ValueKind == JsonValueKind.Number)
-                            serverTokPerSec = ppsEl.GetDouble();
-                        if (timingsEl.TryGetProperty("predicted_n", out var pnEl) && pnEl.ValueKind == JsonValueKind.Number)
-                            serverTokens = pnEl.GetInt32();
-                    }
-                    else if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
-                    {
-                        if (usageEl.TryGetProperty("completion_tokens", out var ctEl) && ctEl.ValueKind == JsonValueKind.Number)
-                            serverTokens = ctEl.GetInt32();
-                    }
+                if (LocalChatStatsText is not null)
+                    LocalChatStatsText.Text = searchRound == 0 ? "Ожидание первых токенов..." : "Анализ найденных источников...";
 
-                    if (!root.TryGetProperty("choices", out var choicesEl) ||
-                        choicesEl.ValueKind != JsonValueKind.Array ||
-                        choicesEl.GetArrayLength() == 0)
-                    {
+                var body = new
+                {
+                    messages = apiMessages,
+                    stream = true,
+                    temperature = Math.Clamp(_activeChatSession.Temperature, 0.0, 2.0),
+                    top_p = cfg.LlmTopP,
+                    presence_penalty = cfg.LlmPresencePenalty,
+                    max_tokens = maxTokens
+                };
+
+                using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+                };
+
+                using var resp = await LocalChatHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    string errBody = await resp.Content.ReadAsStringAsync(ct);
+                    throw new InvalidOperationException($"HTTP {(int)resp.StatusCode}: {TrimErrorSnippet(errBody)}");
+                }
+
+                using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                WebSearchCallMatch? pendingSearchCall = null;
+
+                while (!ct.IsCancellationRequested)
+                {
+                    string? line = await reader.ReadLineAsync(ct);
+                    if (line is null) break;
+                    if (line.Length == 0 || !line.StartsWith("data:", StringComparison.Ordinal))
                         continue;
-                    }
 
-                    var choice0 = choicesEl[0];
-                    if (!choice0.TryGetProperty("delta", out var deltaEl) || deltaEl.ValueKind != JsonValueKind.Object)
-                        continue;
+                    string data = line.AsSpan(5).Trim().ToString();
+                    if (data.Length == 0) continue;
+                    if (data == "[DONE]") break;
 
-                    bool gotTokenChunk = false;
-
-                    string? reasoningDelta = null;
-                    if (deltaEl.TryGetProperty("reasoning_content", out var rcEl) && rcEl.ValueKind == JsonValueKind.String)
-                        reasoningDelta = rcEl.GetString();
-                    else if (deltaEl.TryGetProperty("reasoning", out var rEl) && rEl.ValueKind == JsonValueKind.String)
-                        reasoningDelta = rEl.GetString();
-
-                    if (!string.IsNullOrEmpty(reasoningDelta))
+                    try
                     {
-                        if (!genSw.IsRunning) genSw.Start();
-                        reasoningBuf.Append(reasoningDelta);
-                        gotTokenChunk = true;
-                    }
+                        using var doc = JsonDocument.Parse(data);
+                        var root = doc.RootElement;
 
-                    if (deltaEl.TryGetProperty("content", out var cEl) && cEl.ValueKind == JsonValueKind.String)
-                    {
-                        string? contentDelta = cEl.GetString();
-                        if (!string.IsNullOrEmpty(contentDelta))
+                        if (root.TryGetProperty("timings", out var timingsEl) && timingsEl.ValueKind == JsonValueKind.Object)
+                        {
+                            if (timingsEl.TryGetProperty("predicted_per_second", out var ppsEl) && ppsEl.ValueKind == JsonValueKind.Number)
+                                serverTokPerSec = ppsEl.GetDouble();
+                            if (timingsEl.TryGetProperty("predicted_n", out var pnEl) && pnEl.ValueKind == JsonValueKind.Number)
+                                serverTokens = pnEl.GetInt32();
+                        }
+                        else if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
+                        {
+                            if (usageEl.TryGetProperty("completion_tokens", out var ctEl) && ctEl.ValueKind == JsonValueKind.Number)
+                                serverTokens = ctEl.GetInt32();
+                        }
+
+                        if (!root.TryGetProperty("choices", out var choicesEl) ||
+                            choicesEl.ValueKind != JsonValueKind.Array ||
+                            choicesEl.GetArrayLength() == 0)
+                        {
+                            continue;
+                        }
+
+                        var choice0 = choicesEl[0];
+                        if (!choice0.TryGetProperty("delta", out var deltaEl) || deltaEl.ValueKind != JsonValueKind.Object)
+                            continue;
+
+                        bool gotTokenChunk = false;
+
+                        string? reasoningDelta = null;
+                        if (deltaEl.TryGetProperty("reasoning_content", out var rcEl) && rcEl.ValueKind == JsonValueKind.String)
+                            reasoningDelta = rcEl.GetString();
+                        else if (deltaEl.TryGetProperty("reasoning", out var rEl) && rEl.ValueKind == JsonValueKind.String)
+                            reasoningDelta = rEl.GetString();
+
+                        if (!string.IsNullOrEmpty(reasoningDelta))
                         {
                             if (!genSw.IsRunning) genSw.Start();
-                            thinkSplitter.Feed(contentDelta, reasoningBuf, answerBuf);
+                            reasoningBuf.Append(reasoningDelta);
                             gotTokenChunk = true;
                         }
-                    }
 
-                    if (gotTokenChunk)
-                    {
-                        streamedTokens++;
-                        if (uiThrottleSw.ElapsedMilliseconds >= 50)
+                        if (deltaEl.TryGetProperty("content", out var cEl) && cEl.ValueKind == JsonValueKind.String)
                         {
-                            uiThrottleSw.Restart();
-                            FlushUiSnapshot();
+                            string? contentDelta = cEl.GetString();
+                            if (!string.IsNullOrEmpty(contentDelta))
+                            {
+                                if (!genSw.IsRunning) genSw.Start();
+                                thinkSplitter.Feed(contentDelta, reasoningBuf, answerBuf);
+                                gotTokenChunk = true;
+
+                                if (allowSearchThisRound)
+                                {
+                                    string curAns = answerBuf.ToString();
+                                    pendingSearchCall = WebSearchSkillService.TryExtractSearchCall(curAns);
+                                    if (pendingSearchCall is not null)
+                                        break;
+
+                                    if (WebSearchSkillService.IsPotentialPendingSearchTag(curAns))
+                                    {
+                                        if (LocalChatStatsText is not null)
+                                            LocalChatStatsText.Text = "Модель формирует поисковый запрос...";
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
+
+                        if (gotTokenChunk)
+                        {
+                            streamedTokens++;
+                            if (uiThrottleSw.ElapsedMilliseconds >= 50)
+                            {
+                                uiThrottleSw.Restart();
+                                FlushUiSnapshot();
+                            }
                         }
                     }
+                    catch (JsonException) { }
                 }
-                catch (JsonException) { }
+
+                thinkSplitter.Flush(reasoningBuf, answerBuf);
+                if (allowSearchThisRound && pendingSearchCall is null)
+                    pendingSearchCall = WebSearchSkillService.TryExtractSearchCall(answerBuf.ToString());
+
+                if (pendingSearchCall is not null)
+                {
+                    string modelQuery = pendingSearchCall.Query;
+                    if (streamingAnswerTb is not null)
+                        streamingAnswerTb.Text = $"🔎 Модель ищет в интернете: «{modelQuery}»...";
+                    if (LocalChatStatsText is not null)
+                        LocalChatStatsText.Text = $"🔎 Поиск: «{modelQuery}»...";
+                    ScrollLocalChatToEnd(force: true);
+
+                    var searchRes = await DesktopWebSearchService.SearchExactQueryAsync(modelQuery, ct);
+                    collectedSearches.Add(searchRes);
+                    var mergedRes = WebSearchSkillService.MergeResponses(collectedSearches);
+
+                    if (mergedRes.Results.Count > 0 && assistantBubble.Child is StackPanel bubbleStack)
+                    {
+                        if (sourcesExpanderBorder is not null)
+                            bubbleStack.Children.Remove(sourcesExpanderBorder);
+                        sourcesExpanderBorder = BuildLocalChatSourcesExpander(mergedRes);
+                        bubbleStack.Children.Add(sourcesExpanderBorder);
+                    }
+
+                    if (LocalChatStatsText is not null)
+                        LocalChatStatsText.Text = mergedRes.Results.Count > 0
+                            ? $"Найдено источников: {mergedRes.Results.Count} ({mergedRes.Provider})"
+                            : $"Поиск «{modelQuery}»: 0 источников";
+
+                    apiMessages.Add(new { role = "assistant", content = $"<web_search>{modelQuery}</web_search>" });
+                    apiMessages.Add(new
+                    {
+                        role = "user",
+                        content = WebSearchSkillService.BuildToolObservationMessage(
+                            searchRes,
+                            modelQuery,
+                            isFinalRound: searchRound + 1 >= maxSearchRounds)
+                    });
+                    continue;
+                }
+
+                break;
             }
         }
         catch (OperationCanceledException)
@@ -905,7 +915,7 @@ public partial class MainWindow
             genSw.Stop();
 
             string finalReasoning = reasoningBuf.ToString().Trim();
-            string finalAnswer = answerBuf.ToString().Trim();
+            string finalAnswer = WebSearchSkillService.StripSearchTags(answerBuf.ToString());
 
             if (assistantBubble is not null && answerHost is not null)
             {
@@ -1019,16 +1029,17 @@ public partial class MainWindow
         }
     }
 
-    private List<object> BuildLocalChatApiMessages(string currentUserMessage, string? currentImagePath, string? webContextBlock = null)
+    private List<object> BuildLocalChatApiMessages(string currentUserMessage, string? currentImagePath, bool enableWebSearchSkill = false)
     {
         var messages = new List<object>();
 
         var persona = ChatSessionService.GetPersona(_activeChatSession.PersonaId);
         string sysPrompt = persona.SystemPrompt ?? "";
-        if (!string.IsNullOrWhiteSpace(webContextBlock))
+        if (enableWebSearchSkill)
         {
-            string webRule = $"Текущая дата: {DateTime.Now:yyyy-MM-dd}. К последнему сообщению пользователя приложены свежие результаты веб-поиска — обязательно опирайся на них, приводи конкретные цифры/факты из них и указывай ссылки [1], [2].";
-            sysPrompt = string.IsNullOrWhiteSpace(sysPrompt) ? webRule : sysPrompt + "\n\n" + webRule;
+            string skillPrompt = $"Текущая дата: {DateTime.Now:yyyy-MM-dd (dddd)}." +
+                WebSearchSkillService.BuildSkillSystemPrompt(hasImageAttached: !string.IsNullOrWhiteSpace(currentImagePath));
+            sysPrompt = string.IsNullOrWhiteSpace(sysPrompt) ? skillPrompt : sysPrompt + "\n\n" + skillPrompt;
         }
         if (!string.IsNullOrWhiteSpace(sysPrompt))
             messages.Add(new { role = "system", content = sysPrompt });
@@ -1046,23 +1057,19 @@ public partial class MainWindow
         foreach (var item in recent)
             messages.Add(new { role = item.Role, content = item.Content });
 
-        string effectiveUserText = string.IsNullOrWhiteSpace(webContextBlock)
-            ? currentUserMessage
-            : $"{webContextBlock}\n\nВопрос пользователя: {currentUserMessage}";
-
         string? dataUrl = ChatSessionService.BuildImageDataUrl(currentImagePath);
         if (!string.IsNullOrWhiteSpace(dataUrl))
         {
             object[] parts =
             [
-                new { type = "text", text = effectiveUserText },
+                new { type = "text", text = currentUserMessage },
                 new { type = "image_url", image_url = new { url = dataUrl } }
             ];
             messages.Add(new { role = "user", content = parts });
         }
         else
         {
-            messages.Add(new { role = "user", content = effectiveUserText });
+            messages.Add(new { role = "user", content = currentUserMessage });
         }
 
         return messages;

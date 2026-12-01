@@ -99,27 +99,25 @@ public sealed class AppUpdateService
     {
         string expectedPin = EffectiveCertSha256;
 
-        var handler = new SocketsHttpHandler
-        {
-            ConnectTimeout = TimeSpan.FromSeconds(8),
+        var handler = HappyEyeballsHttp.CreateHandler(
+            connectTimeout: TimeSpan.FromSeconds(8),
             // Manual redirect handling prevents cross-host X-Hub-Token leakage and HTTPS->HTTP downgrade
-            AllowAutoRedirect = false,
-            SslOptions = new System.Net.Security.SslClientAuthenticationOptions
+            allowAutoRedirect: false);
+        handler.SslOptions = new System.Net.Security.SslClientAuthenticationOptions
+        {
+            RemoteCertificateValidationCallback = (_, cert, _, sslErrors) =>
             {
-                RemoteCertificateValidationCallback = (_, cert, _, sslErrors) =>
+                if (cert is null) return false;
+
+                // When a certificate SHA-256 pin is configured, ALWAYS enforce it first!
+                if (!string.IsNullOrWhiteSpace(expectedPin))
                 {
-                    if (cert is null) return false;
-
-                    // When a certificate SHA-256 pin is configured, ALWAYS enforce it first!
-                    if (!string.IsNullOrWhiteSpace(expectedPin))
-                    {
-                        using var x509 = new X509Certificate2(cert);
-                        string fp = x509.GetCertHashString(HashAlgorithmName.SHA256);
-                        return string.Equals(fp, expectedPin, StringComparison.OrdinalIgnoreCase);
-                    }
-
-                    return sslErrors == System.Net.Security.SslPolicyErrors.None;
+                    using var x509 = new X509Certificate2(cert);
+                    string fp = x509.GetCertHashString(HashAlgorithmName.SHA256);
+                    return string.Equals(fp, expectedPin, StringComparison.OrdinalIgnoreCase);
                 }
+
+                return sslErrors == System.Net.Security.SslPolicyErrors.None;
             }
         };
 

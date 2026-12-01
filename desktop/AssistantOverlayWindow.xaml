@@ -112,7 +112,7 @@
                                     <TextBlock x:Name="MicBtnText" Text="Голос" FontSize="11.5" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <CheckBox x:Name="WebSearchCheck" Content="Сеть" IsChecked="True" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="2,0,12,0" />
+                            <CheckBox x:Name="WebSearchCheck" Content="Сеть (скилл)" IsChecked="True" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="2,0,12,0" ToolTip="Даёт модели скилл web_search — она сама решает, нужен ли поиск в сети, и сама формулирует запрос" />
                             <CheckBox x:Name="AutoTtsCheck" Content="Озвучка" IsChecked="False" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center" />
                         </StackPanel>
                     </DockPanel>

@@ -44,11 +44,15 @@ public sealed class HuggingFaceClient
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(20);
 
-    private static readonly HttpClient ApiHttp = new(new SocketsHttpHandler { ConnectTimeout = ConnectTimeout, PooledConnectionLifetime = TimeSpan.FromMinutes(2) })
+    private static readonly HttpClient ApiHttp = new(HappyEyeballsHttp.CreateHandler(
+        connectTimeout: ConnectTimeout,
+        pooledConnectionLifetime: TimeSpan.FromMinutes(2)))
     {
         Timeout = TimeSpan.FromSeconds(15)
     };
-    private static readonly HttpClient DownloadHttp = new(new SocketsHttpHandler { ConnectTimeout = ConnectTimeout, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+    private static readonly HttpClient DownloadHttp = new(HappyEyeballsHttp.CreateHandler(
+        connectTimeout: ConnectTimeout,
+        pooledConnectionLifetime: TimeSpan.FromMinutes(5)))
     {
         Timeout = Timeout.InfiniteTimeSpan
     };

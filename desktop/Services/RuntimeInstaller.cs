@@ -75,12 +75,12 @@ public sealed class RuntimeInstaller
 
     public RuntimeInstaller()
     {
-        var apiHandler = new SocketsHttpHandler { ConnectTimeout = ConnectTimeout, PooledConnectionLifetime = TimeSpan.FromMinutes(2) };
+        var apiHandler = HappyEyeballsHttp.CreateHandler(connectTimeout: ConnectTimeout, pooledConnectionLifetime: TimeSpan.FromMinutes(2));
         _apiHttp = new HttpClient(apiHandler) { Timeout = ApiTimeout };
         _apiHttp.DefaultRequestHeaders.UserAgent.ParseAdd("LocalAIHub/2.0 (Windows; +https://github.com/ggml-org/llama.cpp)");
         _apiHttp.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
 
-        var dlHandler = new SocketsHttpHandler { ConnectTimeout = ConnectTimeout, PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+        var dlHandler = HappyEyeballsHttp.CreateHandler(connectTimeout: ConnectTimeout, pooledConnectionLifetime: TimeSpan.FromMinutes(5));
         _dlHttp = new HttpClient(dlHandler) { Timeout = Timeout.InfiniteTimeSpan };
         _dlHttp.DefaultRequestHeaders.UserAgent.ParseAdd("LocalAIHub/2.0 (Windows; +https://github.com/ggml-org/llama.cpp)");
     }

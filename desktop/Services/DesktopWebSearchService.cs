@@ -74,12 +74,11 @@ public static class DesktopWebSearchService
 
     private static HttpClient CreateNoRedirectClient()
     {
-        var handler = new SocketsHttpHandler
-        {
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
-            AllowAutoRedirect = false,
-            ConnectTimeout = TimeSpan.FromSeconds(3)
-        };
+        var handler = HappyEyeballsHttp.CreateHandler(
+            connectTimeout: TimeSpan.FromSeconds(3),
+            allowAutoRedirect: false,
+            automaticDecompression: DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+            ipValidator: ip => !IsPrivateOrDisallowedIp(ip));
         var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(DesktopUa);
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
@@ -195,12 +194,11 @@ public static class DesktopWebSearchService
 
     private static HttpClient CreateClient()
     {
-        var handler = new HttpClientHandler
-        {
-            AllowAutoRedirect = true,
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-        };
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(6) };
+        var handler = HappyEyeballsHttp.CreateHandler(
+            connectTimeout: TimeSpan.FromSeconds(5),
+            allowAutoRedirect: true,
+            automaticDecompression: DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli);
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(7) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(DesktopUa);
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
         return client;
@@ -209,12 +207,30 @@ public static class DesktopWebSearchService
     public static Task<DesktopSearchResponse> SearchAsync(string rawQuery, CancellationToken ct = default) =>
         SearchAsync(rawQuery, previousUserMessage: null, ct);
 
-    public static async Task<DesktopSearchResponse> SearchAsync(
+    /// <summary>
+    /// Executes web search using the exact query already formulated by the LLM's web_search skill
+    /// (skips conversational noise-stripping heuristics so the model controls the exact search terms).
+    /// </summary>
+    public static Task<DesktopSearchResponse> SearchExactQueryAsync(string exactQuery, CancellationToken ct = default)
+    {
+        string cleaned = Regex.Replace((exactQuery ?? "").Trim(), @"\s+", " ");
+        if (cleaned.Length > 200) cleaned = cleaned[..200].Trim();
+        return SearchCoreAsync(cleaned, ct);
+    }
+
+    public static Task<DesktopSearchResponse> SearchAsync(
         string rawQuery,
         string? previousUserMessage,
         CancellationToken ct = default)
     {
         string primaryQuery = BuildSmartSearchQuery(rawQuery, previousUserMessage);
+        return SearchCoreAsync(primaryQuery, ct);
+    }
+
+    private static async Task<DesktopSearchResponse> SearchCoreAsync(
+        string primaryQuery,
+        CancellationToken ct = default)
+    {
         if (string.IsNullOrWhiteSpace(primaryQuery))
             return new DesktopSearchResponse("none", "", [], "");
 
