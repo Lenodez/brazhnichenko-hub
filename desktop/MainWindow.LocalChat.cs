@@ -627,21 +627,35 @@ public partial class MainWindow
         try
         {
             string? webContextBlock = null;
+            DesktopSearchResponse? localSearchRes = null;
             if (LocalChatWebSearchCheck?.IsChecked == true && !string.IsNullOrWhiteSpace(text))
             {
-                statusBubble = AppendLocalChatStatusBubble("Ищу актуальную информацию в интернете...");
+                string? previousUserMsg = _activeChatSession.Messages
+                    .LastOrDefault(m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase))?.Content;
+                string previewQuery = DesktopWebSearchService.BuildSmartSearchQuery(text, previousUserMsg);
+                string searchLabel = string.IsNullOrWhiteSpace(previewQuery)
+                    ? "Ищу актуальную информацию в интернете..."
+                    : $"Ищу в интернете: «{previewQuery}»...";
+
+                statusBubble = AppendLocalChatStatusBubble(searchLabel);
                 ScrollLocalChatToEnd(force: true);
                 if (LocalChatStatsText is not null)
-                    LocalChatStatsText.Text = "Поиск в интернете...";
+                    LocalChatStatsText.Text = searchLabel;
 
                 try
                 {
-                    var searchRes = await DesktopWebSearchService.SearchAsync(text, ct);
-                    if (searchRes.Results.Count > 0)
+                    localSearchRes = await DesktopWebSearchService.SearchAsync(text, previousUserMsg, ct);
+                    if (localSearchRes.Results.Count > 0)
                     {
-                        webContextBlock = searchRes.BuildPromptContext();
+                        webContextBlock = localSearchRes.BuildPromptContext();
                         if (LocalChatStatsText is not null)
-                            LocalChatStatsText.Text = $"Найдено источников: {searchRes.Results.Count} ({searchRes.Provider})";
+                            LocalChatStatsText.Text = $"Найдено источников: {localSearchRes.Results.Count} ({localSearchRes.Provider})";
+                    }
+                    else
+                    {
+                        webContextBlock = $"[ПОИСК В ИНТЕРНЕТЕ ПО ЗАПРОСУ «{previewQuery}» НЕ ВЕРНУЛ РЕЗУЛЬТАТОВ. Не выдумывай факты или бенчмарки — честно сообщи пользователю, что поиск не нашёл данных.]";
+                        if (LocalChatStatsText is not null)
+                            LocalChatStatsText.Text = $"Поиск «{previewQuery}»: 0 источников";
                     }
                 }
                 catch { /* fallback silently to local knowledge */ }
@@ -711,6 +725,10 @@ public partial class MainWindow
 
             (assistantBubble, thinkContainer, thinkExpander, thinkTextBlock, answerHost, streamingAnswerTb, copyBtn, bubbleMetaText) =
                 CreateStreamingAssistantBubble(modelLabel);
+            if (localSearchRes is not null && localSearchRes.Results.Count > 0 && assistantBubble.Child is StackPanel bubbleStack)
+            {
+                bubbleStack.Children.Add(BuildLocalChatSourcesExpander(localSearchRes));
+            }
             LocalChatMessagesPanel?.Children.Add(assistantBubble);
             ScrollLocalChatToEnd(force: true);
 
@@ -984,7 +1002,8 @@ public partial class MainWindow
         string sysPrompt = persona.SystemPrompt ?? "";
         if (!string.IsNullOrWhiteSpace(webContextBlock))
         {
-            sysPrompt = (string.IsNullOrWhiteSpace(sysPrompt) ? "" : sysPrompt + "\n\n") + webContextBlock;
+            string webRule = $"Текущая дата: {DateTime.Now:yyyy-MM-dd}. К последнему сообщению пользователя приложены свежие результаты веб-поиска — обязательно опирайся на них, приводи конкретные цифры/факты из них и указывай ссылки [1], [2].";
+            sysPrompt = string.IsNullOrWhiteSpace(sysPrompt) ? webRule : sysPrompt + "\n\n" + webRule;
         }
         if (!string.IsNullOrWhiteSpace(sysPrompt))
             messages.Add(new { role = "system", content = sysPrompt });
@@ -1002,19 +1021,23 @@ public partial class MainWindow
         foreach (var item in recent)
             messages.Add(new { role = item.Role, content = item.Content });
 
+        string effectiveUserText = string.IsNullOrWhiteSpace(webContextBlock)
+            ? currentUserMessage
+            : $"{webContextBlock}\n\nВопрос пользователя: {currentUserMessage}";
+
         string? dataUrl = ChatSessionService.BuildImageDataUrl(currentImagePath);
         if (!string.IsNullOrWhiteSpace(dataUrl))
         {
             object[] parts =
             [
-                new { type = "text", text = currentUserMessage },
+                new { type = "text", text = effectiveUserText },
                 new { type = "image_url", image_url = new { url = dataUrl } }
             ];
             messages.Add(new { role = "user", content = parts });
         }
         else
         {
-            messages.Add(new { role = "user", content = currentUserMessage });
+            messages.Add(new { role = "user", content = effectiveUserText });
         }
 
         return messages;
@@ -1138,6 +1161,58 @@ public partial class MainWindow
 
         LocalChatMessagesPanel?.Children.Add(border);
         return border;
+    }
+
+    private Border BuildLocalChatSourcesExpander(DesktopSearchResponse resp)
+    {
+        var listPanel = new StackPanel { Margin = new Thickness(4, 5, 4, 2) };
+        for (int i = 0; i < resp.Results.Count; i++)
+        {
+            var r = resp.Results[i];
+            string url = r.Url;
+            var linkBtn = new System.Windows.Controls.Button
+            {
+                Content = $"[{i + 1}] {r.Title}" + (string.IsNullOrWhiteSpace(r.Excerpt) ? "" : " · текст прочитан"),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
+                Background = System.Windows.Media.Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Foreground = BrushFromHex("#93C5FD"),
+                FontSize = 11.5,
+                Padding = new Thickness(2, 2, 2, 2),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = url
+            };
+            linkBtn.Click += (_, _) => AiServiceManager.OpenExternal(url);
+            listPanel.Children.Add(linkBtn);
+        }
+
+        string qPart = string.IsNullOrWhiteSpace(resp.EffectiveQuery) ? "" : $"  •  «{resp.EffectiveQuery}»";
+        var exp = new System.Windows.Controls.Expander
+        {
+            Header = new TextBlock
+            {
+                Text = $"ИСТОЧНИКИ ({resp.Results.Count} · {resp.Provider}){qPart}",
+                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                Foreground = BrushFromHex("#34D399"),
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            },
+            IsExpanded = false,
+            Foreground = BrushFromHex("#34D399"),
+            Content = listPanel
+        };
+
+        return new Border
+        {
+            Background = BrushFromHex("#0F1311"),
+            BorderBrush = BrushFromHex("#214737"),
+            BorderThickness = new Thickness(2, 0, 0, 0),
+            Padding = new Thickness(8, 3, 8, 4),
+            Margin = new Thickness(0, 8, 0, 0),
+            Child = exp
+        };
     }
 
     private (

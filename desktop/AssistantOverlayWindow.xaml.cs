@@ -495,13 +495,20 @@ public partial class AssistantOverlayWindow : Window
             string webBlock = "";
             if (useWeb && !string.IsNullOrWhiteSpace(searchQuery))
             {
-                StatusText.Text = "Поиск в интернете...";
-                metaText.Text = "Поиск в интернете...";
-                searchResp = await DesktopWebSearchService.SearchAsync(searchQuery, _cts.Token);
+                string? prevUserQuery = _history.LastOrDefault(h => h.Role == "user").Content;
+                string previewQ = DesktopWebSearchService.BuildSmartSearchQuery(searchQuery, prevUserQuery);
+                string searchStatus = string.IsNullOrWhiteSpace(previewQ) ? "Поиск в интернете..." : $"Поиск: «{previewQ}»...";
+                StatusText.Text = searchStatus;
+                metaText.Text = searchStatus;
+                searchResp = await DesktopWebSearchService.SearchAsync(searchQuery, prevUserQuery, _cts.Token);
                 if (searchResp.Results.Count > 0)
                 {
                     webBlock = searchResp.BuildPromptContext();
                     RenderSourcesExpander(srcHost, searchResp);
+                }
+                else
+                {
+                    webBlock = $"[ПОИСК В ИНТЕРНЕТЕ ПО ЗАПРОСУ «{previewQ}» НЕ ВЕРНУЛ РЕЗУЛЬТАТОВ. Не выдумывай факты — честно скажи об этом.]";
                 }
             }
 
