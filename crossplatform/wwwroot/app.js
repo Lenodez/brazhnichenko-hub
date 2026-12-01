@@ -221,6 +221,9 @@ async function pollStatus() {
     }
     hadRunningMediaJobs = runningMedia;
 
+    const hfBanner = document.getElementById('hfQuickBanner');
+    if (hfBanner) hfBanner.style.display = st.hfConnected ? 'none' : 'flex';
+
     renderJobs(jobs);
   } catch (e) { /* transient */ }
 }
@@ -989,12 +992,16 @@ async function applyAntiLoop() {
   showToast('Применён профиль Qwen Анти-луп (перезапустите LLM)');
 }
 
-async function saveHfToken() {
-  const token = document.getElementById('hfTokenInput').value.trim();
+async function saveHfToken(inputId = 'hfTokenInput') {
+  const el = document.getElementById(inputId) || document.getElementById('hfTokenInput');
+  const token = (el?.value || '').trim();
   const res = await fetch('/api/hf/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
   const data = await res.json();
   if (!res.ok) return showToast(data.error || 'Ошибка HF токена');
-  showToast(data.connected ? `Hugging Face подключён (@${data.username})` : 'Токен HF отключён');
+  if (el) el.value = '';
+  const banner = document.getElementById('hfQuickBanner');
+  if (banner) banner.style.display = data.connected ? 'none' : 'flex';
+  showToast(data.connected ? `Hugging Face подключён (@${data.username}) — полная скорость активна!` : 'Токен HF отключён');
   pollStatus();
 }
 

@@ -561,60 +561,27 @@ public static class Program
                 if (session.Messages.Count == 0 && !string.IsNullOrWhiteSpace(userText))
                     session.Title = ChatSessionService.AutoTitleFromPrompt(userText);
 
-                // Overlap LLM startup and Hybrid Web Search 2.0 in parallel!
+                // Start LLM first — with agentic web_search skill, the model itself decides whether internet
+                // search is needed and formulates the exact search query (no blind pre-LLM searches).
                 var qwenSvc = Svc.GetService("qwen");
-                Task? llmStartTask = null;
                 if (!await Svc.IsRunningAsync(qwenSvc))
                 {
-                    llmStartTask = Svc.SwitchAndStartAsync("qwen");
-                    _ = llmStartTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-                }
-
-                string webBlock = "";
-                if (req.WebSearch && !string.IsNullOrWhiteSpace(userText))
-                {
-                    string? prevUserMsg = session.Messages
-                        .LastOrDefault(m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase))?.Content;
-                    string previewQ = DesktopWebSearchService.BuildSmartSearchQuery(userText, prevUserMsg);
-                    await SendEventAsync("status", string.IsNullOrWhiteSpace(previewQ)
-                        ? "Поиск в интернете 2.0..."
-                        : $"Поиск в интернете: «{previewQ}»...");
-                    try
-                    {
-                        var sr = await DesktopWebSearchService.SearchAsync(userText, prevUserMsg, ct);
-                        if (sr.Results.Count > 0)
-                        {
-                            webBlock = sr.BuildPromptContext();
-                            await SendEventAsync("sources", new
-                            {
-                                provider = sr.Provider,
-                                query = sr.EffectiveQuery,
-                                results = sr.Results.Select(r => new { r.Title, r.Url, hasExcerpt = !string.IsNullOrWhiteSpace(r.Excerpt) })
-                            });
-                        }
-                        else
-                        {
-                            webBlock = $"[ПОИСК В ИНТЕРНЕТЕ ПО ЗАПРОСУ «{previewQ}» НЕ ВЕРНУЛ РЕЗУЛЬТАТОВ. Не выдумывай факты — честно сообщи пользователю.]";
-                        }
-                    }
-                    catch { }
-                }
-
-                if (llmStartTask is not null)
-                {
-                    if (!llmStartTask.IsCompleted)
-                        await SendEventAsync("status", "Запуск локальной LLM...");
-                    await llmStartTask.WaitAsync(ct);
+                    await SendEventAsync("status", "Запуск локальной LLM...");
+                    await Svc.SwitchAndStartAsync("qwen").WaitAsync(ct);
                 }
 
                 var persona = ChatSessionService.GetPersona(session.PersonaId);
-                var apiMessages = new List<object> { new { role = "system", content = persona.SystemPrompt } };
+                string sysPrompt = persona.SystemPrompt ?? "";
+                if (req.WebSearch)
+                {
+                    string skillPrompt = $"Текущая дата: {DateTime.Now:yyyy-MM-dd (dddd)}." +
+                        WebSearchSkillService.BuildSkillsSystemPrompt(webSkillEnabled: true, screenSkillAvailable: false, screenAlreadyAttached: hasImage);
+                    sysPrompt = string.IsNullOrWhiteSpace(sysPrompt) ? skillPrompt : sysPrompt + "\n\n" + skillPrompt;
+                }
+
+                var apiMessages = new List<object> { new { role = "system", content = sysPrompt } };
                 foreach (var m in session.Messages.TakeLast(16))
                     apiMessages.Add(new { role = m.Role, content = m.Content });
-
-                string userTurnText = string.IsNullOrWhiteSpace(webBlock)
-                    ? userText
-                    : $"{userText}\n\n{webBlock}";
 
                 if (hasImage)
                 {
@@ -626,103 +593,181 @@ public static class Program
                         role = "user",
                         content = new object[]
                         {
-                            new { type = "text", text = string.IsNullOrWhiteSpace(userTurnText) ? "Что изображено на этом фото?" : userTurnText },
+                            new { type = "text", text = string.IsNullOrWhiteSpace(userText) ? "Что изображено на этом фото?" : userText },
                             new { type = "image_url", image_url = new { url = dataUrl } }
                         }
                     });
                 }
                 else
                 {
-                    apiMessages.Add(new { role = "user", content = userTurnText });
-                }
-
-                var body = new { messages = apiMessages, temperature = session.Temperature, stream = true };
-                using var httpReq = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{HubConfig.Current.QwenPort}/v1/chat/completions")
-                {
-                    Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
-                };
-
-                using var httpResp = await StreamHttp.SendAsync(httpReq, HttpCompletionOption.ResponseHeadersRead, ct);
-                if (!httpResp.IsSuccessStatusCode)
-                {
-                    string err = await httpResp.Content.ReadAsStringAsync(ct);
-                    if (err.Contains("mmproj", StringComparison.OrdinalIgnoreCase) || err.Contains("image input is not supported", StringComparison.OrdinalIgnoreCase))
-                    {
-                        await SendEventAsync("vision_missing", new
-                        {
-                            activeLlm = activeFile,
-                            message = "Сервер LLM запущен без --mmproj. Перезапусти LLM (если mmproj уже скачан) или установи Vision-модель."
-                        });
-                        return;
-                    }
-                    await SendEventAsync("error", $"HTTP {(int)httpResp.StatusCode}: {err[..Math.Min(300, err.Length)]}");
-                    return;
+                    apiMessages.Add(new { role = "user", content = userText });
                 }
 
                 var fullContent = new StringBuilder();
                 var fullThink = new StringBuilder();
-                var thinkSplitter = new ThinkTagStreamSplitter();
                 int tokenCount = 0;
                 var sw = Stopwatch.StartNew();
+                int maxRounds = req.WebSearch ? WebSearchSkillService.MaxSearchRounds : 0;
+                var collectedSearches = new List<DesktopSearchResponse>();
 
-                await using var stream = await httpResp.Content.ReadAsStreamAsync(ct);
-                using var reader = new StreamReader(stream, Encoding.UTF8);
-
-                string? line;
-                while (!ct.IsCancellationRequested && (line = await reader.ReadLineAsync(ct)) is not null)
+                for (int searchRound = 0; searchRound <= maxRounds; searchRound++)
                 {
-                    if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:", StringComparison.Ordinal)) continue;
-                    string data = line[5..].Trim();
-                    if (data == "[DONE]") break;
+                    bool allowSearchThisRound = req.WebSearch && searchRound < maxRounds;
+                    fullContent.Clear();
+                    var roundBuffered = new StringBuilder();
+                    bool flushedToClient = false;
+                    var thinkSplitter = new ThinkTagStreamSplitter();
+                    AgentSkillCall? pendingSkill = null;
 
-                    try
+                    var body = new { messages = apiMessages, temperature = session.Temperature, stream = true };
+                    using var httpReq = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{HubConfig.Current.QwenPort}/v1/chat/completions")
                     {
-                        using var doc = JsonDocument.Parse(data);
-                        var delta = doc.RootElement.GetProperty("choices")[0].GetProperty("delta");
-                        if (delta.TryGetProperty("reasoning_content", out var rc) && rc.ValueKind == JsonValueKind.String)
+                        Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+                    };
+
+                    using var httpResp = await StreamHttp.SendAsync(httpReq, HttpCompletionOption.ResponseHeadersRead, ct);
+                    if (!httpResp.IsSuccessStatusCode)
+                    {
+                        string err = await httpResp.Content.ReadAsStringAsync(ct);
+                        if (err.Contains("mmproj", StringComparison.OrdinalIgnoreCase) || err.Contains("image input is not supported", StringComparison.OrdinalIgnoreCase))
                         {
-                            string t = rc.GetString() ?? "";
-                            if (t.Length > 0)
+                            await SendEventAsync("vision_missing", new
                             {
-                                fullThink.Append(t);
-                                tokenCount++;
-                                await SendEventAsync("think", t);
-                            }
+                                activeLlm = activeFile,
+                                message = "Сервер LLM запущен без --mmproj. Перезапусти LLM (если mmproj уже скачан) или установи Vision-модель."
+                            });
+                            return;
                         }
-                        if (delta.TryGetProperty("content", out var cEl) && cEl.ValueKind == JsonValueKind.String)
-                        {
-                            string t = cEl.GetString() ?? "";
-                            if (t.Length > 0)
-                            {
-                                var (thinkChunk, answerChunk) = thinkSplitter.Push(t);
-                                if (thinkChunk.Length > 0)
-                                {
-                                    fullThink.Append(thinkChunk);
-                                    tokenCount++;
-                                    await SendEventAsync("think", thinkChunk);
-                                }
-                                if (answerChunk.Length > 0)
-                                {
-                                    fullContent.Append(answerChunk);
-                                    tokenCount++;
-                                    await SendEventAsync("token", answerChunk);
-                                }
-                            }
-                        }
+                        await SendEventAsync("error", $"HTTP {(int)httpResp.StatusCode}: {err[..Math.Min(300, err.Length)]}");
+                        return;
                     }
-                    catch { }
+
+                    await using var stream = await httpResp.Content.ReadAsStreamAsync(ct);
+                    using var reader = new StreamReader(stream, Encoding.UTF8);
+
+                    string? line;
+                    while (!ct.IsCancellationRequested && (line = await reader.ReadLineAsync(ct)) is not null)
+                    {
+                        if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                        string data = line[5..].Trim();
+                        if (data == "[DONE]") break;
+
+                        try
+                        {
+                            using var doc = JsonDocument.Parse(data);
+                            var delta = doc.RootElement.GetProperty("choices")[0].GetProperty("delta");
+                            if (delta.TryGetProperty("reasoning_content", out var rc) && rc.ValueKind == JsonValueKind.String)
+                            {
+                                string t = rc.GetString() ?? "";
+                                if (t.Length > 0)
+                                {
+                                    fullThink.Append(t);
+                                    tokenCount++;
+                                    await SendEventAsync("think", t);
+                                }
+                            }
+                            if (delta.TryGetProperty("content", out var cEl) && cEl.ValueKind == JsonValueKind.String)
+                            {
+                                string t = cEl.GetString() ?? "";
+                                if (t.Length > 0)
+                                {
+                                    var (thinkChunk, answerChunk) = thinkSplitter.Push(t);
+                                    if (thinkChunk.Length > 0)
+                                    {
+                                        fullThink.Append(thinkChunk);
+                                        tokenCount++;
+                                        await SendEventAsync("think", thinkChunk);
+                                    }
+                                    if (answerChunk.Length > 0)
+                                    {
+                                        tokenCount++;
+                                        fullContent.Append(answerChunk);
+
+                                        if (allowSearchThisRound)
+                                        {
+                                            string cur = fullContent.ToString();
+                                            pendingSkill = WebSearchSkillService.TryExtractSkillCall(cur, allowWebSearch: true, allowSeeScreen: false);
+                                            if (pendingSkill is not null)
+                                                break;
+
+                                            if (!flushedToClient)
+                                            {
+                                                roundBuffered.Append(answerChunk);
+                                                if (WebSearchSkillService.IsPotentialPendingSkillTag(cur))
+                                                    continue;
+                                                flushedToClient = true;
+                                                await SendEventAsync("token", roundBuffered.ToString());
+                                                roundBuffered.Clear();
+                                            }
+                                            else
+                                            {
+                                                await SendEventAsync("token", answerChunk);
+                                            }
+                                        }
+                                        else
+                                        {
+                                            await SendEventAsync("token", answerChunk);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+
+                    var (tailThink, tailAns) = thinkSplitter.Flush();
+                    if (tailThink.Length > 0) { fullThink.Append(tailThink); await SendEventAsync("think", tailThink); }
+                    if (tailAns.Length > 0)
+                    {
+                        fullContent.Append(tailAns);
+                        if (!allowSearchThisRound || flushedToClient)
+                            await SendEventAsync("token", tailAns);
+                        else
+                            roundBuffered.Append(tailAns);
+                    }
+
+                    if (allowSearchThisRound && pendingSkill is null)
+                        pendingSkill = WebSearchSkillService.TryExtractSkillCall(fullContent.ToString(), allowWebSearch: true, allowSeeScreen: false);
+
+                    if (pendingSkill is { Kind: AgentSkillKind.WebSearch })
+                    {
+                        string modelQuery = pendingSkill.Query;
+                        await SendEventAsync("status", $"🔎 Модель ищет в интернете: «{modelQuery}»...");
+                        var sr = await DesktopWebSearchService.SearchExactQueryAsync(modelQuery, ct);
+                        collectedSearches.Add(sr);
+                        var merged = WebSearchSkillService.MergeResponses(collectedSearches);
+                        if (merged.Results.Count > 0)
+                        {
+                            await SendEventAsync("sources", new
+                            {
+                                provider = merged.Provider,
+                                query = merged.EffectiveQuery,
+                                results = merged.Results.Select(r => new { r.Title, r.Url, hasExcerpt = !string.IsNullOrWhiteSpace(r.Excerpt) })
+                            });
+                        }
+
+                        apiMessages.Add(new { role = "assistant", content = $"<web_search>{modelQuery}</web_search>" });
+                        apiMessages.Add(new
+                        {
+                            role = "user",
+                            content = WebSearchSkillService.BuildToolObservationMessage(sr, modelQuery, isFinalRound: searchRound + 1 >= maxRounds)
+                        });
+                        continue;
+                    }
+
+                    if (allowSearchThisRound && !flushedToClient && roundBuffered.Length > 0)
+                        await SendEventAsync("token", WebSearchSkillService.StripSkillTags(roundBuffered.ToString()));
+
+                    break;
                 }
 
-                var (tailThink, tailAns) = thinkSplitter.Flush();
-                if (tailThink.Length > 0) { fullThink.Append(tailThink); await SendEventAsync("think", tailThink); }
-                if (tailAns.Length > 0) { fullContent.Append(tailAns); await SendEventAsync("token", tailAns); }
-
                 sw.Stop();
+                string finalReplyClean = WebSearchSkillService.StripSkillTags(fullContent.ToString());
                 double tokPerSec = sw.Elapsed.TotalSeconds > 0.15 ? Math.Round(tokenCount / sw.Elapsed.TotalSeconds, 1) : 0;
                 if (tokPerSec > 0) _lastTokPerSec = tokPerSec;
 
                 session.Messages.Add(new ChatMessageRecord { Role = "user", Content = userText, TimestampUtc = DateTime.UtcNow });
-                session.Messages.Add(new ChatMessageRecord { Role = "assistant", Content = fullContent.ToString(), Reasoning = fullThink.ToString(), TimestampUtc = DateTime.UtcNow });
+                session.Messages.Add(new ChatMessageRecord { Role = "assistant", Content = finalReplyClean, Reasoning = fullThink.ToString(), TimestampUtc = DateTime.UtcNow });
                 session.UpdatedAtUtc = DateTime.UtcNow;
                 ChatSessionService.SaveAll(sessions);
 

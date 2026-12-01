@@ -295,18 +295,45 @@
 
                         <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,12">
                             <StackPanel>
-                                <DockPanel Margin="0,0,0,7">
-                                    <TextBlock Text="Токен Hugging Face (для моделей с лицензией)" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="HfStatusBadgeText" Text="Проверка..." FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" x:FieldModifier="internal" />
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock x:Name="HfStatusBadgeText" Text="Проверка..." FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0" x:FieldModifier="internal" />
+                                    <TextBlock Text="Токен Hugging Face (высокая скорость скачивания + модели с лицензией)" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </DockPanel>
-                                <DockPanel>
-                                    <PasswordBox x:Name="HfTokenBox" Height="30" VerticalContentAlignment="Center" Background="{DynamicResource WellBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" Padding="8,0" FontSize="12.5" FontFamily="{StaticResource MonoFontFamily}" x:FieldModifier="internal" />
-                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="8,0,0,0">
-                                        <Button Content="Подключить" Style="{StaticResource PrimaryButton}" Click="HfConnectBtn_Click" Margin="0,0,6,0" />
-                                        <Button Content="Сбросить" Style="{StaticResource DarkButton}" Click="HfDisconnectBtn_Click" Margin="0,0,6,0" />
-                                        <Button Content="HF Tokens ↗" Style="{StaticResource DarkButton}" Click="HfOpenTokensPageBtn_Click" />
+                                <TextBlock Text="Без входа в Hugging Face скорость скачивания весов часто ограничена. Бесплатный Read-токен снимает лимиты и открывает закрытые модели (Gemma, Llama, FLUX)." FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" MinWidth="260" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Grid.Column="0">
+                                        <PasswordBox x:Name="HfTokenBox"
+                                                     Height="34"
+                                                     MinWidth="260"
+                                                     HorizontalAlignment="Stretch"
+                                                     VerticalContentAlignment="Center"
+                                                     Background="{DynamicResource WellBrush}"
+                                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                                     BorderBrush="{DynamicResource BorderDefaultBrush}"
+                                                     Padding="10,0"
+                                                     FontSize="12.5"
+                                                     FontFamily="{StaticResource MonoFontFamily}"
+                                                     PasswordChanged="HfTokenBox_PasswordChanged"
+                                                     x:FieldModifier="internal" />
+                                        <TextBlock x:Name="HfTokenPlaceholder"
+                                                   Text="hf_... — вставь Read-токен Hugging Face"
+                                                   FontSize="12"
+                                                   FontFamily="{StaticResource MonoFontFamily}"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="12,0,10,0"
+                                                   IsHitTestVisible="False" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <Button Content="Подключить" Style="{StaticResource PrimaryButton}" Padding="12,6" Click="HfConnectBtn_Click" Margin="0,0,6,0" />
+                                        <Button Content="Сбросить" Style="{StaticResource DarkButton}" Padding="10,6" Click="HfDisconnectBtn_Click" Margin="0,0,6,0" />
+                                        <Button Content="HF Tokens ↗" Style="{StaticResource DarkButton}" Padding="10,6" Click="HfOpenTokensPageBtn_Click" />
                                     </StackPanel>
-                                </DockPanel>
+                                </Grid>
                             </StackPanel>
                         </Border>
 

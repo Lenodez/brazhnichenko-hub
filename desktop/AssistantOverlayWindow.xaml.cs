@@ -277,10 +277,10 @@ public partial class AssistantOverlayWindow : Window
             }
             ScreenPreviewImg.Source = preview;
             ScreenStatusTitle.Text = modelHasVision
-                ? $"Скриншот экрана прикреплён ({bounds.Width}×{bounds.Height} • Vision ✓)"
-                : $"Скриншот снят ({bounds.Width}×{bounds.Height}) — выбранная модель без Vision";
+                ? $"Снимок экрана готов ({bounds.Width}×{bounds.Height} • Vision ✓)"
+                : $"Снимок снят ({bounds.Width}×{bounds.Height}) — выбранная модель без Vision";
             ScreenStatusSub.Text = modelHasVision
-                ? "Ассистент видит содержимое экрана (только чтение)"
+                ? "Модель сама решит по контексту, нужно ли смотреть на экран (скилл see_screen)"
                 : "Выбери Vision-модель (с mmproj) в Настройках → Системный ассистент, чтобы он видел экран";
             ScreenStripBorder.Visibility = Visibility.Visible;
         }
@@ -407,10 +407,14 @@ public partial class AssistantOverlayWindow : Window
         });
     }
 
+    private bool _forceAttachScreenNext;
+
     private void QuickChip_Click(object sender, RoutedEventArgs e)
     {
         if (sender is System.Windows.Controls.Button b && b.Tag is string prompt)
         {
+            if (prompt.Contains("на экране", StringComparison.OrdinalIgnoreCase))
+                _forceAttachScreenNext = true;
             string cur = InputBox.Text.Trim();
             InputBox.Text = string.IsNullOrEmpty(cur) ? prompt.TrimEnd(':') : $"{prompt}\n{cur}";
             _ = SendAsync();
@@ -553,6 +557,8 @@ public partial class AssistantOverlayWindow : Window
         if (_busy) return;
         string userText = InputBox.Text.Trim();
         string? screenB64 = _capturedScreenBase64;
+        bool forceAttachScreen = _forceAttachScreenNext || string.IsNullOrEmpty(userText);
+        _forceAttachScreenNext = false;
         if (string.IsNullOrEmpty(userText) && string.IsNullOrEmpty(screenB64)) return;
         if (string.IsNullOrEmpty(userText)) userText = "Опиши кратко, что сейчас на экране.";
 
@@ -565,7 +571,7 @@ public partial class AssistantOverlayWindow : Window
         _cts = new CancellationTokenSource();
 
         if (_history.Count == 0) MessagesPanel.Children.Clear();
-        AddUserBubble(userText, !string.IsNullOrEmpty(screenB64));
+        AddUserBubble(userText, forceAttachScreen && !string.IsNullOrEmpty(screenB64));
 
         var (asstContainer, bodyHost, metaText, srcHost) = AddAssistantBubblePlaceholder();
         MessagesScroll.ScrollToEnd();
@@ -603,9 +609,7 @@ public partial class AssistantOverlayWindow : Window
                 return;
             }
 
-            // ---- SAFE ACTION 3 & 4: AGENTIC WEB SEARCH SKILL + READ-ONLY VISION / CHAT ----
-            // Instead of blindly running web search BEFORE the LLM (which searched greetings like "привет"),
-            // the model receives the web_search skill when Сеть is enabled and decides itself when & what to search.
+            // ---- SAFE ACTION 3 & 4: AGENTIC SKILLS (web_search + context-aware see_screen) ----
             bool webSkillEnabled = WebSearchCheck.IsChecked == true || intent.Kind == AssistantIntentKind.WebSearch;
 
             string preferredModel = HubConfig.Current.DesktopAssistantModel;
@@ -623,23 +627,25 @@ public partial class AssistantOverlayWindow : Window
                 _cts.Token);
             SetModelBadgeState(modelFile, hasVision, ModelWarmupState.Ready);
 
-            bool hasImage = !string.IsNullOrEmpty(screenB64) && hasVision;
+            bool hasCapturedVisionScreen = !string.IsNullOrEmpty(screenB64) && hasVision;
+            bool screenAttachedNow = hasCapturedVisionScreen && forceAttachScreen;
+            bool screenSkillAvailable = hasCapturedVisionScreen && !screenAttachedNow;
+            bool screenWasUsed = screenAttachedNow;
 
             // Strictly informational system prompt: notes & reminders are executed ONLY by the deterministic
             // AssistantActionRouter so compact 4B models never accidentally create notes during casual chat.
-            // Untrusted web search results are isolated inside user observation turns (not system prompt).
             string sysPrompt =
                 $"Ты приватный локальный ассистент пользователя на ПК (Brazhnichenko Hub). Текущая дата: {DateTime.Now:yyyy-MM-dd (dddd)}.\n" +
                 "Работаешь в безопасном режиме: отвечай на вопросы, объясняй содержимое экрана, переводи текст. У тебя нет доступа к терминалу, настройкам или сторонним файлам ПК.\n" +
                 "Отвечай чётко, естественно, компактно и на языке пользователя.";
-            if (webSkillEnabled)
-                sysPrompt += "\n" + WebSearchSkillService.BuildSkillSystemPrompt(hasImage);
+            if (webSkillEnabled || screenSkillAvailable)
+                sysPrompt += WebSearchSkillService.BuildSkillsSystemPrompt(webSkillEnabled, screenSkillAvailable, screenAttachedNow);
 
             var msgs = new List<object> { new { role = "system", content = sysPrompt } };
             foreach (var h in _history.TakeLast(6))
                 msgs.Add(new { role = h.Role, content = h.Content });
 
-            if (hasImage)
+            if (screenAttachedNow)
             {
                 msgs.Add(new
                 {
@@ -656,17 +662,23 @@ public partial class AssistantOverlayWindow : Window
                 msgs.Add(new { role = "user", content = userText });
             }
 
-            int maxRounds = webSkillEnabled ? WebSearchSkillService.MaxSearchRounds : 0;
+            int maxRounds = (webSkillEnabled || screenSkillAvailable) ? WebSearchSkillService.MaxSkillRounds : 0;
+            int searchCallsUsed = 0;
             var collectedSearches = new List<DesktopSearchResponse>();
             var sw = Stopwatch.StartNew();
             int totalTok = 0;
             string finalReply = "";
 
-            for (int searchRound = 0; searchRound <= maxRounds; searchRound++)
+            for (int skillRound = 0; skillRound <= maxRounds; skillRound++)
             {
-                bool allowSearchThisRound = webSkillEnabled && searchRound < maxRounds;
-                StatusText.Text = searchRound == 0 ? "Генерация ответа..." : "Формирую ответ по найденным источникам...";
-                metaText.Text = searchRound == 0 ? "Генерация..." : "Анализ источников...";
+                bool allowWebThisRound = webSkillEnabled && searchCallsUsed < WebSearchSkillService.MaxSearchRounds && skillRound < maxRounds;
+                bool allowScreenThisRound = screenSkillAvailable && !screenWasUsed && skillRound < maxRounds;
+                bool allowAnySkill = allowWebThisRound || allowScreenThisRound;
+
+                StatusText.Text = skillRound == 0
+                    ? "Генерация ответа..."
+                    : (screenWasUsed && collectedSearches.Count == 0 ? "Анализ экрана..." : "Формирую ответ по полученным данным...");
+                metaText.Text = skillRound == 0 ? "Генерация..." : "Обработка контекста...";
 
                 string payload = JsonSerializer.Serialize(new
                 {
@@ -678,7 +690,7 @@ public partial class AssistantOverlayWindow : Window
                 var roundAnswer = new StringBuilder();
                 var thinkSplitter = new ThinkTagStreamSplitter();
                 long lastRenderMs = 0;
-                WebSearchCallMatch? pendingSearchCall = null;
+                AgentSkillCall? pendingSkillCall = null;
 
                 using var req = new HttpRequestMessage(HttpMethod.Post, endpointUrl)
                 {
@@ -722,15 +734,15 @@ public partial class AssistantOverlayWindow : Window
                                         roundAnswer.Append(ansPart);
                                         string cur = roundAnswer.ToString();
 
-                                        if (allowSearchThisRound)
+                                        if (allowAnySkill)
                                         {
-                                            pendingSearchCall = WebSearchSkillService.TryExtractSearchCall(cur);
-                                            if (pendingSearchCall is not null)
+                                            pendingSkillCall = WebSearchSkillService.TryExtractSkillCall(cur, allowWebThisRound, allowScreenThisRound);
+                                            if (pendingSkillCall is not null)
                                                 break;
 
-                                            if (WebSearchSkillService.IsPotentialPendingSearchTag(cur))
+                                            if (WebSearchSkillService.IsPotentialPendingSkillTag(cur))
                                             {
-                                                metaText.Text = "Модель формирует запрос...";
+                                                metaText.Text = "Модель выбирает инструмент...";
                                                 continue;
                                             }
                                         }
@@ -753,12 +765,40 @@ public partial class AssistantOverlayWindow : Window
                 if (tailAns.Length > 0)
                     roundAnswer.Append(tailAns);
 
-                if (allowSearchThisRound && pendingSearchCall is null)
-                    pendingSearchCall = WebSearchSkillService.TryExtractSearchCall(roundAnswer.ToString());
+                if (allowAnySkill && pendingSkillCall is null)
+                    pendingSkillCall = WebSearchSkillService.TryExtractSkillCall(roundAnswer.ToString(), allowWebThisRound, allowScreenThisRound);
 
-                if (pendingSearchCall is not null)
+                if (pendingSkillCall is { Kind: AgentSkillKind.SeeScreen } && !string.IsNullOrEmpty(screenB64))
                 {
-                    string modelQuery = pendingSearchCall.Query;
+                    screenWasUsed = true;
+                    StatusText.Text = "👁 Модель смотрит на экран (Vision)...";
+                    metaText.Text = "Анализ экрана...";
+                    bodyHost.Child = new TextBlock
+                    {
+                        Text = "👁 Модель запросила снимок экрана — анализирую...",
+                        Foreground = ThemeManager.GetBrush("TextSecondaryBrush"),
+                        FontSize = 12.5,
+                        TextWrapping = TextWrapping.Wrap
+                    };
+                    MessagesScroll.ScrollToEnd();
+
+                    msgs.Add(new { role = "assistant", content = "<see_screen/>" });
+                    msgs.Add(new
+                    {
+                        role = "user",
+                        content = new object[]
+                        {
+                            new { type = "text", text = $"Вот актуальный скриншот экрана пользователя для ответа на вопрос «{userText}». Ответь по существу (не вызывай <see_screen/> повторно)." },
+                            new { type = "image_url", image_url = new { url = screenB64 } }
+                        }
+                    });
+                    continue;
+                }
+
+                if (pendingSkillCall is { Kind: AgentSkillKind.WebSearch })
+                {
+                    searchCallsUsed++;
+                    string modelQuery = pendingSkillCall.Query;
                     StatusText.Text = $"🔎 Модель ищет: «{modelQuery}»...";
                     metaText.Text = $"Поиск: «{modelQuery}»...";
                     bodyHost.Child = new TextBlock
@@ -783,20 +823,21 @@ public partial class AssistantOverlayWindow : Window
                         content = WebSearchSkillService.BuildToolObservationMessage(
                             searchResp,
                             modelQuery,
-                            isFinalRound: searchRound + 1 >= maxRounds)
+                            isFinalRound: searchCallsUsed >= WebSearchSkillService.MaxSearchRounds)
                     });
                     continue;
                 }
 
-                finalReply = WebSearchSkillService.StripSearchTags(roundAnswer.ToString());
+                finalReply = WebSearchSkillService.StripSkillTags(roundAnswer.ToString());
                 break;
             }
 
             sw.Stop();
             bodyHost.Child = MarkdownUiRenderer.Build(string.IsNullOrEmpty(finalReply) ? "(пустой ответ)" : finalReply, 13);
             double tps = totalTok / Math.Max(0.15, sw.Elapsed.TotalSeconds);
+            string screenTag = screenWasUsed ? " · 👁 экран" : "";
             string searchTag = collectedSearches.Count > 0 ? $" · 🌐 {collectedSearches.Sum(s => s.Results.Count)} ист." : "";
-            metaText.Text = $"{tps:F1} tok/s · {totalTok} ток{searchTag} · {AiServiceManager.FriendlyLlmName(modelFile)}";
+            metaText.Text = $"{tps:F1} tok/s · {totalTok} ток{screenTag}{searchTag} · {AiServiceManager.FriendlyLlmName(modelFile)}";
             StatusText.Text = "Готово • Enter — отправить • Esc — скрыть";
 
             AddCopyAndSpeakButtons(asstContainer, finalReply);

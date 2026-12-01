@@ -24,7 +24,7 @@
           </svg>
           <span class="brand-full mono">BRAZHNICHENKO HUB</span>
           <span class="brand-short mono">HUB</span>
-          <span class="pill info mono ver-pill">v5.7.0</span>
+          <span class="pill info mono ver-pill">v5.8.0</span>
         </div>
       </div>
       <div class="head-right">
@@ -198,6 +198,17 @@
 
     <!-- TAB 2: MODELS CATALOG -->
     <section id="view-models" class="view">
+      <div id="hfAndroidBanner" class="card" style="display:none; border-left: 3px solid var(--accent);">
+        <div class="row" style="justify-content:space-between; align-items:center;">
+          <strong>Шаг 1: Подключи Hugging Face для быстрой скачки</strong>
+          <a class="btn sm" href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">HF Tokens ↗</a>
+        </div>
+        <div class="muted">Без токена Hugging Face сильно режет скорость скачивания и блокирует закрытые модели (Gemma, Llama).</div>
+        <div class="row" style="margin-top:6px;">
+          <input id="hfQuickAndroidInput" type="password" style="flex:1;min-width:0;" placeholder="hf_... — вставь Read-токен Hugging Face" />
+          <button class="btn primary sm" onclick="saveQuickHfTokenAndroid()">Подключить</button>
+        </div>
+      </div>
       <div class="card">
         <div class="row" style="justify-content:space-between;">
           <strong>Каталог офлайн-моделей (GGUF + Vision)</strong>
@@ -371,8 +382,8 @@
             <input id="cfgThreads" type="number" inputmode="numeric" min="1" max="12" style="width:100%;" />
           </div>
           <div class="sys-field">
-            <div class="muted">HF токен</div>
-            <input id="cfgHfToken" type="password" style="width:100%;" placeholder="Опционально" />
+            <div class="muted">Токен Hugging Face (быстрая скачка + gated)</div>
+            <input id="cfgHfToken" type="password" style="width:100%;" placeholder="hf_... — Read-токен (снимает лимиты скорости)" />
           </div>
         </div>
         <button class="btn primary" onclick="saveSettings()">Сохранить настройки движка</button>
@@ -410,7 +421,7 @@
       <div class="card">
         <div class="row" style="justify-content:space-between;">
           <strong>Обновления (GitHub Releases)</strong>
-          <span id="updVersionPill" class="pill mono">v5.7.0</span>
+          <span id="updVersionPill" class="pill mono">v5.8.0</span>
         </div>
         <div id="updStatusText" class="muted">Репозиторий: github.com/Lenodez/brazhnichenko-hub</div>
         <div id="updProgWrap" style="display:none;flex-direction:column;gap:5px;">

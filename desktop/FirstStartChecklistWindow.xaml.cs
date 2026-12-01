@@ -1,27 +1,22 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
-using System.Windows.Media;
 using LocalAIHub.Services;
-using MediaColor = System.Windows.Media.Color;
 
 namespace LocalAIHub;
 
 public partial class FirstStartChecklistWindow : Window
 {
     private readonly AiServiceManager _manager;
+    private readonly HuggingFaceClient _hfClient = new();
     private readonly Func<Task> _installLlama;
     private readonly Action _openCatalogLlm;
     private readonly Func<Task> _installWhisper;
     private readonly Func<Task> _installPiper;
     private readonly Func<Task> _installComfy;
     private readonly Func<HardwareProfile?> _getHardware;
+    private readonly Action? _onHfChanged;
     private bool _suppressCheckEvent;
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
     public FirstStartChecklistWindow(
         AiServiceManager manager,
@@ -30,7 +25,8 @@ public partial class FirstStartChecklistWindow : Window
         Action openCatalogLlm,
         Func<Task> installWhisper,
         Func<Task> installPiper,
-        Func<Task> installComfy)
+        Func<Task> installComfy,
+        Action? onHfChanged = null)
     {
         InitializeComponent();
         _manager = manager;
@@ -40,13 +36,9 @@ public partial class FirstStartChecklistWindow : Window
         _installWhisper = installWhisper;
         _installPiper = installPiper;
         _installComfy = installComfy;
+        _onHfChanged = onHfChanged;
 
-        SourceInitialized += (_, _) =>
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            int dark = 1;
-            DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
-        };
+        SourceInitialized += (_, _) => ThemeManager.ApplyWindowTitleBarMode(this, !ThemeManager.Current.IsLight);
 
         _suppressCheckEvent = true;
         ShowOnStartupCheck.IsChecked = HubConfig.Current.ShowFirstStartGuideOnLaunch;
@@ -64,6 +56,7 @@ public partial class FirstStartChecklistWindow : Window
         var voice = LocalVoiceService.GetStatus();
         var sherpa = SherpaDesktopSttEngine.GetStatus();
         bool anySttReady = sherpa.AnyReady || voice.WhisperReady;
+        bool hfConnected = !string.IsNullOrWhiteSpace(HubConfig.GetHuggingFaceToken());
         var hw = _getHardware();
         bool isNvidia = RuntimeInstaller.IsNvidiaGpu(hw);
 
@@ -72,16 +65,18 @@ public partial class FirstStartChecklistWindow : Window
             HwLineText.Text = $"Оборудование: {hw.OverallTierSummaryRu}";
         }
 
-        int coreDone = (rt.LlamaInstalled ? 1 : 0) + (llmModels.Count > 0 ? 1 : 0) + (anySttReady ? 1 : 0);
+        int coreDone = (hfConnected ? 1 : 0) + (rt.LlamaInstalled ? 1 : 0) + (llmModels.Count > 0 ? 1 : 0) + (anySttReady ? 1 : 0);
         int totalDone = coreDone + (voice.PiperReady ? 1 : 0) + (rt.ComfyInstalled ? 1 : 0);
-        ReadinessSummaryBadge.Text = coreDone == 3
-            ? $"✓ БАЗА ГОТОВА ({totalDone}/5)"
-            : $"БАЗА: {coreDone}/3 · ВСЕГО {totalDone}/5";
-        ReadinessSummaryBadge.Foreground = new SolidColorBrush(
-            coreDone == 3 ? MediaColor.FromRgb(52, 211, 153) : MediaColor.FromRgb(255, 82, 27));
+        ReadinessSummaryBadge.Text = coreDone == 4
+            ? $"✓ БАЗА ГОТОВА ({totalDone}/6)"
+            : $"БАЗА: {coreDone}/4 · ВСЕГО {totalDone}/6";
+        ReadinessSummaryBadge.Foreground = ThemeManager.GetBrush(coreDone == 4 ? "SuccessBrush" : "AccentBrush");
+
+        // Step 1: Hugging Face token (critical for fast downloads + gated models!)
+        AddHuggingFaceCard(hfConnected);
 
         AddModuleCard(
-            stepTag: "БАЗА · 1",
+            stepTag: "БАЗА · 2",
             title: isNvidia ? "Движок llama.cpp (NVIDIA CUDA)" : "Движок llama.cpp (Vulkan GPU)",
             purpose: "Необходим для локального чата, ассистента Alt+Space и умного оформления заметок. Подбирает CUDA или Vulkan автоматически.",
             installed: rt.LlamaInstalled,
@@ -97,9 +92,9 @@ public partial class FirstStartChecklistWindow : Window
             });
 
         AddModuleCard(
-            stepTag: "БАЗА · 2",
-            title: "Языковая модель LLM (например, Qwen 3 4B)",
-            purpose: "Мозг чата и персонального ассистента: отвечает на вопросы, ищет в сети, переводит и структурирует заметки (.md). Для ноутбука оптимальна 4B (2.3 ГБ).",
+            stepTag: "БАЗА · 3",
+            title: "Языковая модель LLM (например, Qwen 3 4B / Gemma 3)",
+            purpose: "Мозг чата и персонального ассистента: отвечает на вопросы, ищет в сети, смотрит экран и структурирует заметки (.md). Для ноутбука оптимальна 4B (2.3 ГБ).",
             installed: llmModels.Count > 0,
             installedDetail: llmModels.Count > 0
                 ? $"Найдено моделей: {llmModels.Count} ({llmModels[0].DisplayName})"
@@ -114,7 +109,7 @@ public partial class FirstStartChecklistWindow : Window
             });
 
         AddModuleCard(
-            stepTag: "БАЗА · 3",
+            stepTag: "БАЗА · 4",
             title: "Офлайн-голос GigaAM v2 RU (Sherpa-ONNX, как на Android)",
             purpose: "Мгновенная офлайн-диктовка (~0.2 с) с авто-стопом по паузе для кнопки «Голос» в ассистенте Alt+Space.",
             installed: anySttReady,
@@ -170,6 +165,201 @@ public partial class FirstStartChecklistWindow : Window
             });
     }
 
+    private void AddHuggingFaceCard(bool connected)
+    {
+        var monoFont = (System.Windows.Media.FontFamily)FindResource("MonoFontFamily");
+
+        var card = new Border
+        {
+            Background = ThemeManager.GetBrush("Surface1Brush"),
+            BorderBrush = ThemeManager.GetBrush(connected ? "SuccessBrush" : "AccentBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(14, 11, 14, 12),
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+
+        var root = new StackPanel();
+
+        var topDock = new DockPanel();
+        var badgeText = new TextBlock
+        {
+            Text = connected ? "✓ ПОДКЛЮЧЕНО" : "○ НУЖНО ДЛЯ БЫСТРОЙ СКАЧКИ",
+            FontSize = 10,
+            FontFamily = monoFont,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = ThemeManager.GetBrush(connected ? "SuccessBrush" : "AccentBrush")
+        };
+        var badge = new Border
+        {
+            Background = ThemeManager.GetBrush(connected ? "SuccessTintBrush" : "AccentTintBrush"),
+            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(8, 3, 8, 3),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 0, 0),
+            Child = badgeText
+        };
+        DockPanel.SetDock(badge, Dock.Right);
+        topDock.Children.Add(badge);
+
+        var titleRow = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        titleRow.Children.Add(new Border
+        {
+            Background = ThemeManager.GetBrush("Surface2Brush"),
+            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(6, 1.5, 6, 1.5),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = "БАЗА · 1",
+                FontSize = 9.5,
+                FontFamily = monoFont,
+                Foreground = ThemeManager.GetBrush("TextSecondaryBrush")
+            }
+        });
+        titleRow.Children.Add(new TextBlock
+        {
+            Text = "Вход в Hugging Face (высокая скорость скачивания моделей)",
+            FontSize = 13.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = ThemeManager.GetBrush("TextPrimaryBrush"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        topDock.Children.Add(titleRow);
+        root.Children.Add(topDock);
+
+        root.Children.Add(new TextBlock
+        {
+            Text = "Без токена Hugging Face сильно режет скорость скачивания весов (иногда до 1–3 МБ/с) и блокирует закрытые модели (Gemma, Llama, FLUX). Создай бесплатный Read-токен и вставь сюда один раз.",
+            FontSize = 12,
+            Foreground = ThemeManager.GetBrush("TextSecondaryBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 5, 0, 8)
+        });
+
+        var detailText = new TextBlock
+        {
+            Text = connected
+                ? "Токен Hugging Face сохранён (зашифрован DPAPI) — скачивание работает на полной скорости."
+                : "Токен не подключён — рекомендуем подключить до загрузки первой модели.",
+            FontSize = 11,
+            FontFamily = monoFont,
+            Foreground = ThemeManager.GetBrush(connected ? "SuccessBrush" : "TextMutedBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, connected ? 0 : 8)
+        };
+        root.Children.Add(detailText);
+
+        if (!connected)
+        {
+            var inputGrid = new Grid();
+            inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 220 });
+            inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var boxHost = new Grid();
+            var tokenBox = new PasswordBox
+            {
+                Height = 32,
+                MinWidth = 220,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Background = ThemeManager.GetBrush("WellBrush"),
+                Foreground = ThemeManager.GetBrush("TextPrimaryBrush"),
+                BorderBrush = ThemeManager.GetBrush("BorderDefaultBrush"),
+                Padding = new Thickness(10, 0, 10, 0),
+                FontSize = 12,
+                FontFamily = monoFont
+            };
+            var placeholder = new TextBlock
+            {
+                Text = "hf_... — вставь Read-токен Hugging Face",
+                FontSize = 11.5,
+                FontFamily = monoFont,
+                Foreground = ThemeManager.GetBrush("TextMutedBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 0, 10, 0),
+                IsHitTestVisible = false
+            };
+            tokenBox.PasswordChanged += (_, _) =>
+                placeholder.Visibility = string.IsNullOrEmpty(tokenBox.Password) ? Visibility.Visible : Visibility.Collapsed;
+
+            boxHost.Children.Add(tokenBox);
+            boxHost.Children.Add(placeholder);
+            Grid.SetColumn(boxHost, 0);
+            inputGrid.Children.Add(boxHost);
+
+            var btns = new StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var connectBtn = new System.Windows.Controls.Button
+            {
+                Content = "Подключить",
+                Style = (Style)FindResource("SuccessButton"),
+                Padding = new Thickness(12, 5, 12, 5),
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            var openBtn = new System.Windows.Controls.Button
+            {
+                Content = "HF Tokens ↗",
+                Style = (Style)FindResource("DarkButton"),
+                Padding = new Thickness(10, 5, 10, 5),
+                FontSize = 12
+            };
+            openBtn.Click += (_, _) => AiServiceManager.OpenSafeUrl("https://huggingface.co/settings/tokens");
+            connectBtn.Click += async (_, _) =>
+            {
+                string tok = tokenBox.Password.Trim();
+                if (string.IsNullOrWhiteSpace(tok))
+                {
+                    LiveStatusText.Text = "Вставь токен hf_... в поле выше (кнопка «HF Tokens ↗» откроет страницу создания).";
+                    tokenBox.Focus();
+                    return;
+                }
+                connectBtn.IsEnabled = false;
+                connectBtn.Content = "Проверка...";
+                LiveStatusText.Text = "Проверка токена Hugging Face...";
+                try
+                {
+                    var info = await _hfClient.VerifyTokenAsync(tok);
+                    if (!info.Connected)
+                    {
+                        LiveStatusText.Text = $"Ошибка HF: {info.Error ?? "неверный токен"}";
+                        detailText.Text = $"Ошибка проверки: {info.Error ?? "неверный токен"}";
+                        detailText.Foreground = ThemeManager.GetBrush("DangerBrush");
+                        connectBtn.IsEnabled = true;
+                        connectBtn.Content = "Подключить";
+                        return;
+                    }
+                    HubConfig.SaveHuggingFaceToken(tok);
+                    LiveStatusText.Text = $"Hugging Face подключён: @{info.Username ?? "ok"} — максимальная скорость активна!";
+                    _onHfChanged?.Invoke();
+                    RefreshChecklist();
+                }
+                catch (Exception ex)
+                {
+                    LiveStatusText.Text = $"Ошибка HF: {ex.Message}";
+                    connectBtn.IsEnabled = true;
+                    connectBtn.Content = "Подключить";
+                }
+            };
+
+            btns.Children.Add(connectBtn);
+            btns.Children.Add(openBtn);
+            Grid.SetColumn(btns, 1);
+            inputGrid.Children.Add(btns);
+
+            root.Children.Add(inputGrid);
+        }
+
+        card.Child = root;
+        ChecklistPanel.Children.Add(card);
+    }
+
     private void AddModuleCard(
         string stepTag,
         string title,
@@ -180,14 +370,12 @@ public partial class FirstStartChecklistWindow : Window
         string actionLabel,
         Func<System.Windows.Controls.Button, Task> onAction)
     {
-        var borderColor = installed
-            ? MediaColor.FromRgb(38, 89, 68)
-            : (required ? MediaColor.FromRgb(120, 62, 34) : MediaColor.FromRgb(42, 42, 48));
+        var monoFont = (System.Windows.Media.FontFamily)FindResource("MonoFontFamily");
 
         var card = new Border
         {
-            Background = new SolidColorBrush(MediaColor.FromRgb(18, 18, 21)),
-            BorderBrush = new SolidColorBrush(borderColor),
+            Background = ThemeManager.GetBrush("Surface1Brush"),
+            BorderBrush = ThemeManager.GetBrush(installed ? "SuccessBrush" : (required ? "AccentBrush" : "BorderDefaultBrush")),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(5),
             Padding = new Thickness(14, 11, 14, 11),
@@ -206,9 +394,7 @@ public partial class FirstStartChecklistWindow : Window
 
         var statusBadge = new Border
         {
-            Background = new SolidColorBrush(installed
-                ? MediaColor.FromRgb(15, 36, 27)
-                : (required ? MediaColor.FromRgb(41, 24, 14) : MediaColor.FromRgb(26, 26, 30))),
+            Background = ThemeManager.GetBrush(installed ? "SuccessTintBrush" : (required ? "AccentTintBrush" : "Surface2Brush")),
             CornerRadius = new CornerRadius(3),
             Padding = new Thickness(8, 3, 8, 3),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
@@ -216,11 +402,9 @@ public partial class FirstStartChecklistWindow : Window
             {
                 Text = installed ? "✓ УСТАНОВЛЕНО" : (required ? "○ НУЖНО ДЛЯ СТАРТА" : "○ ОПЦИОНАЛЬНО"),
                 FontSize = 10,
-                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                FontFamily = monoFont,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(installed
-                    ? MediaColor.FromRgb(52, 211, 153)
-                    : (required ? MediaColor.FromRgb(255, 82, 27) : MediaColor.FromRgb(161, 161, 170)))
+                Foreground = ThemeManager.GetBrush(installed ? "SuccessBrush" : (required ? "AccentBrush" : "TextMutedBrush"))
             }
         };
         rightCol.Children.Add(statusBadge);
@@ -245,7 +429,7 @@ public partial class FirstStartChecklistWindow : Window
         var titleRow = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
         titleRow.Children.Add(new Border
         {
-            Background = new SolidColorBrush(MediaColor.FromRgb(28, 28, 34)),
+            Background = ThemeManager.GetBrush("Surface2Brush"),
             CornerRadius = new CornerRadius(3),
             Padding = new Thickness(6, 1.5, 6, 1.5),
             Margin = new Thickness(0, 0, 8, 0),
@@ -254,8 +438,8 @@ public partial class FirstStartChecklistWindow : Window
             {
                 Text = stepTag,
                 FontSize = 9.5,
-                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
-                Foreground = new SolidColorBrush(MediaColor.FromRgb(180, 180, 188))
+                FontFamily = monoFont,
+                Foreground = ThemeManager.GetBrush("TextSecondaryBrush")
             }
         });
         titleRow.Children.Add(new TextBlock
@@ -263,7 +447,7 @@ public partial class FirstStartChecklistWindow : Window
             Text = title,
             FontSize = 13.5,
             FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(MediaColor.FromRgb(244, 244, 246)),
+            Foreground = ThemeManager.GetBrush("TextPrimaryBrush"),
             VerticalAlignment = VerticalAlignment.Center
         });
         leftCol.Children.Add(titleRow);
@@ -272,7 +456,7 @@ public partial class FirstStartChecklistWindow : Window
         {
             Text = purpose,
             FontSize = 12,
-            Foreground = new SolidColorBrush(MediaColor.FromRgb(180, 180, 188)),
+            Foreground = ThemeManager.GetBrush("TextSecondaryBrush"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 5, 0, 4)
         });
@@ -280,8 +464,8 @@ public partial class FirstStartChecklistWindow : Window
         {
             Text = installedDetail,
             FontSize = 11,
-            FontFamily = new System.Windows.Media.FontFamily("Consolas"),
-            Foreground = new SolidColorBrush(installed ? MediaColor.FromRgb(52, 211, 153) : MediaColor.FromRgb(126, 126, 135)),
+            FontFamily = monoFont,
+            Foreground = ThemeManager.GetBrush(installed ? "SuccessBrush" : "TextMutedBrush"),
             TextWrapping = TextWrapping.Wrap
         });
 

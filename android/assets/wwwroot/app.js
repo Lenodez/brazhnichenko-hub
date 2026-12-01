@@ -1597,6 +1597,9 @@ async function loadSettings() {
   const elM = document.getElementById('cfgAssistModel');
   if (elM) elM.value = assistSettings.assistModel;
 
+  const hfBanner = document.getElementById('hfAndroidBanner');
+  if (hfBanner) hfBanner.style.display = s.hfConnected ? 'none' : '';
+
   const sp = document.getElementById('cfgSearchProvider');
   if (sp) sp.value = s.searchProvider || 'auto';
   const skp = document.getElementById('searchKeysPill');
@@ -1632,6 +1635,22 @@ async function resetAssistPrompt() {
   if (elP) elP.value = '';
   await saveAssistSettings();
   await loadSettings();
+}
+
+async function saveQuickHfTokenAndroid() {
+  const el = document.getElementById('hfQuickAndroidInput');
+  const tok = (el ? el.value : '').trim();
+  if (!tok) { toast('Вставь Read-токен hf_...'); if (el) el.focus(); return; }
+  await fetch('/api/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hfToken: tok })
+  });
+  if (el) el.value = '';
+  const banner = document.getElementById('hfAndroidBanner');
+  if (banner) banner.style.display = 'none';
+  toast('Hugging Face подключён — максимальная скорость скачивания активна!');
+  loadSettings();
 }
 
 async function saveSearchSettings() {

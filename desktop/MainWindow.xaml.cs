@@ -410,6 +410,7 @@ public partial class MainWindow : Window
 
         bool coreMissing = (!RuntimeInstaller.IsLlamaInstalled() && !RuntimeInstaller.IsStrataInstalled())
             || _manager.GetAvailableLlmModels().Count == 0
+            || string.IsNullOrWhiteSpace(HubConfig.GetHuggingFaceToken())
             || (!SherpaDesktopSttEngine.GetStatus().AnyReady && !LocalVoiceService.GetStatus().WhisperReady);
 
         if (!cfg.FirstRunCompleted || coreMissing)
@@ -433,7 +434,8 @@ public partial class MainWindow : Window
                 },
                 async () => await InstallOrSelectSherpaModelAsync(SherpaDesktopSttEngine.ModelGigaAm),
                 async () => await InstallPiperWithUiAsync(),
-                async () => await InstallRuntimeWithUiAsync("comfyui"));
+                async () => await InstallRuntimeWithUiAsync("comfyui"),
+                onHfChanged: () => _ = RefreshHfAuthStatusAsync());
             win.Owner = this;
             win.ShowDialog();
             RefreshRuntimeStatusUi();

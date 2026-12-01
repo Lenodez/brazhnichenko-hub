@@ -257,6 +257,21 @@
           <div id="simSummaryText" class="muted"></div>
         </div>
 
+        <!-- First-Start Hugging Face Speed Banner (hidden once token is connected) -->
+        <div id="hfQuickBanner" class="panel stack" style="display:none; border-left: 3px solid var(--accent);">
+          <div class="row" style="justify-content:space-between; align-items:center;">
+            <div>
+              <div style="font-weight:600; font-size:13.5px;">Шаг 1: Подключи токен Hugging Face для максимальной скорости загрузки</div>
+              <div class="muted" style="font-size:12px; margin-top:2px;">Без входа в Hugging Face скорость скачивания весов часто падает в 5–10× и закрыты модели Gemma / Llama / FLUX. Бесплатный Read-токен снимает лимиты.</div>
+            </div>
+            <a class="btn sm" href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">HF Tokens ↗</a>
+          </div>
+          <div class="row">
+            <input id="hfQuickTokenInput" type="password" style="flex:1; min-width:240px;" placeholder="hf_... — вставь Read-токен Hugging Face" onkeydown="if(event.key==='Enter') saveHfToken('hfQuickTokenInput')" />
+            <button class="btn primary sm" onclick="saveHfToken('hfQuickTokenInput')">Подключить</button>
+          </div>
+        </div>
+
         <!-- Catalog / HF Search Sub-tabs -->
         <div class="row" style="justify-content:space-between;">
           <div class="subtabs" style="margin:0;">
@@ -461,10 +476,12 @@
           </div>
 
           <div class="panel stack">
-            <div class="panel-title"><span class="mono">HUGGING FACE &amp; ПАРАМЕТРЫ LLM</span></div>
+            <div class="panel-title"><span class="mono">HUGGING FACE (БЫСТРАЯ СКАЧКА) &amp; ПАРАМЕТРЫ LLM</span></div>
+            <div class="muted" style="font-size:11.5px;">Бесплатный Read-токен снимает лимиты скорости скачивания с Hugging Face и открывает gated-модели.</div>
             <div class="row">
-              <input id="hfTokenInput" type="password" style="flex:1" placeholder="hf_... (Read-токен для закрытых репозиториев)" />
-              <button class="btn primary sm" onclick="saveHfToken()">Подключить</button>
+              <input id="hfTokenInput" type="password" style="flex:1; min-width:220px;" placeholder="hf_... — вставь Read-токен Hugging Face" />
+              <button class="btn primary sm" onclick="saveHfToken('hfTokenInput')">Подключить</button>
+              <a class="btn sm" href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">HF Tokens ↗</a>
             </div>
             <div class="grid-2">
               <div><div class="field-tag mono" style="margin-bottom:4px;">КОНТЕКСТ LLM (0 = АВТО)</div><input id="cfgCtx" type="number" class="mono" style="width:100%" /></div>

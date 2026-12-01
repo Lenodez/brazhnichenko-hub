@@ -141,4 +141,30 @@ public sealed class HappyEyeballsAndSearchSkillTests
         Assert.Equal("Bing + GitHub", merged.Provider);
         Assert.Equal("query one · query two", merged.EffectiveQuery);
     }
+
+    [Fact]
+    public void SeeScreenSkill_ExtractsSelfClosingPairedAndJsonTags()
+    {
+        var sc1 = WebSearchSkillService.TryExtractSkillCall("<see_screen/>", allowWebSearch: true, allowSeeScreen: true);
+        Assert.NotNull(sc1);
+        Assert.Equal(AgentSkillKind.SeeScreen, sc1!.Kind);
+
+        var sc2 = WebSearchSkillService.TryExtractSkillCall("<see_screen></see_screen>", allowWebSearch: true, allowSeeScreen: true);
+        Assert.NotNull(sc2);
+        Assert.Equal(AgentSkillKind.SeeScreen, sc2!.Kind);
+
+        var sc3 = WebSearchSkillService.TryExtractSkillCall("<tool_call>{\"name\":\"see_screen\",\"arguments\":{}}</tool_call>", allowWebSearch: true, allowSeeScreen: true);
+        Assert.NotNull(sc3);
+        Assert.Equal(AgentSkillKind.SeeScreen, sc3!.Kind);
+
+        // Pending prefix buffering for <see_screen
+        Assert.True(WebSearchSkillService.IsPotentialPendingSkillTag("<see_"));
+        Assert.False(WebSearchSkillService.IsPotentialPendingSkillTag("<see_screen/>"));
+        Assert.Equal("Ответ без тегов", WebSearchSkillService.StripSkillTags("<see_screen/> Ответ без тегов"));
+
+        // Prompt includes both skills when available
+        string dualPrompt = WebSearchSkillService.BuildSkillsSystemPrompt(webSkillEnabled: true, screenSkillAvailable: true, screenAlreadyAttached: false);
+        Assert.Contains("<see_screen/>", dualPrompt);
+        Assert.Contains("<web_search>", dualPrompt);
+    }
 }

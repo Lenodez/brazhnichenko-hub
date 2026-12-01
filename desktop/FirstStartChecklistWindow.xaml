@@ -18,14 +18,14 @@
         </Grid.RowDefinitions>
 
         <!-- Row 0: Header -->
-        <Border Grid.Row="0" Background="#0E0E11" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="18,14">
+        <Border Grid.Row="0" Background="{DynamicResource HeaderBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="18,14">
             <DockPanel>
-                <Border DockPanel.Dock="Right" Background="#18181C" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10,5" VerticalAlignment="Center">
+                <Border DockPanel.Dock="Right" Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10,5" VerticalAlignment="Center">
                     <TextBlock x:Name="ReadinessSummaryBadge" Text="Проверка..." FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                 </Border>
                 <StackPanel Margin="0,0,14,0">
-                    <TextBlock Text="ПЕРВЫЙ ЗАПУСК · ЧТО УСТАНОВИТЬ ДЛЯ ФУНКЦИЙ ХАБА" FontSize="12" FontWeight="Bold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock x:Name="HwLineText" Text="Каждая функция работает 100% локально — установи только то, чем планируешь пользоваться." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock Text="ПЕРВЫЙ ЗАПУСК · ЧТО НАСТРОИТЬ ДЛЯ ФУНКЦИЙ ХАБА" FontSize="12" FontWeight="Bold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock x:Name="HwLineText" Text="Каждая функция работает 100% локально — подключи HF для быстрой загрузки и установи нужные модули." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -36,7 +36,7 @@
         </ScrollViewer>
 
         <!-- Row 2: Footer -->
-        <Border Grid.Row="2" Background="#0E0E11" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="18,11">
+        <Border Grid.Row="2" Background="{DynamicResource HeaderBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="18,11">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                     <Button Content="Обновить статусы" Style="{StaticResource DarkButton}" Padding="11,5" FontSize="12" Margin="0,0,8,0" Click="RefreshBtn_Click" />

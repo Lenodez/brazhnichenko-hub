@@ -1062,20 +1062,23 @@ public class HubAssistSession extends VoiceInteractionSession {
                     body.put("temporaryModel", true);
                 }
 
+                StringBuilder sc = new StringBuilder();
+                if (!foregroundAppInfo.isEmpty()) {
+                    sc.append("Открытое приложение: ").append(foregroundAppInfo).append('\n');
+                }
+                if (!extractedScreenText.isEmpty()) {
+                    sc.append("Видимый текст интерфейса:\n").append(extractedScreenText);
+                }
+                String screenImg = (hasCapturedScreenshot && targetModelVisionCapable && !capturedScreenshotB64.isEmpty())
+                        ? capturedScreenshotB64 : "";
+
                 if (useScreen) {
-                    StringBuilder sc = new StringBuilder();
-                    if (!foregroundAppInfo.isEmpty()) {
-                        sc.append("Открытое приложение: ").append(foregroundAppInfo).append('\n');
-                    }
-                    if (!extractedScreenText.isEmpty()) {
-                        sc.append("Видимый текст интерфейса:\n").append(extractedScreenText);
-                    }
-                    if (sc.length() > 0) {
-                        body.put("screenContext", sc.toString());
-                    }
-                    if (hasCapturedScreenshot && targetModelVisionCapable && !capturedScreenshotB64.isEmpty()) {
-                        body.put("imageBase64", capturedScreenshotB64);
-                    }
+                    if (sc.length() > 0) body.put("screenContext", sc.toString());
+                    if (!screenImg.isEmpty()) body.put("imageBase64", screenImg);
+                } else {
+                    // Context-aware see_screen skill: model decides itself whether to inspect the screen!
+                    if (sc.length() > 0) body.put("deferredScreenContext", sc.toString());
+                    if (!screenImg.isEmpty()) body.put("deferredImageBase64", screenImg);
                 }
 
                 conn = (HttpURLConnection) new URL(getHubBase() + "/api/chat/stream").openConnection();

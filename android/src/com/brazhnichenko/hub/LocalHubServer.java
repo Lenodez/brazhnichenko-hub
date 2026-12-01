@@ -591,6 +591,8 @@ public class LocalHubServer {
             boolean temporaryModel = req.optBoolean("temporaryModel", false);
             boolean assistantMode = req.optBoolean("assistantMode", false);
             String screenContext = req.optString("screenContext", "").trim();
+            String deferredScreenContext = req.optString("deferredScreenContext", "").trim();
+            String deferredImageBase64 = req.optString("deferredImageBase64", "").trim();
             if (assistantMode && "default".equals(personaId)) {
                 personaId = "assistant";
             }
@@ -613,22 +615,8 @@ public class LocalHubServer {
                 sendSse(out, "vision_missing", "Текущая модель «" + activeFile + "» работает только с текстом. Для фото с камеры скачай Gemma 3 4B Vision (3.3 ГБ) или Qwen 2.5 VL 7B Vision (5.16 ГБ) во вкладке «Модели».");
                 return;
             }
-
-            WebSearchEngine.SearchResponse searchResp = null;
-            String webContextBlock = "";
-            if (webSearch && !userText.isEmpty()) {
-                sendSse(out, "status", "Поиск в интернете...");
-                searchResp = WebSearchEngine.search(userText, models.getPrefs());
-                if (searchResp != null && !searchResp.results.isEmpty()) {
-                    webContextBlock = WebSearchEngine.buildPromptContext(searchResp);
-                    JSONObject srcEvt = new JSONObject();
-                    srcEvt.put("provider", searchResp.provider);
-                    srcEvt.put("items", searchResp.resultsToJson());
-                    sendSse(out, "sources", srcEvt);
-                } else {
-                    sendSse(out, "status", "Сеть недоступна — отвечаю офлайн...");
-                }
-            }
+            boolean hasDeferredScreen = !hasImage && screenContext.isEmpty()
+                    && (!deferredScreenContext.isEmpty() || (!deferredImageBase64.isEmpty() && mmproj != null));
 
             if (!llama.isRunning() || !activeFile.equalsIgnoreCase(llama.getRunningModelFile())) {
                 sendSse(out, "status", "Загрузка модели " + activeFile + " в память (NPU/RAM)...");
@@ -701,8 +689,8 @@ public class LocalHubServer {
 
             int ctxSize = models.getPrefs().getInt("ctx_size", 8192);
             String fullSysPrompt = buildFullSystemPrompt(session, personaId);
-            if (!webContextBlock.isEmpty()) {
-                fullSysPrompt = fullSysPrompt + "\n\n" + webContextBlock;
+            if (webSearch || hasDeferredScreen) {
+                fullSysPrompt = fullSysPrompt + buildAgentSkillsPrompt(webSearch, hasDeferredScreen, hasImage || !screenContext.isEmpty());
             }
             JSONArray apiMsgs = new JSONArray();
             apiMsgs.put(new JSONObject().put("role", "system").put("content", fullSysPrompt));
@@ -733,29 +721,7 @@ public class LocalHubServer {
                 apiMsgs.put(new JSONObject().put("role", "user").put("content", effectivePrompt));
             }
 
-            JSONObject payload = new JSONObject();
-            payload.put("messages", apiMsgs);
-            payload.put("temperature", temp);
-            payload.put("stream", true);
-            payload.put("stream_options", new JSONObject().put("include_usage", true));
-
-            HttpURLConnection conn = (HttpURLConnection) new URL("http://127.0.0.1:" + LlamaProcessManager.LLAMA_PORT + "/v1/chat/completions").openConnection();
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(0);
-            conn.setRequestProperty("Content-Type", "application/json");
-            byte[] pBytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-            try (OutputStream cos = conn.getOutputStream()) { cos.write(pBytes); }
-
-            int code = conn.getResponseCode();
-            if (code != 200) {
-                String err = readAll(conn.getErrorStream());
-                conn.disconnect();
-                sendSse(out, "error", "LLM HTTP " + code + ": " + err);
-                return;
-            }
-
+            WebSearchEngine.SearchResponse lastSearchResp = null;
             StringBuilder fullContent = new StringBuilder();
             StringBuilder fullThink = new StringBuilder();
             int tokens = 0;
@@ -765,51 +731,166 @@ public class LocalHubServer {
             double serverTokPerSec = 0;
             long t0 = System.nanoTime();
 
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    if (!line.startsWith("data:")) continue;
-                    String data = line.substring(5).trim();
-                    if ("[DONE]".equals(data)) break;
-                    try {
-                        JSONObject chunk = new JSONObject(data);
-                        if (chunk.has("usage") && !chunk.isNull("usage")) {
-                            JSONObject u = chunk.getJSONObject("usage");
-                            promptTokens = u.optInt("prompt_tokens", promptTokens);
-                            completionTokens = u.optInt("completion_tokens", completionTokens);
-                            totalTokens = u.optInt("total_tokens", totalTokens);
-                        }
-                        if (chunk.has("timings") && !chunk.isNull("timings")) {
-                            JSONObject tm = chunk.getJSONObject("timings");
-                            double pps = tm.optDouble("predicted_per_second", 0);
-                            if (pps > 0) serverTokPerSec = Math.round(pps * 10.0) / 10.0;
-                            if (promptTokens == 0) promptTokens = tm.optInt("prompt_n", 0);
-                            if (completionTokens == 0) completionTokens = tm.optInt("predicted_n", 0);
-                        }
-                        JSONArray choices = chunk.optJSONArray("choices");
-                        if (choices != null && choices.length() > 0) {
-                            JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
-                            if (delta != null) {
-                                String rc = delta.isNull("reasoning_content") ? "" : delta.optString("reasoning_content", "");
-                                if (!rc.isEmpty()) {
-                                    fullThink.append(rc);
-                                    tokens++;
-                                    sendSse(out, "think", rc);
-                                }
-                                String ct = delta.isNull("content") ? "" : delta.optString("content", "");
-                                if (!ct.isEmpty()) {
-                                    fullContent.append(ct);
-                                    tokens++;
-                                    sendSse(out, "token", ct);
+            int maxSkillRounds = (webSearch || hasDeferredScreen) ? 3 : 0;
+            int searchCallsUsed = 0;
+            boolean screenUsed = hasImage || !screenContext.isEmpty();
+
+            for (int round = 0; round <= maxSkillRounds; round++) {
+                boolean allowWeb = webSearch && searchCallsUsed < 2 && round < maxSkillRounds;
+                boolean allowScreen = hasDeferredScreen && !screenUsed && round < maxSkillRounds;
+                boolean allowAny = allowWeb || allowScreen;
+
+                fullContent.setLength(0);
+                StringBuilder roundBuf = new StringBuilder();
+                boolean flushedToClient = false;
+                String pendingSkillKind = null;
+                String pendingSearchQuery = "";
+
+                JSONObject payload = new JSONObject();
+                payload.put("messages", apiMsgs);
+                payload.put("temperature", temp);
+                payload.put("stream", true);
+                payload.put("stream_options", new JSONObject().put("include_usage", true));
+
+                HttpURLConnection conn = (HttpURLConnection) new URL("http://127.0.0.1:" + LlamaProcessManager.LLAMA_PORT + "/v1/chat/completions").openConnection();
+                conn.setRequestMethod("POST");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(0);
+                conn.setRequestProperty("Content-Type", "application/json");
+                byte[] pBytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+                try (OutputStream cos = conn.getOutputStream()) { cos.write(pBytes); }
+
+                int code = conn.getResponseCode();
+                if (code != 200) {
+                    String err = readAll(conn.getErrorStream());
+                    conn.disconnect();
+                    sendSse(out, "error", "LLM HTTP " + code + ": " + err);
+                    return;
+                }
+
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        if (!line.startsWith("data:")) continue;
+                        String data = line.substring(5).trim();
+                        if ("[DONE]".equals(data)) break;
+                        try {
+                            JSONObject chunk = new JSONObject(data);
+                            if (chunk.has("usage") && !chunk.isNull("usage")) {
+                                JSONObject u = chunk.getJSONObject("usage");
+                                promptTokens = u.optInt("prompt_tokens", promptTokens);
+                                completionTokens = u.optInt("completion_tokens", completionTokens);
+                                totalTokens = u.optInt("total_tokens", totalTokens);
+                            }
+                            if (chunk.has("timings") && !chunk.isNull("timings")) {
+                                JSONObject tm = chunk.getJSONObject("timings");
+                                double pps = tm.optDouble("predicted_per_second", 0);
+                                if (pps > 0) serverTokPerSec = Math.round(pps * 10.0) / 10.0;
+                                if (promptTokens == 0) promptTokens = tm.optInt("prompt_n", 0);
+                                if (completionTokens == 0) completionTokens = tm.optInt("predicted_n", 0);
+                            }
+                            JSONArray choices = chunk.optJSONArray("choices");
+                            if (choices != null && choices.length() > 0) {
+                                JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
+                                if (delta != null) {
+                                    String rc = delta.isNull("reasoning_content") ? "" : delta.optString("reasoning_content", "");
+                                    if (!rc.isEmpty()) {
+                                        fullThink.append(rc);
+                                        tokens++;
+                                        sendSse(out, "think", rc);
+                                    }
+                                    String ct = delta.isNull("content") ? "" : delta.optString("content", "");
+                                    if (!ct.isEmpty()) {
+                                        fullContent.append(ct);
+                                        tokens++;
+                                        if (allowAny) {
+                                            String cur = fullContent.toString();
+                                            String[] detected = detectAgentSkillCall(cur, allowWeb, allowScreen);
+                                            if (detected != null) {
+                                                pendingSkillKind = detected[0];
+                                                pendingSearchQuery = detected[1];
+                                                break;
+                                            }
+                                            if (!flushedToClient) {
+                                                roundBuf.append(ct);
+                                                if (isPotentialPendingSkillTag(cur)) continue;
+                                                flushedToClient = true;
+                                                sendSse(out, "token", roundBuf.toString());
+                                                roundBuf.setLength(0);
+                                            } else {
+                                                sendSse(out, "token", ct);
+                                            }
+                                        } else {
+                                            sendSse(out, "token", ct);
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    } catch (Exception ignored) { }
+                        } catch (Exception ignored) { }
+                    }
+                } finally {
+                    conn.disconnect();
                 }
-            } finally {
-                conn.disconnect();
+
+                if (allowAny && pendingSkillKind == null) {
+                    String[] detected = detectAgentSkillCall(fullContent.toString(), allowWeb, allowScreen);
+                    if (detected != null) {
+                        pendingSkillKind = detected[0];
+                        pendingSearchQuery = detected[1];
+                    }
+                }
+
+                if ("see_screen".equals(pendingSkillKind)) {
+                    screenUsed = true;
+                    sendSse(out, "status", "👁 Модель смотрит на экран...");
+                    apiMsgs.put(new JSONObject().put("role", "assistant").put("content", "<see_screen/>"));
+                    StringBuilder obs = new StringBuilder();
+                    obs.append("Вот контекст текущего экрана смартфона для ответа на вопрос «").append(userText).append("». Ответь по существу и не вызывай <see_screen/> повторно.\n");
+                    if (!deferredScreenContext.isEmpty()) {
+                        obs.append("[Текст интерфейса]\n").append(deferredScreenContext);
+                    }
+                    if (!deferredImageBase64.isEmpty() && mmproj != null) {
+                        String dataUrl = deferredImageBase64.startsWith("data:") ? deferredImageBase64 : ("data:image/jpeg;base64," + deferredImageBase64);
+                        JSONArray parts = new JSONArray();
+                        parts.put(new JSONObject().put("type", "text").put("text", obs.toString()));
+                        parts.put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", dataUrl)));
+                        apiMsgs.put(new JSONObject().put("role", "user").put("content", parts));
+                    } else {
+                        apiMsgs.put(new JSONObject().put("role", "user").put("content", obs.toString()));
+                    }
+                    continue;
+                }
+
+                if ("web_search".equals(pendingSkillKind) && !pendingSearchQuery.isEmpty()) {
+                    searchCallsUsed++;
+                    sendSse(out, "status", "🔎 Модель ищет: «" + pendingSearchQuery + "»...");
+                    WebSearchEngine.SearchResponse sr = WebSearchEngine.search(pendingSearchQuery, models.getPrefs());
+                    if (sr != null && !sr.results.isEmpty()) {
+                        lastSearchResp = sr;
+                        JSONObject srcEvt = new JSONObject();
+                        srcEvt.put("provider", sr.provider);
+                        srcEvt.put("items", sr.resultsToJson());
+                        sendSse(out, "sources", srcEvt);
+                    }
+                    apiMsgs.put(new JSONObject().put("role", "assistant").put("content", "<web_search>" + pendingSearchQuery + "</web_search>"));
+                    String obs = (sr != null && !sr.results.isEmpty())
+                            ? WebSearchEngine.buildPromptContext(sr)
+                            : ("<web_search_results query=\"" + pendingSearchQuery + "\">Результатов не найдено.</web_search_results>");
+                    obs += (searchCallsUsed >= 2)
+                            ? "\nДай финальный ответ пользователю на его языке со ссылками [1], [2]. Не вызывай <web_search> повторно."
+                            : "\nЕсли данных достаточно — дай финальный ответ со ссылками [1], [2].";
+                    apiMsgs.put(new JSONObject().put("role", "user").put("content", obs));
+                    continue;
+                }
+
+                if (allowAny && !flushedToClient && roundBuf.length() > 0) {
+                    sendSse(out, "token", stripAgentSkillTags(roundBuf.toString()));
+                }
+                break;
             }
 
+            String finalCleanContent = stripAgentSkillTags(fullContent.toString());
             if (completionTokens > 0) tokens = completionTokens;
             if (totalTokens == 0 && (promptTokens > 0 || completionTokens > 0)) totalTokens = promptTokens + completionTokens;
             double sec = Math.max(0.15, (System.nanoTime() - t0) / 1e9);
@@ -821,16 +902,16 @@ public class LocalHubServer {
             hist.put(new JSONObject().put("role", "user").put("content", storedUser));
             JSONObject asstMsg = new JSONObject()
                     .put("role", "assistant")
-                    .put("content", fullContent.toString())
+                    .put("content", finalCleanContent)
                     .put("reasoning", fullThink.toString())
                     .put("tokPerSec", tokPerSec)
                     .put("tokens", tokens)
                     .put("backend", llama.getActiveBackend());
             if (promptTokens > 0) asstMsg.put("promptTokens", promptTokens);
             if (totalTokens > 0) asstMsg.put("totalTokens", totalTokens);
-            if (searchResp != null && !searchResp.results.isEmpty()) {
-                asstMsg.put("webProvider", searchResp.provider);
-                asstMsg.put("webSources", searchResp.resultsToJson());
+            if (lastSearchResp != null && !lastSearchResp.results.isEmpty()) {
+                asstMsg.put("webProvider", lastSearchResp.provider);
+                asstMsg.put("webSources", lastSearchResp.resultsToJson());
             }
             hist.put(asstMsg);
 
@@ -1330,5 +1411,100 @@ public class LocalHubServer {
             }
         }
         return map;
+    }
+
+    private static final java.util.regex.Pattern PAT_WEB_SEARCH = java.util.regex.Pattern.compile(
+            "<web_search\\b[^>]*>([\\s\\S]*?)</web_search>",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final java.util.regex.Pattern PAT_SEE_SCREEN = java.util.regex.Pattern.compile(
+            "<see_screen\\b[^>]*?(?:/>|>\\s*</see_screen>)",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final java.util.regex.Pattern PAT_TOOL_CALL = java.util.regex.Pattern.compile(
+            "<tool_call\\b[^>]*>([\\s\\S]*?)</tool_call>",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static String buildAgentSkillsPrompt(boolean webSkill, boolean screenSkill, boolean screenAlreadyAttached) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("\n\n## Доступные скиллы (вызывай сам по контексту)\n");
+        sb.append("Если можешь ответить сразу — отвечай пользователю напрямую без тегов.\n");
+        if (screenSkill && !screenAlreadyAttached) {
+            sb.append("- Посмотреть экран: выведи ТОЛЬКО `<see_screen/>`, если вопрос касается того, что сейчас открыто на экране (ошибка, текст, окно, картинка). НЕ вызывай `<see_screen/>` на обычные вопросы или приветствия.\n");
+        }
+        if (webSkill) {
+            sb.append("- Поиск в интернете: выведи ТОЛЬКО `<web_search>короткий точный запрос из 2-7 слов</web_search>`, если нужны свежие данные (новости, цены, погода, релизы, неизвестные факты) или пользователь прямо просит найти в сети. НЕ вызывай поиск на приветствия, разбор экрана, переводы или базовые знания.\n");
+        }
+        return sb.toString();
+    }
+
+    private static String[] detectAgentSkillCall(String text, boolean allowWeb, boolean allowScreen) {
+        if (text == null || text.isEmpty()) return null;
+        int bestIdx = Integer.MAX_VALUE;
+        String[] best = null;
+        if (allowScreen) {
+            java.util.regex.Matcher sm = PAT_SEE_SCREEN.matcher(text);
+            if (sm.find() && sm.start() < bestIdx) {
+                bestIdx = sm.start();
+                best = new String[] { "see_screen", "" };
+            }
+        }
+        if (allowWeb) {
+            java.util.regex.Matcher wm = PAT_WEB_SEARCH.matcher(text);
+            if (wm.find() && wm.start() < bestIdx) {
+                String q = wm.group(1).replaceAll("\\s+", " ").trim();
+                if (!q.isEmpty()) {
+                    bestIdx = wm.start();
+                    best = new String[] { "web_search", q };
+                }
+            }
+        }
+        java.util.regex.Matcher tm = PAT_TOOL_CALL.matcher(text);
+        if (tm.find() && tm.start() < bestIdx) {
+            try {
+                JSONObject obj = new JSONObject(tm.group(1).trim());
+                String name = obj.optString("name", "").trim().toLowerCase(Locale.ROOT);
+                if (allowScreen && ("see_screen".equals(name) || "inspect_screen".equals(name))) {
+                    return new String[] { "see_screen", "" };
+                }
+                if (allowWeb && ("web_search".equals(name) || "search".equals(name))) {
+                    Object argsObj = obj.opt("arguments");
+                    JSONObject args = argsObj instanceof JSONObject ? (JSONObject) argsObj
+                            : (argsObj instanceof String ? new JSONObject((String) argsObj) : null);
+                    if (args != null) {
+                        String q = args.optString("query", args.optString("q", "")).replaceAll("\\s+", " ").trim();
+                        if (!q.isEmpty()) return new String[] { "web_search", q };
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
+        return best;
+    }
+
+    private static boolean isPotentialPendingSkillTag(String text) {
+        if (text == null || text.isEmpty()) return false;
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) return true;
+        String lower = text.toLowerCase(Locale.ROOT);
+        int ow = lower.indexOf("<web_search");
+        if (ow >= 0 && lower.indexOf("</web_search>", ow) < 0) return true;
+        int os = lower.indexOf("<see_screen");
+        if (os >= 0 && !PAT_SEE_SCREEN.matcher(text.substring(os)).find()) return true;
+        int ot = lower.indexOf("<tool_call");
+        if (ot >= 0 && lower.indexOf("</tool_call>", ot) < 0) return true;
+        if (trimmed.charAt(0) == '<' && trimmed.length() < 14) {
+            String tl = trimmed.toLowerCase(Locale.ROOT);
+            return (tl.length() < 12 && "<web_search>".startsWith(tl))
+                    || (tl.length() < 13 && "<see_screen/>".startsWith(tl))
+                    || (tl.length() < 12 && "<see_screen>".startsWith(tl))
+                    || (tl.length() < 11 && "<tool_call>".startsWith(tl));
+        }
+        return false;
+    }
+
+    private static String stripAgentSkillTags(String text) {
+        if (text == null || text.isEmpty()) return "";
+        String cleaned = PAT_WEB_SEARCH.matcher(text).replaceAll("");
+        cleaned = PAT_SEE_SCREEN.matcher(cleaned).replaceAll("");
+        cleaned = PAT_TOOL_CALL.matcher(cleaned).replaceAll("");
+        return cleaned.trim();
     }
 }

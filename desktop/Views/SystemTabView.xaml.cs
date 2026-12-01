@@ -22,6 +22,11 @@ public partial class SystemTabView : System.Windows.Controls.UserControl
     private void HfConnectBtn_Click(object sender, RoutedEventArgs e) => Host?.HfConnectBtn_Click(sender, e);
     private void HfDisconnectBtn_Click(object sender, RoutedEventArgs e) => Host?.HfDisconnectBtn_Click(sender, e);
     private void HfOpenTokensPageBtn_Click(object sender, RoutedEventArgs e) => Host?.HfOpenTokensPageBtn_Click(sender, e);
+    private void HfTokenBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (HfTokenPlaceholder is not null)
+            HfTokenPlaceholder.Visibility = string.IsNullOrEmpty(HfTokenBox.Password) ? Visibility.Visible : Visibility.Collapsed;
+    }
     private void ImportProfileBtn_Click(object sender, RoutedEventArgs e) => Host?.ImportProfileBtn_Click(sender, e);
     private void InstallComfyBtn_Click(object sender, RoutedEventArgs e) => Host?.InstallComfyBtn_Click(sender, e);
     private void InstallLlamaBtn_Click(object sender, RoutedEventArgs e) => Host?.InstallLlamaBtn_Click(sender, e);
