@@ -80,10 +80,13 @@ Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $payloadZip -C
 Remove-Item $stageDir -Recurse -Force
 if ($KeepLocalApp -and (Test-Path $appDir)) { Remove-Item $appDir -Recurse -Force }
 
-Write-Host '[4/4] Compiling LocalAIHub-Setup.exe...' -ForegroundColor Cyan
+Write-Host '[4/4] Compiling BrazhnichenkoHub-Setup.exe...' -ForegroundColor Cyan
 dotnet publish (Join-Path $root 'Installer\LocalAIHub.Installer.csproj') -c Release -r win-x64 --no-self-contained -p:PublishSingleFile=true -p:DebugType=none -p:Version=$Version -o $distDir --configfile $nuget
-if ($LASTEXITCODE -ne 0) { throw "Failed to compile LocalAIHub-Setup.exe (exit $LASTEXITCODE)" }
+if ($LASTEXITCODE -ne 0) { throw "Failed to compile BrazhnichenkoHub-Setup.exe (exit $LASTEXITCODE)" }
 
-$setupExe = Join-Path $distDir 'LocalAIHub-Setup.exe'
+$oldSetup = Join-Path $distDir 'LocalAIHub-Setup.exe'
+if (Test-Path $oldSetup) { Remove-Item $oldSetup -Force -ErrorAction SilentlyContinue }
+
+$setupExe = Join-Path $distDir 'BrazhnichenkoHub-Setup.exe'
 $mb = [math]::Round((Get-Item $setupExe).Length / 1MB, 2)
 Write-Host "DONE! Universal installer v$Version ready: $setupExe ($mb MB)" -ForegroundColor Green

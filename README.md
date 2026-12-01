@@ -33,7 +33,7 @@
 
 | Платформа | Артефакт в Releases | Описание |
 |---|---|---|
-| **Windows (x64)** | `LocalAIHub-Setup.exe` | Нативное WPF-приложение (.NET 11) + инсталлятор **Industrial Mono**: `llama.cpp` (CUDA / Vulkan) + **⚡ Strata Engine**, Чат 2.0 с Поиском 2.0, `Alt+Space` Safe-Tools ассистент, Sherpa-ONNX STT (`GigaAM v2` / `Parakeet v3`), ComfyUI, **19 MCP-инструментов** |
+| **Windows (x64)** | `BrazhnichenkoHub-Setup.exe` | Нативное WPF-приложение (.NET 11) + инсталлятор **Industrial Mono**: `llama.cpp` (CUDA / Vulkan) + **⚡ Strata Engine**, Чат 2.0 с Поиском 2.0, `Alt+Space` Safe-Tools ассистент, Sherpa-ONNX STT (`GigaAM v2` / `Parakeet v3`), ComfyUI, **19 MCP-инструментов** |
 | **Android (ARM64 NPU/GPU)** | `BrazhnichenkoHub-Android-arm64.apk` | Snapdragon Hexagon NPU + Adreno GPU + CPU, плавающий системный ассистент по кнопке питания, офлайн-голос (`Sherpa-ONNX`), домашний виджет и автообновление Android 14–17 |
 | **macOS (Apple Silicon M1–M6)** | `BrazhnichenkoHub-macOS-arm64.tar.gz` | Готовый `Brazhnichenko Hub.app` бандл (self-contained, ускорение Apple Metal) в дизайне **Industrial Mono** |
 | **Linux (x64)** | `BrazhnichenkoHub-linux-x64.tar.gz` | Self-contained сборка (CUDA / ROCm / Vulkan / CPU) со скриптами `run.sh` и `install-desktop.sh` |

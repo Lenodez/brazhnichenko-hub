@@ -10,6 +10,9 @@
     <AssemblyName>LocalAIHub</AssemblyName>
     <RootNamespace>LocalAIHub</RootNamespace>
     <Version>5.4.4</Version>
+    <Product>Brazhnichenko Hub</Product>
+    <AssemblyTitle>Brazhnichenko Hub</AssemblyTitle>
+    <Company>Brazhnichenko Hub</Company>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
     <ApplicationTitle>Brazhnichenko Hub</ApplicationTitle>

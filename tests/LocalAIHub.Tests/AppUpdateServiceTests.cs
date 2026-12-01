@@ -181,7 +181,7 @@ public sealed class AppUpdateServiceTests
 
             var tamperedInfo = new UpdateCheckResult(true, true, "5.4.3", "99.9.2", "", $"{badSrv.BaseUrl}/setup.exe", badSha, binaryPayload.Length, "");
             await Assert.ThrowsAsync<InvalidOperationException>(() => svc.DownloadAndVerifyInstallerAsync(tamperedInfo));
-            string tamperedPart = Path.Combine(HubConfig.ConfigDir, "updates", "LocalAIHub-Setup-99.9.2.exe.part");
+            string tamperedPart = Path.Combine(HubConfig.ConfigDir, "updates", "BrazhnichenkoHub-Setup-99.9.2.exe.part");
             Assert.False(File.Exists(tamperedPart));
         }
         finally

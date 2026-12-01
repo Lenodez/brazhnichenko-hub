@@ -310,7 +310,7 @@ public sealed class AppUpdateService
 
         string safeVer = string.Concat(info.LatestVersion.Where(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_'));
         if (string.IsNullOrWhiteSpace(safeVer)) safeVer = "latest";
-        string finalPath = Path.Combine(updatesDir, $"LocalAIHub-Setup-{safeVer}.exe");
+        string finalPath = Path.Combine(updatesDir, $"BrazhnichenkoHub-Setup-{safeVer}.exe");
         string partPath = finalPath + ".part";
 
         bool custom = !IsGitHubMode(info.DownloadUrl);

@@ -45,7 +45,7 @@ if (-not $SkipAndroid) {
 
 # 2. Build Windows Setup.exe
 if (-not $SkipWindows) {
-    Write-Host "`n[2/5] Building Windows LocalAIHub-Setup.exe ($Tag)..." -ForegroundColor Yellow
+    Write-Host "`n[2/5] Building Windows BrazhnichenkoHub-Setup.exe ($Tag)..." -ForegroundColor Yellow
     & pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $HubRoot "Build-Installer.ps1") -Version $Version -KeepLocalApp
     if ($LASTEXITCODE -ne 0) { throw "Windows build failed" }
 }
@@ -123,7 +123,7 @@ try {
 
     $assets = New-Object System.Collections.Generic.List[string]
     $apkPath = Join-Path $DistDir "BrazhnichenkoHub-Android-arm64.apk"
-    $exePath = Join-Path $DistDir "LocalAIHub-Setup.exe"
+    $exePath = Join-Path $DistDir "BrazhnichenkoHub-Setup.exe"
     if (Test-Path $apkPath) { $assets.Add($apkPath) }
     if (Test-Path $exePath) { $assets.Add($exePath) }
     if (-not $SkipCrossPlatformAssets) {
@@ -138,18 +138,24 @@ try {
     }
 
     $releaseExists = $false
-    gh release view $Tag --repo $Repo *> $null
-    if ($LASTEXITCODE -eq 0) { $releaseExists = $true }
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & gh release view $Tag --repo $Repo *> $null
+    $viewCode = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap
+    if ($viewCode -eq 0) { $releaseExists = $true }
 
     if ($releaseExists) {
-        gh release edit $Tag --repo $Repo --title "Brazhnichenko Hub $Tag (Android + Windows + macOS + Linux)" --notes $Notes
+        & gh release edit $Tag --repo $Repo --title "Brazhnichenko Hub $Tag (Android + Windows + macOS + Linux)" --notes $Notes
+        if ($LASTEXITCODE -ne 0) { throw "gh release edit failed" }
         if ($assets.Count -gt 0) {
-            gh release upload $Tag @assets --repo $Repo --clobber
+            & gh release upload $Tag @assets --repo $Repo --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
         }
     } else {
-        gh release create $Tag @assets --repo $Repo --title "Brazhnichenko Hub $Tag (Android + Windows + macOS + Linux)" --notes $Notes
+        & gh release create $Tag @assets --repo $Repo --title "Brazhnichenko Hub $Tag (Android + Windows + macOS + Linux)" --notes $Notes
+        if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
     }
-    if ($LASTEXITCODE -ne 0) { throw "gh release publish failed" }
 } finally {
     Pop-Location
 }
