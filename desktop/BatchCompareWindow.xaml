@@ -4,8 +4,8 @@
         Title="Сравнение вариаций (Сетка 2×2) — Brazhnichenko Hub"
         Width="1120" Height="780" MinWidth="760" MinHeight="560"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource BgCanvasBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{DynamicResource BgCanvasBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFontFamily}"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Grid Margin="14">
@@ -22,7 +22,7 @@
                 </StackPanel>
             </Button>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Width="3" Height="14" Background="{StaticResource SignalOrangeBrush}" Margin="0,0,10,0"/>
+                <Border Width="3" Height="14" Background="{DynamicResource SignalOrangeBrush}" Margin="0,0,10,0"/>
                 <TextBlock x:Name="GridTitleText" Text="СРАВНЕНИЕ БАТЧ-ВАРИАЦИЙ" FontSize="12" FontWeight="Bold" FontFamily="{StaticResource MonoFontFamily}" VerticalAlignment="Center"/>
             </StackPanel>
         </DockPanel>

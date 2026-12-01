@@ -5,8 +5,8 @@
         Icon="pack://application:,,,/Assets/app.ico"
         Width="940" Height="640" MinWidth="700" MinHeight="460"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource BgCanvasBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{DynamicResource BgCanvasBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFontFamily}"
         PreviewKeyDown="Window_PreviewKeyDown">
 
@@ -18,7 +18,7 @@
         </Grid.RowDefinitions>
 
         <!-- Row 0: Header -->
-        <Border Grid.Row="0" Background="#0E0E11" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,9">
+        <Border Grid.Row="0" Background="#0E0E11" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,9">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                     <Button Style="{StaticResource SuccessButton}" Padding="11,5" FontSize="12" Margin="0,0,6,0" Click="NewNoteBtn_Click" Content="+ Новая" />
@@ -27,11 +27,11 @@
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="ЗАМЕТКИ · MARKDOWN" FontSize="12.5" FontWeight="Bold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                    <Border Background="#18181C" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="NotesCountBadge" Text="0 заметок" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock Text="ЗАМЕТКИ · MARKDOWN" FontSize="12.5" FontWeight="Bold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                    <Border Background="#18181C" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="NotesCountBadge" Text="0 заметок" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </Border>
-                    <TextBlock x:Name="NotesDirText" Text="" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="10,0,12,0" TextTrimming="CharacterEllipsis" MaxWidth="360" />
+                    <TextBlock x:Name="NotesDirText" Text="" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="10,0,12,0" TextTrimming="CharacterEllipsis" MaxWidth="360" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -44,7 +44,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left Sidebar: Search + Tags + Notes List -->
-            <Border Grid.Column="0" Background="#0D0D10" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="10">
+            <Border Grid.Column="0" Background="#0D0D10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="10">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -53,8 +53,8 @@
                     </Grid.RowDefinitions>
 
                     <TextBox x:Name="SearchBox" Grid.Row="0" Height="30" VerticalContentAlignment="Center"
-                             Background="{StaticResource WellBrush}" Foreground="{StaticResource TextPrimaryBrush}"
-                             BorderBrush="{StaticResource BorderDefaultBrush}" Padding="9,0" FontSize="12.5"
+                             Background="{DynamicResource WellBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                             BorderBrush="{DynamicResource BorderDefaultBrush}" Padding="9,0" FontSize="12.5"
                              CaretBrush="#FF521B" Margin="0,0,0,8"
                              ToolTip="Поиск по заголовку, тексту или тегам"
                              TextChanged="SearchBox_TextChanged" />
@@ -97,14 +97,14 @@
             </Border>
 
             <!-- Right Pane: Preview / Editor -->
-            <Grid Grid.Column="1" Background="{StaticResource BgCanvasBrush}">
+            <Grid Grid.Column="1" Background="{DynamicResource BgCanvasBrush}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
                 <!-- Note Toolbar -->
-                <Border x:Name="NoteToolbarBorder" Grid.Row="0" Background="#111114" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="16,10" Visibility="Collapsed">
+                <Border x:Name="NoteToolbarBorder" Grid.Row="0" Background="#111114" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="16,10" Visibility="Collapsed">
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                             <Button x:Name="ToggleEditBtn" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Margin="0,0,6,0" Click="ToggleEditBtn_Click" Content="Редактировать" />
@@ -115,8 +115,8 @@
                         </StackPanel>
 
                         <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                            <TextBlock x:Name="SelectedTitleText" Text="" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="SelectedMetaText" Text="" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="SelectedTitleText" Text="" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="SelectedMetaText" Text="" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -130,7 +130,7 @@
                 <TextBox x:Name="RawEditorBox" Grid.Row="1" Visibility="Collapsed"
                          AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto"
-                         Background="#0B0B0D" Foreground="{StaticResource TextPrimaryBrush}"
+                         Background="#0B0B0D" Foreground="{DynamicResource TextPrimaryBrush}"
                          CaretBrush="#FF521B" BorderThickness="0"
                          FontFamily="{StaticResource MonoFontFamily}" FontSize="13"
                          Padding="18,14" />
@@ -138,10 +138,10 @@
         </Grid>
 
         <!-- Row 2: Slim Status Footer -->
-        <Border Grid.Row="2" Background="#0D0D10" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="14,6">
+        <Border Grid.Row="2" Background="#0D0D10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="14,6">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="Obsidian / Markdown (.md) · Ctrl+S — сохранить" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" />
-                <TextBlock x:Name="StatusFooterText" Text="Готово" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextSecondaryBrush}" />
+                <TextBlock DockPanel.Dock="Right" Text="Obsidian / Markdown (.md) · Ctrl+S — сохранить" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock x:Name="StatusFooterText" Text="Готово" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </DockPanel>
         </Border>
     </Grid>

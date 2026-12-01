@@ -968,7 +968,7 @@ public partial class MainWindow
 
                     if (finalAnswer.Length > 0)
                     {
-                        answerHost.Content = MarkdownUiRenderer.Build(finalAnswer, fontSize: 13.5, foregroundHex: "#E4E4E8");
+                        answerHost.Content = MarkdownUiRenderer.Build(finalAnswer, fontSize: 13.5);
                     }
                     else
                     {
@@ -1385,7 +1385,7 @@ public partial class MainWindow
                 ? "Текущая модель **Qwen 3.6 35B HauhauCS** поддерживает картинки (Vision), но к ней ещё не скачан дополнительный файл зрения **`mmproj` (0.84 ГБ)**.\n\nСкачай его одной кнопкой ниже, затем перезапусти LLM — и можешь кидать любые фото и скриншоты в чат!"
                 : $"Модель `{Path.GetFileNameWithoutExtension(activeModel)}` сейчас работает только с текстом (нет подходящего файла зрения `mmproj-*.gguf`).\n\nЧтобы анализировать картинки в Чате 2.0:\n• Установи готовую Vision-модель **Qwen 2.5 VL 7B Vision (5.16 ГБ)** или **Gemma 3 12B Vision (7.59 ГБ)** (скачиваются сразу с `mmproj`),\n• Либо докачай `mmproj` для **Qwen 3.6 35B (0.84 ГБ)**.";
 
-        stack.Children.Add(MarkdownUiRenderer.Build(explanation, fontSize: 12.5, foregroundHex: "#EDF2FA"));
+        stack.Children.Add(MarkdownUiRenderer.Build(explanation, fontSize: 12.5));
 
         var btnWrap = new WrapPanel { Margin = new Thickness(0, 9, 0, 0) };
         void AddActionBtn(string label, string styleKey, Action onClick)
@@ -1659,7 +1659,7 @@ public partial class MainWindow
             stack.Children.Add(MarkdownUiRenderer.Build(
                 answer,
                 fontSize: 13.5,
-                foregroundHex: isError ? "#FECACA" : "#E4E4E8"));
+                foregroundHex: isError ? ThemeManager.Current.Danger : null));
         }
 
         var border = new Border

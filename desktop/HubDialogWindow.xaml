@@ -7,13 +7,13 @@
         Width="490"
         MaxHeight="560"
         ShowInTaskbar="False"
-        Background="{StaticResource Surface1Brush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{DynamicResource Surface1Brush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFontFamily}"
         BorderThickness="0"
         PreviewKeyDown="Window_PreviewKeyDown">
-    <Border Background="{StaticResource Surface1Brush}"
-            BorderBrush="{StaticResource BorderDefaultBrush}"
+    <Border Background="{DynamicResource Surface1Brush}"
+            BorderBrush="{DynamicResource BorderDefaultBrush}"
             BorderThickness="1"
             SnapsToDevicePixels="True">
         <Grid>
@@ -26,7 +26,7 @@
             <!-- Industrial Titlebar -->
             <Border Grid.Row="0"
                     Background="#0E0E11"
-                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="0,0,0,1"
                     Padding="16,10,10,10"
                     MouseLeftButtonDown="Header_MouseLeftButtonDown">
@@ -43,14 +43,14 @@
                         <Border x:Name="IconBadge"
                                 Width="24" Height="24"
                                 CornerRadius="4"
-                                Background="{StaticResource AccentTintBrush}"
+                                Background="{DynamicResource AccentTintBrush}"
                                 Margin="0,0,10,0"
                                 VerticalAlignment="Center">
                             <Path x:Name="IconPath"
                                   Width="14" Height="14"
                                   Stretch="Uniform"
                                   Data="{StaticResource IconInfo}"
-                                  Stroke="{StaticResource AccentBrush}"
+                                  Stroke="{DynamicResource AccentBrush}"
                                   StrokeThickness="1.8"
                                   HorizontalAlignment="Center"
                                   VerticalAlignment="Center"/>
@@ -59,7 +59,7 @@
                                    Text="Brazhnichenko Hub"
                                    FontSize="13.5"
                                    FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                    VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
@@ -75,7 +75,7 @@
                          IsReadOnly="True"
                          BorderThickness="0"
                          Background="Transparent"
-                         Foreground="{StaticResource TextSecondaryBrush}"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
                          FontSize="13"
                          Padding="0"
                          TextWrapping="Wrap"
@@ -87,7 +87,7 @@
             <!-- Footer -->
             <Border Grid.Row="2"
                     Background="#0E0E11"
-                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="0,1,0,0"
                     Padding="16,10">
                 <DockPanel>

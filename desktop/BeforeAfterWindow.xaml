@@ -4,8 +4,8 @@
         Title="Сравнение До / После — Brazhnichenko Hub"
         Width="1060" Height="740" MinWidth="720" MinHeight="520"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource BgCanvasBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{DynamicResource BgCanvasBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFontFamily}"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Grid Margin="14">
@@ -23,13 +23,13 @@
                 </StackPanel>
             </Button>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Path Style="{StaticResource UiIcon18}" Data="{StaticResource IconColumns}" Stroke="{StaticResource AccentBrush}" Margin="0,0,9,0"/>
+                <Path Style="{StaticResource UiIcon18}" Data="{StaticResource IconColumns}" Stroke="{DynamicResource AccentBrush}" Margin="0,0,9,0"/>
                 <TextBlock x:Name="CompareTitleText" Text="СРАВНЕНИЕ ДО / ПОСЛЕ" FontSize="13" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <TextBlock x:Name="CompareSubtitleText" Text="" FontSize="12" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="CompareSubtitleText" Text="" FontSize="12" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center"/>
             </StackPanel>
         </DockPanel>
 
-        <Border Grid.Row="1" Background="#070708" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+        <Border Grid.Row="1" Background="#070708" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
             <Grid x:Name="SplitHost"
                   Background="Transparent"
                   Cursor="SizeWE"
@@ -62,11 +62,11 @@
         </Border>
 
         <DockPanel Grid.Row="2" Margin="0,10,0,0">
-            <TextBlock Text="ДО" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
+            <TextBlock Text="ДО" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
-                <TextBlock Text="ПОСЛЕ" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <TextBlock Text="ПОСЛЕ" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                 <TextBlock x:Name="SplitPctText" Text="50%" Width="40" FontSize="12" FontFamily="{StaticResource MonoFontFamily}"
-                           Typography.NumeralAlignment="Tabular" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" TextAlignment="Right"/>
+                           Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextAlignment="Right"/>
             </StackPanel>
             <Slider x:Name="SplitSlider" Minimum="0" Maximum="100" Value="50" VerticalAlignment="Center" ValueChanged="SplitSlider_ValueChanged"/>
         </DockPanel>

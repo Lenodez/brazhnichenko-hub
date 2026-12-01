@@ -117,8 +117,12 @@ public partial class MainWindow : Window
         {
             UpdateThemePickerUi(preset);
             ThemeManager.ApplyWindowTitleBarMode(this, !preset.IsLight);
+            try { UpdateLocalChatVisionBadge(); } catch { }
+            try { RenderLocalChatSessionsList(); } catch { }
             try { RenderLocalChatHistory(); } catch { }
             try { RefreshAgentsAndApiUi(); } catch { }
+            try { RenderCatalogRecommendations(); } catch { }
+            try { _ = RefreshStatusAsync(); } catch { }
         });
     }
 
@@ -597,13 +601,13 @@ public partial class MainWindow : Window
         {
             var cardBorder = new Border
             {
-                Background = BrushFromHex("#121215"),
-                BorderBrush = BrushFromHex("#28282E"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(5),
                 Padding = new Thickness(14),
                 Margin = new Thickness(5)
             };
+            cardBorder.SetResourceReference(Border.BackgroundProperty, "Surface1Brush");
+            cardBorder.SetResourceReference(Border.BorderBrushProperty, "BorderDefaultBrush");
 
             var root = new StackPanel();
 
@@ -614,19 +618,19 @@ public partial class MainWindow : Window
                 Text = "Проверка...",
                 FontSize = 11,
                 FontFamily = new System.Windows.Media.FontFamily("Consolas"),
-                FontWeight = FontWeights.SemiBold,
-                Foreground = BrushFromHex("#A1A1AA")
+                FontWeight = FontWeights.SemiBold
             };
+            statusText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             var statusBadge = new Border
             {
-                Background = BrushFromHex("#19191E"),
-                BorderBrush = BrushFromHex("#2A2A32"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(3),
                 Padding = new Thickness(8, 3, 8, 3),
                 VerticalAlignment = VerticalAlignment.Top,
                 Child = statusText
             };
+            statusBadge.SetResourceReference(Border.BackgroundProperty, "Surface2Brush");
+            statusBadge.SetResourceReference(Border.BorderBrushProperty, "BorderDefaultBrush");
             DockPanel.SetDock(statusBadge, Dock.Right);
             top.Children.Add(statusBadge);
 
@@ -643,42 +647,44 @@ public partial class MainWindow : Window
             {
                 Style = TryFindResource("UiIcon16") as Style,
                 Data = TryFindResource(iconGeomKey) as Geometry,
-                Stroke = BrushFromHex("#E4E4E8"),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            iconPath.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextPrimaryBrush");
 
             var iconBadge = new Border
             {
                 Width = 34,
                 Height = 34,
                 CornerRadius = new CornerRadius(4),
-                Background = BrushFromHex("#18181D"),
-                BorderBrush = BrushFromHex("#2C2C34"),
                 BorderThickness = new Thickness(1),
                 Margin = new Thickness(0, 0, 11, 0),
                 VerticalAlignment = VerticalAlignment.Top,
                 Child = iconPath
             };
+            iconBadge.SetResourceReference(Border.BackgroundProperty, "Surface2Brush");
+            iconBadge.SetResourceReference(Border.BorderBrushProperty, "BorderDefaultBrush");
             DockPanel.SetDock(iconBadge, Dock.Left);
             top.Children.Add(iconBadge);
 
             var titleStack = new StackPanel();
-            titleStack.Children.Add(new TextBlock
+            var titleTb = new TextBlock
             {
                 Text = svc.Name,
                 FontSize = 14.5,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = BrushFromHex("#F4F4F6")
-            });
-            titleStack.Children.Add(new TextBlock
+                FontWeight = FontWeights.SemiBold
+            };
+            titleTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            titleStack.Children.Add(titleTb);
+            var descTb = new TextBlock
             {
                 Text = svc.Description,
                 FontSize = 11.5,
-                Foreground = BrushFromHex("#A1A1AA"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 2, 8, 0)
-            });
+            };
+            descTb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            titleStack.Children.Add(descTb);
             top.Children.Add(titleStack);
             root.Children.Add(top);
 
@@ -688,10 +694,10 @@ public partial class MainWindow : Window
                 Text = $"ПОРТ :{svc.Port}  •  {svc.Folder}",
                 FontFamily = new System.Windows.Media.FontFamily("Consolas"),
                 FontSize = 11,
-                Foreground = BrushFromHex("#71717A"),
                 Margin = new Thickness(0, 6, 0, 10),
                 TextWrapping = TextWrapping.Wrap
             };
+            meta.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             root.Children.Add(meta);
 
             // LLM Model selector right on the Qwen card
@@ -703,10 +709,10 @@ public partial class MainWindow : Window
                     Text = "ВЕСА:",
                     FontSize = 10.5,
                     FontFamily = new System.Windows.Media.FontFamily("Consolas"),
-                    Foreground = BrushFromHex("#71717A"),
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 8, 0)
                 };
+                lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
                 DockPanel.SetDock(lbl, Dock.Left);
                 modelRow.Children.Add(lbl);
 
@@ -1562,16 +1568,16 @@ public partial class MainWindow : Window
         {
             if (ToastBanner is null || ToastText is null) return;
 
-            var (bgHex, borderHex, fgHex) = kind switch
+            var (bgKey, borderKey, fgKey) = kind switch
             {
-                "success" => ("#121B17", "#34D399", "#ECFDF5"),
-                "warn" => ("#1F1910", "#F59E0B", "#FEF3C7"),
-                _ => ("#141418", "#FF521B", "#F4F4F6")
+                "success" => ("SuccessTintBrush", "SuccessBrush", "TextPrimaryBrush"),
+                "warn" => ("WarningTintBrush", "WarningBrush", "TextPrimaryBrush"),
+                _ => ("Surface1Brush", "AccentBrush", "TextPrimaryBrush")
             };
 
-            ToastBanner.Background = BrushFromHex(bgHex);
-            ToastBanner.BorderBrush = BrushFromHex(borderHex);
-            ToastText.Foreground = BrushFromHex(fgHex);
+            ToastBanner.Background = ThemeManager.GetBrush(bgKey);
+            ToastBanner.BorderBrush = ThemeManager.GetBrush(borderKey);
+            ToastText.Foreground = ThemeManager.GetBrush(fgKey);
             ToastText.Text = message;
             ToastBanner.Visibility = Visibility.Visible;
 
@@ -1598,11 +1604,14 @@ public partial class MainWindow : Window
             Dispatcher.Invoke(Apply);
     }
 
-    private static MediaBrush BrushFromHex(string hex) =>
-        FrozenBrushCache.GetOrAdd(hex, static h =>
+    private static MediaBrush BrushFromHex(string hex)
+    {
+        string resolved = ThemeManager.ResolveLegacyHex(hex);
+        return FrozenBrushCache.GetOrAdd(resolved, static h =>
         {
             var b = new SolidColorBrush((MediaColor)System.Windows.Media.ColorConverter.ConvertFromString(h));
             b.Freeze();
             return b;
         });
+    }
 }

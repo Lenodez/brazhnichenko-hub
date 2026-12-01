@@ -9,18 +9,18 @@
         </Grid.RowDefinitions>
 
         <!-- Detected Hardware & Simulator Bar (Industrial Rack Header) -->
-        <Border Grid.Row="0" Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="2,0,0,0" CornerRadius="4" Padding="13,10" Margin="0,0,0,10">
+        <Border Grid.Row="0" Background="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,0,0,0" CornerRadius="4" Padding="13,10" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                    <TextBlock x:Name="CatalogHwSummaryText" Text="Определение GPU и RAM..." FontSize="13" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" x:FieldModifier="internal" />
-                    <TextBlock x:Name="CatalogRamAdviceText" Text="—" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0" x:FieldModifier="internal" />
+                    <TextBlock x:Name="CatalogHwSummaryText" Text="Определение GPU и RAM..." FontSize="13" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" x:FieldModifier="internal" />
+                    <TextBlock x:Name="CatalogRamAdviceText" Text="—" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0" x:FieldModifier="internal" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="СИМУЛЯТОР:" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,7,0" />
+                    <TextBlock Text="СИМУЛЯТОР:" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,7,0" />
                     <ComboBox x:Name="CatalogSimGpuCombo" Width="205" FontSize="12" Margin="0,0,6,0" SelectionChanged="CatalogSim_Changed" x:FieldModifier="internal" />
                     <ComboBox x:Name="CatalogSimRamCombo" Width="88" FontSize="12" FontFamily="{StaticResource MonoFontFamily}" SelectedIndex="0" SelectionChanged="CatalogSim_Changed" x:FieldModifier="internal">
                         <ComboBoxItem Content="Авто RAM" Tag="0" />
@@ -33,10 +33,10 @@
         </Border>
 
         <!-- Sharp Architectural Section Tabs + Sort Control -->
-        <Border Grid.Row="1" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,9" Margin="0,0,0,10">
+        <Border Grid.Row="1" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,9" Margin="0,0,0,10">
             <DockPanel>
                 <StackPanel x:Name="CatalogSortPanel" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,2" x:FieldModifier="internal">
-                    <TextBlock Text="СОРТИРОВКА:" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBlock Text="СОРТИРОВКА:" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,6,0" />
                     <ComboBox x:Name="CatalogSortCombo" Width="190" FontSize="11.5" SelectedIndex="0" SelectionChanged="CatalogSortCombo_Changed" x:FieldModifier="internal">
                         <ComboBoxItem Content="Рекомендуемые (MoE + размер)" Tag="auto" />
                         <ComboBoxItem Content="Размер: большие → малые" Tag="size_desc" />
@@ -64,7 +64,7 @@
             </Grid.RowDefinitions>
 
             <WrapPanel x:Name="CatalogTextFilterBar" Grid.Row="0" Margin="0,0,0,8" x:FieldModifier="internal">
-                <TextBlock Text="ФИЛЬТР LLM:" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,7,2" />
+                <TextBlock Text="ФИЛЬТР LLM:" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,7,2" />
                 <Button x:Name="CatFilterAllBtn" Content="Все LLM" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="11.5" Margin="0,0,5,2" Tag="all" Click="CatalogTextFilterBtn_Click" x:FieldModifier="internal" />
                 <Button x:Name="CatFilterAssistantBtn" Content="Для ассистента (Alt+Space)" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Margin="0,0,5,2" Tag="assistant" Click="CatalogTextFilterBtn_Click" x:FieldModifier="internal" />
                 <Button x:Name="CatFilterVisionBtn" Content="Только Vision (экран / фото)" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Margin="0,0,5,2" Tag="vision" Click="CatalogTextFilterBtn_Click" x:FieldModifier="internal" />
@@ -84,7 +84,7 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <WrapPanel Grid.Row="0" Margin="0,0,0,8">
-                <TextBlock Text="СЕРИЯ GPU:" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBlock Text="СЕРИЯ GPU:" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <ComboBox x:Name="WikiSeriesCombo" Width="195" FontSize="12" SelectedIndex="0" SelectionChanged="WikiSeriesCombo_Changed" x:FieldModifier="internal">
                     <ComboBoxItem Content="Все серии (GTX 10 → RTX 50)" Tag="all" />
                     <ComboBoxItem Content="GTX 10 (Pascal)" Tag="10" />
@@ -94,16 +94,16 @@
                     <ComboBoxItem Content="RTX 50 (Blackwell)" Tag="50" />
                 </ComboBox>
             </WrapPanel>
-            <DataGrid x:Name="GpuWikiGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" Background="{StaticResource Surface1Brush}" Foreground="{StaticResource TextPrimaryBrush}" RowBackground="#0E0E11" AlternatingRowBackground="#131317" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#202026" HeadersVisibility="Column" FontSize="12" RowHeaderWidth="0" CanUserAddRows="False" CanUserDeleteRows="False" x:FieldModifier="internal">
+            <DataGrid x:Name="GpuWikiGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" Background="{DynamicResource Surface1Brush}" Foreground="{DynamicResource TextPrimaryBrush}" RowBackground="{DynamicResource WellBrush}" AlternatingRowBackground="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource BorderSubtleBrush}" HeadersVisibility="Column" FontSize="12" RowHeaderWidth="0" CanUserAddRows="False" CanUserDeleteRows="False" x:FieldModifier="internal">
                 <DataGrid.ColumnHeaderStyle>
                     <Style TargetType="DataGridColumnHeader">
-                        <Setter Property="Background" Value="#16161B" />
-                        <Setter Property="Foreground" Value="#8E8E98" />
+                        <Setter Property="Background" Value="{DynamicResource Surface2Brush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
                         <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
                         <Setter Property="FontSize" Value="11" />
                         <Setter Property="FontWeight" Value="SemiBold" />
                         <Setter Property="Padding" Value="9,7" />
-                        <Setter Property="BorderBrush" Value="#282830" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
                         <Setter Property="BorderThickness" Value="0,0,0,1" />
                     </Style>
                 </DataGrid.ColumnHeaderStyle>
@@ -115,9 +115,9 @@
                     <DataGridTextColumn Header="ОПТИМАЛЬНЫЕ МОДЕЛИ" Binding="{Binding SummaryRu}" Width="*" />
                 </DataGrid.Columns>
             </DataGrid>
-            <Border Grid.Row="2" Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="11,8" Margin="0,8,0,0">
-                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}">
-                    <Run FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource AccentBrush}" Text="ПАМЯТЬ: " />
+            <Border Grid.Row="2" Background="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="11,8" Margin="0,8,0,0">
+                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}">
+                    <Run FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource AccentBrush}" Text="ПАМЯТЬ: " />
                     <Run Text="16 ГБ RAM — модели целиком в VRAM · 32 ГБ RAM — оптимум для DynamicVRAM (Wan 2.2 FP8, LTX-2.5) и 35B MoE · 64+ ГБ RAM — мгновенный кэш без подкачки с SSD." />
                 </TextBlock>
             </Border>
@@ -171,7 +171,7 @@
                         </StackPanel>
                     </Button>
                 </WrapPanel>
-                <TextBlock x:Name="HfModeHintText" Text="Фильтр готовых GGUF весов" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
+                <TextBlock x:Name="HfModeHintText" Text="Фильтр готовых GGUF весов" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
             </DockPanel>
 
             <DockPanel Grid.Row="1" Margin="0,0,0,6">
@@ -179,11 +179,11 @@
                     <Button x:Name="HfTopPopularBtn" Content="★ Топ под мой ПК" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0" Padding="13,6" ToolTip="Показать самые популярные модели с Hugging Face, которые запустятся на твоём железе" Click="HfTopPopularBtn_Click" x:FieldModifier="internal" />
                     <Button x:Name="HfSearchBtn" Content="Найти на HF" Style="{StaticResource SuccessButton}" Padding="15,6" Click="HfSearchBtn_Click" x:FieldModifier="internal" />
                 </StackPanel>
-                <TextBox x:Name="HfSearchQueryBox" Height="32" VerticalContentAlignment="Center" Background="{StaticResource WellBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderDefaultBrush}" Padding="10,0" FontSize="13" FontFamily="{StaticResource MonoFontFamily}" Text="Qwen3-Next-80B-A3B" PreviewKeyDown="HfSearchQueryBox_PreviewKeyDown" x:FieldModifier="internal" />
+                <TextBox x:Name="HfSearchQueryBox" Height="32" VerticalContentAlignment="Center" Background="{DynamicResource WellBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" Padding="10,0" FontSize="13" FontFamily="{StaticResource MonoFontFamily}" Text="Qwen3-Next-80B-A3B" PreviewKeyDown="HfSearchQueryBox_PreviewKeyDown" x:FieldModifier="internal" />
             </DockPanel>
 
             <WrapPanel Grid.Row="2" Margin="0,0,0,8">
-                <TextBlock Text="БЫСТРО:" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,2" />
+                <TextBlock Text="БЫСТРО:" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,2" />
                 <Button Content="Qwen3-Next-80B-A3B" Style="{StaticResource DarkButton}" Padding="8,3" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Margin="0,0,5,2" Click="HfQuickChip_Click" />
                 <Button Content="Qwen3.8-27B" Style="{StaticResource DarkButton}" Padding="8,3" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Margin="0,0,5,2" Click="HfQuickChip_Click" />
                 <Button Content="Qwen3-32B" Style="{StaticResource DarkButton}" Padding="8,3" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Margin="0,0,5,2" Click="HfQuickChip_Click" />
@@ -198,26 +198,26 @@
                     <ColumnDefinition Width="54*" />
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,6,0">
+                <Border Grid.Column="0" Background="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,6,0">
                     <DockPanel>
-                        <TextBlock x:Name="HfReposHeaderText" Text="01 · РЕПОЗИТОРИЙ" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" DockPanel.Dock="Top" Margin="0,0,0,6" x:FieldModifier="internal" />
-                        <ListBox x:Name="HfReposList" Background="{StaticResource WellBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" HorizontalContentAlignment="Stretch" ScrollViewer.CanContentScroll="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="HfReposList_SelectionChanged" x:FieldModifier="internal" />
+                        <TextBlock x:Name="HfReposHeaderText" Text="01 · РЕПОЗИТОРИЙ" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" DockPanel.Dock="Top" Margin="0,0,0,6" x:FieldModifier="internal" />
+                        <ListBox x:Name="HfReposList" Background="{DynamicResource WellBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" HorizontalContentAlignment="Stretch" ScrollViewer.CanContentScroll="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="HfReposList_SelectionChanged" x:FieldModifier="internal" />
                     </DockPanel>
                 </Border>
 
-                <Border Grid.Column="1" Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="6,0,0,0">
+                <Border Grid.Column="1" Background="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="6,0,0,0">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
-                                <CheckBox x:Name="HfOnlyFitCheck" Content="По памяти GPU" IsChecked="False" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Checked="HfOnlyFitCheck_Changed" Unchecked="HfOnlyFitCheck_Changed" x:FieldModifier="internal" />
+                                <CheckBox x:Name="HfOnlyFitCheck" Content="По памяти GPU" IsChecked="False" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Checked="HfOnlyFitCheck_Changed" Unchecked="HfOnlyFitCheck_Changed" x:FieldModifier="internal" />
                                 <Button x:Name="HfOpenRepoWebBtn" Content="HF ↗" Style="{StaticResource DarkButton}" Padding="8,2" FontSize="11" Visibility="Collapsed" Click="HfOpenRepoWebBtn_Click" x:FieldModifier="internal" />
                             </StackPanel>
-                            <TextBlock x:Name="HfFilesHeaderText" Text="02 · ФАЙЛЫ И КВАНТОВАНИЕ" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
+                            <TextBlock x:Name="HfFilesHeaderText" Text="02 · ФАЙЛЫ И КВАНТОВАНИЕ" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
                         </DockPanel>
 
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
-                            <Border x:Name="HfSelectedFileHintBorder" Visibility="Collapsed" Background="#0E0E12" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="9,6" Margin="0,0,0,7" x:FieldModifier="internal">
-                                <TextBlock x:Name="HfSelectedFileHintText" Text="—" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" x:FieldModifier="internal" />
+                            <Border x:Name="HfSelectedFileHintBorder" Visibility="Collapsed" Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="9,6" Margin="0,0,0,7" x:FieldModifier="internal">
+                                <TextBlock x:Name="HfSelectedFileHintText" Text="—" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" x:FieldModifier="internal" />
                             </Border>
                             <DockPanel>
                                 <ComboBox x:Name="HfTargetFolderCombo" Width="178" FontSize="12" SelectedIndex="0" DockPanel.Dock="Left" x:FieldModifier="internal">
@@ -232,7 +232,7 @@
                             </DockPanel>
                         </StackPanel>
 
-                        <ListBox x:Name="HfFilesList" Background="{StaticResource WellBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" HorizontalContentAlignment="Stretch" ScrollViewer.CanContentScroll="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="HfFilesList_SelectionChanged" x:FieldModifier="internal" />
+                        <ListBox x:Name="HfFilesList" Background="{DynamicResource WellBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" HorizontalContentAlignment="Stretch" ScrollViewer.CanContentScroll="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="HfFilesList_SelectionChanged" x:FieldModifier="internal" />
                     </DockPanel>
                 </Border>
             </Grid>
@@ -245,23 +245,23 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <DockPanel Grid.Row="0" Margin="0,0,0,9">
-                <TextBlock x:Name="ModelsSummaryText" Text="Загрузка..." FontSize="12" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" x:FieldModifier="internal" />
+                <TextBlock x:Name="ModelsSummaryText" Text="Загрузка..." FontSize="12" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" x:FieldModifier="internal" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="Показать в папке" Style="{StaticResource DarkButton}" Click="OpenSelectedModelFolderBtn_Click" Margin="0,0,6,0" />
                     <Button Content="Удалить файл" Style="{StaticResource DangerButton}" Click="DeleteSelectedModelBtn_Click" Margin="0,0,6,0" />
                     <Button Content="Обновить" Style="{StaticResource DarkButton}" Click="RefreshModelsBtn_Click" />
                 </StackPanel>
             </DockPanel>
-            <DataGrid x:Name="ModelsGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" Background="{StaticResource Surface1Brush}" Foreground="{StaticResource TextPrimaryBrush}" RowBackground="#0E0E11" AlternatingRowBackground="#131317" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#202026" HeadersVisibility="Column" FontSize="12.5" RowHeaderWidth="0" CanUserAddRows="False" CanUserDeleteRows="False" x:FieldModifier="internal">
+            <DataGrid x:Name="ModelsGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" Background="{DynamicResource Surface1Brush}" Foreground="{DynamicResource TextPrimaryBrush}" RowBackground="{DynamicResource WellBrush}" AlternatingRowBackground="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource BorderSubtleBrush}" HeadersVisibility="Column" FontSize="12.5" RowHeaderWidth="0" CanUserAddRows="False" CanUserDeleteRows="False" x:FieldModifier="internal">
                 <DataGrid.ColumnHeaderStyle>
                     <Style TargetType="DataGridColumnHeader">
-                        <Setter Property="Background" Value="#16161B" />
-                        <Setter Property="Foreground" Value="#8E8E98" />
+                        <Setter Property="Background" Value="{DynamicResource Surface2Brush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
                         <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
                         <Setter Property="FontSize" Value="11" />
                         <Setter Property="FontWeight" Value="SemiBold" />
                         <Setter Property="Padding" Value="10,7" />
-                        <Setter Property="BorderBrush" Value="#282830" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
                         <Setter Property="BorderThickness" Value="0,0,0,1" />
                     </Style>
                 </DataGrid.ColumnHeaderStyle>

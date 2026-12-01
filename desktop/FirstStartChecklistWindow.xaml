@@ -5,8 +5,8 @@
         Icon="pack://application:,,,/Assets/app.ico"
         Width="740" Height="610" MinWidth="620" MinHeight="480"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource BgCanvasBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{DynamicResource BgCanvasBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFontFamily}"
         PreviewKeyDown="Window_PreviewKeyDown">
 
@@ -18,14 +18,14 @@
         </Grid.RowDefinitions>
 
         <!-- Row 0: Header -->
-        <Border Grid.Row="0" Background="#0E0E11" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="18,14">
+        <Border Grid.Row="0" Background="#0E0E11" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="18,14">
             <DockPanel>
-                <Border DockPanel.Dock="Right" Background="#18181C" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10,5" VerticalAlignment="Center">
-                    <TextBlock x:Name="ReadinessSummaryBadge" Text="Проверка..." FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
+                <Border DockPanel.Dock="Right" Background="#18181C" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10,5" VerticalAlignment="Center">
+                    <TextBlock x:Name="ReadinessSummaryBadge" Text="Проверка..." FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                 </Border>
                 <StackPanel Margin="0,0,14,0">
-                    <TextBlock Text="ПЕРВЫЙ ЗАПУСК · ЧТО УСТАНОВИТЬ ДЛЯ ФУНКЦИЙ ХАБА" FontSize="12" FontWeight="Bold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" />
-                    <TextBlock x:Name="HwLineText" Text="Каждая функция работает 100% локально — установи только то, чем планируешь пользоваться." FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock Text="ПЕРВЫЙ ЗАПУСК · ЧТО УСТАНОВИТЬ ДЛЯ ФУНКЦИЙ ХАБА" FontSize="12" FontWeight="Bold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock x:Name="HwLineText" Text="Каждая функция работает 100% локально — установи только то, чем планируешь пользоваться." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -36,7 +36,7 @@
         </ScrollViewer>
 
         <!-- Row 2: Footer -->
-        <Border Grid.Row="2" Background="#0E0E11" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="18,11">
+        <Border Grid.Row="2" Background="#0E0E11" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="18,11">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                     <Button Content="Обновить статусы" Style="{StaticResource DarkButton}" Padding="11,5" FontSize="12" Margin="0,0,8,0" Click="RefreshBtn_Click" />
@@ -45,9 +45,9 @@
 
                 <StackPanel VerticalAlignment="Center">
                     <CheckBox x:Name="ShowOnStartupCheck" Content="Напоминать при запуске, если базовые модули (LLM / Whisper) не установлены"
-                              Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"
+                              Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
                               Checked="ShowOnStartupCheck_Changed" Unchecked="ShowOnStartupCheck_Changed" />
-                    <TextBlock x:Name="LiveStatusText" Text="Открыть этот экран позже можно в любой момент через «Система → Модули старта»." FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0" />
+                    <TextBlock x:Name="LiveStatusText" Text="Открыть этот экран позже можно в любой момент через «Система → Модули старта»." FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" />
                 </StackPanel>
             </DockPanel>
         </Border>

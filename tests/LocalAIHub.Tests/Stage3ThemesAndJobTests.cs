@@ -66,6 +66,44 @@ public sealed class Stage3ThemesAndJobTests
     }
 
     [Fact]
+    public void DesktopXaml_UsesDynamicResourceForAllThemeBrushes()
+    {
+        // Locate desktop folder from either workspace layout (LocalAIHub) or monorepo layout (desktop)
+        string dir = AppContext.BaseDirectory;
+        string? desktopDir = null;
+        for (int i = 0; i < 8 && !string.IsNullOrEmpty(dir); i++)
+        {
+            string candidate1 = Path.Combine(dir, "LocalAIHub");
+            string candidate2 = Path.Combine(dir, "desktop");
+            if (File.Exists(Path.Combine(candidate1, "App.xaml"))) { desktopDir = candidate1; break; }
+            if (File.Exists(Path.Combine(candidate2, "App.xaml"))) { desktopDir = candidate2; break; }
+            dir = Directory.GetParent(dir)?.FullName ?? "";
+        }
+
+        Assert.NotNull(desktopDir);
+        Assert.True(File.Exists(Path.Combine(desktopDir!, "Themes", "ThemeBrushes.xaml")));
+
+        var staticBrushRegex = new Regex(@"\{StaticResource\s+([A-Za-z0-9_]+Brush|BorderBrushDark)\}", RegexOptions.Compiled);
+        var offenders = new List<string>();
+
+        foreach (string xaml in Directory.EnumerateFiles(desktopDir!, "*.xaml", SearchOption.AllDirectories))
+        {
+            if (xaml.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || xaml.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || xaml.Contains($"{Path.DirectorySeparatorChar}Installer{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || xaml.Contains($"{Path.DirectorySeparatorChar}dist{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string content = File.ReadAllText(xaml);
+            var matches = staticBrushRegex.Matches(content);
+            if (matches.Count > 0)
+                offenders.Add($"{Path.GetFileName(xaml)} ({matches.Count}: {matches[0].Value})");
+        }
+
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
     public void ProcessJobGuard_EnablesCleanlyOnWindows()
     {
         if (OperatingSystem.IsWindows())

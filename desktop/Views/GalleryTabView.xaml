@@ -9,7 +9,7 @@
         </Grid.RowDefinitions>
 
         <!-- Row 0: Architectural Filter Strip + Search + Sort -->
-        <Border Grid.Row="0" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,9" Margin="0,0,0,9">
+        <Border Grid.Row="0" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,9" Margin="0,0,0,9">
             <DockPanel>
                 <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
                     <Button x:Name="GalleryFilterAllBtn" Content="Все файлы" Style="{StaticResource PrimaryButton}" Padding="11,5" FontSize="12" Margin="0,0,5,0" Click="GalleryFilterBtn_Click" Tag="all" x:FieldModifier="internal" />
@@ -40,7 +40,7 @@
                 </WrapPanel>
 
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <TextBox x:Name="GallerySearchBox" Width="175" Height="28" VerticalContentAlignment="Center" Background="{StaticResource WellBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderDefaultBrush}" Padding="8,0" FontSize="12" Margin="0,0,6,0" ToolTip="Фильтр по имени файла или папке" TextChanged="GallerySearchBox_TextChanged" x:FieldModifier="internal" />
+                    <TextBox x:Name="GallerySearchBox" Width="175" Height="28" VerticalContentAlignment="Center" Background="{DynamicResource WellBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" Padding="8,0" FontSize="12" Margin="0,0,6,0" ToolTip="Фильтр по имени файла или папке" TextChanged="GallerySearchBox_TextChanged" x:FieldModifier="internal" />
                     <ComboBox x:Name="GallerySortCombo" Width="140" Height="28" FontSize="12" SelectedIndex="0" Margin="0,0,6,0" SelectionChanged="GallerySortCombo_Changed" x:FieldModifier="internal">
                         <ComboBoxItem Content="Сначала новые" Tag="newest" />
                         <ComboBoxItem Content="Сначала старые" Tag="oldest" />
@@ -55,9 +55,9 @@
         </Border>
 
         <!-- Row 1: Batch Selection Bar -->
-        <Border Grid.Row="1" Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="5" Padding="11,7" Margin="0,0,0,10">
+        <Border Grid.Row="1" Background="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="5" Padding="11,7" Margin="0,0,0,10">
             <DockPanel>
-                <TextBlock x:Name="GalleryStatsText" Text="Сканирование..." FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0" x:FieldModifier="internal" />
+                <TextBlock x:Name="GalleryStatsText" Text="Сканирование..." FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0" x:FieldModifier="internal" />
                 <WrapPanel VerticalAlignment="Center">
                     <Button x:Name="GallerySelectAllBtn" Content="Выбрать все" Style="{StaticResource DarkButton}" Padding="9,4" FontSize="11.5" Margin="0,0,5,0" Click="GallerySelectAllBtn_Click" x:FieldModifier="internal" />
                     <Button x:Name="GallerySelectTrashBtn" Content="Кроме избранных" Style="{StaticResource DarkButton}" Padding="9,4" FontSize="11.5" Margin="0,0,5,0" Click="GallerySelectTrashBtn_Click" x:FieldModifier="internal" />
@@ -75,7 +75,7 @@
                 <ColumnDefinition Width="45*" MinWidth="360" />
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="#09090B" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,12,0">
+            <Border Grid.Column="0" Background="#09090B" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,12,0">
                 <ScrollViewer x:Name="GalleryScroll" VerticalScrollBarVisibility="Auto" x:FieldModifier="internal">
                     <StackPanel>
                         <WrapPanel x:Name="GalleryItemsPanel" x:FieldModifier="internal" />
@@ -84,7 +84,7 @@
                 </ScrollViewer>
             </Border>
 
-            <Border Grid.Column="1" Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="5" Padding="13">
+            <Border Grid.Column="1" Background="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="5" Padding="13">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -94,26 +94,26 @@
                     </Grid.RowDefinitions>
 
                     <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                        <TextBlock Text="ИНСПЕКТОР · ←/→ · F · DEL" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="ИНСПЕКТОР · ←/→ · F · DEL" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                             <Button Content="←" Style="{StaticResource DarkButton}" Padding="9,3" FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Margin="0,0,4,0" Click="GalleryPrevBtn_Click" />
                             <Button Content="→" Style="{StaticResource DarkButton}" Padding="9,3" FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Click="GalleryNextBtn_Click" />
                         </StackPanel>
                     </DockPanel>
 
-                    <Border Grid.Row="1" Background="#070708" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+                    <Border Grid.Row="1" Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
                         <Grid>
                             <Image x:Name="GalleryPreviewImage" Stretch="Uniform" Visibility="Collapsed" Cursor="Hand" MouseLeftButtonUp="GalleryPreviewImage_Click" ToolTip="Открыть на весь экран" x:FieldModifier="internal" />
                             <MediaElement x:Name="GalleryVideoPlayer" LoadedBehavior="Manual" UnloadedBehavior="Manual" Stretch="Uniform" Visibility="Collapsed" MediaEnded="GalleryVideoPlayer_MediaEnded" x:FieldModifier="internal" />
-                            <TextBlock x:Name="GalleryPreviewPlaceholder" Text="ВЫБЕРИТЕ ОБЪЕКТ СЛЕВА" TextAlignment="Center" FontFamily="{StaticResource MonoFontFamily}" Foreground="#52525C" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Center" x:FieldModifier="internal" />
+                            <TextBlock x:Name="GalleryPreviewPlaceholder" Text="ВЫБЕРИТЕ ОБЪЕКТ СЛЕВА" TextAlignment="Center" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Center" x:FieldModifier="internal" />
                         </Grid>
                     </Border>
 
                     <StackPanel Grid.Row="2" Margin="0,8,0,8">
-                        <TextBlock x:Name="GalleryMetaTitleText" Text="Файл не выбран" FontSize="12.5" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
-                        <TextBlock x:Name="GalleryMetaSubText" Text="—" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" x:FieldModifier="internal" />
-                        <Border x:Name="GalleryMetaPromptBorder" Visibility="Collapsed" Background="#0A0A0C" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,5,0,0" x:FieldModifier="internal">
-                            <TextBlock x:Name="GalleryMetaPromptText" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" MaxHeight="62" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
+                        <TextBlock x:Name="GalleryMetaTitleText" Text="Файл не выбран" FontSize="12.5" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
+                        <TextBlock x:Name="GalleryMetaSubText" Text="—" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" x:FieldModifier="internal" />
+                        <Border x:Name="GalleryMetaPromptBorder" Visibility="Collapsed" Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,5,0,0" x:FieldModifier="internal">
+                            <TextBlock x:Name="GalleryMetaPromptText" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" MaxHeight="62" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
                         </Border>
                     </StackPanel>
 

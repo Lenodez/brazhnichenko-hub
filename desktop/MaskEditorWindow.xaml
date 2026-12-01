@@ -4,8 +4,8 @@
         Title="Редактор маски (Inpainting) — Brazhnichenko Hub"
         Width="980" Height="740" MinWidth="720" MinHeight="520"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource BgCanvasBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{DynamicResource BgCanvasBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFontFamily}"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Grid Margin="14">
@@ -15,7 +15,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource BorderDefaultBrush}"
+        <Border Grid.Row="0" Background="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}"
                 BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,10">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
@@ -32,7 +32,7 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="BrushToolBtn" Style="{StaticResource PrimaryButton}" Padding="11,5" Margin="0,0,6,0" Click="BrushToolBtn_Click">
                         <StackPanel Orientation="Horizontal">
-                            <Path Style="{StaticResource UiIcon14}" Data="{StaticResource IconBrush}" Margin="0,0,5,0"/>
+                            <Path Style="{StaticResource UiIcon14}" Data="{DynamicResource IconBrush}" Margin="0,0,5,0"/>
                             <TextBlock Text="Кисть" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
@@ -43,15 +43,15 @@
                         </StackPanel>
                     </Button>
 
-                    <TextBlock Text="РАЗМЕР:" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="РАЗМЕР:" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <Slider x:Name="BrushSizeSlider" Width="130" Minimum="8" Maximum="120" Value="42" VerticalAlignment="Center" ValueChanged="BrushSizeSlider_ValueChanged"/>
                     <TextBlock x:Name="BrushSizeText" Text="42 px" Width="44" FontSize="12" FontFamily="{StaticResource MonoFontFamily}"
-                               Typography.NumeralAlignment="Tabular" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                               Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
 
-        <Border Grid.Row="1" Background="#070708" BorderBrush="{StaticResource BorderDefaultBrush}"
+        <Border Grid.Row="1" Background="#070708" BorderBrush="{DynamicResource BorderDefaultBrush}"
                 BorderThickness="1" CornerRadius="5" Padding="10">
             <Viewbox Stretch="Uniform">
                 <Grid x:Name="PaintSurface"
@@ -76,7 +76,7 @@
                 </Button>
             </StackPanel>
             <TextBlock Text="Закрасьте кистью область для локальной перерисовки. Остальная часть кадра останется нетронутой."
-                       FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                       FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </DockPanel>
     </Grid>
 </Window>

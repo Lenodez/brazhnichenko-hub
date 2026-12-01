@@ -6,8 +6,8 @@
         Icon="pack://application:,,,/Assets/app.ico"
         Width="1240" Height="800" MinWidth="960" MinHeight="640"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource BgCanvasBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{DynamicResource BgCanvasBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFontFamily}"
         PreviewKeyDown="Window_PreviewKeyDown">
 
@@ -23,21 +23,21 @@
         <!-- ================================================================ -->
         <!-- ROW 0: SLIM INSTRUMENT HEADER + OPTIONAL AUTO-UPDATE STRIP       -->
         <!-- ================================================================ -->
-        <StackPanel Grid.Row="0" Background="{StaticResource HeaderBgBrush}">
-            <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,8">
+        <StackPanel Grid.Row="0" Background="{DynamicResource HeaderBgBrush}">
+            <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,8">
                 <DockPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
                         <Image Source="pack://application:,,,/Assets/app.png" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,10,0" VerticalAlignment="Center" />
-                        <TextBlock Text="BRAZHNICHENKO HUB" FontSize="13.5" FontWeight="Bold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                        <Border Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="AppVersionBadgeText" Text="v5.5 • LOCAL WORKSTATION" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" />
+                        <TextBlock Text="BRAZHNICHENKO HUB" FontSize="13.5" FontWeight="Bold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                        <Border Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="AppVersionBadgeText" Text="v5.6 • LOCAL WORKSTATION" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
                         </Border>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button x:Name="ThemePickerBtn" Style="{StaticResource DarkButton}" Padding="9,5" Margin="0,0,6,0" ToolTip="Переключить тему интерфейса (клик — выбрать из 4 тем, Ctrl+Shift+T — переключить по кругу)" Click="ThemePickerBtn_Click">
                             <StackPanel Orientation="Horizontal">
-                                <Ellipse x:Name="ThemeSwatchDot" Width="8" Height="8" Fill="{StaticResource AccentBrush}" Stroke="{StaticResource BorderHoverBrush}" StrokeThickness="1" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <Ellipse x:Name="ThemeSwatchDot" Width="8" Height="8" Fill="{DynamicResource AccentBrush}" Stroke="{DynamicResource BorderHoverBrush}" StrokeThickness="1" Margin="0,0,6,0" VerticalAlignment="Center" />
                                 <TextBlock x:Name="ThemePickerText" Text="Industrial ▾" VerticalAlignment="Center" FontSize="12" />
                             </StackPanel>
                         </Button>
@@ -56,7 +56,7 @@
                         <Button x:Name="AskAiGlobalBtn" Style="{StaticResource DarkButton}" Padding="10,5" Margin="0,0,10,0" ToolTip="Открыть базу знаний и диагностику Хаба" Click="AskAiGlobalBtn_Click">
                             <TextBlock Text="Справка" VerticalAlignment="Center" FontSize="12" />
                         </Button>
-                        <CheckBox x:Name="MinimizeToTrayCheck" Content="В трей" ToolTip="Сворачивать окно в системный трей при закрытии" IsChecked="False" Foreground="{StaticResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <CheckBox x:Name="MinimizeToTrayCheck" Content="В трей" ToolTip="Сворачивать окно в системный трей при закрытии" IsChecked="False" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0" />
                         <Button x:Name="StopAllBtn" Style="{StaticResource GhostDangerButton}" Padding="10,5" ToolTip="Остановить все запущенные локальные модели и освободить VRAM" Click="StopAllBtn_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource UiIcon14}" Data="{StaticResource IconPower}" Margin="0,0,6,0" />
@@ -68,10 +68,10 @@
             </Border>
 
             <!-- Auto-Update Notification Strip -->
-            <Border x:Name="UpdateBanner" Visibility="Collapsed" Background="{StaticResource AccentTintBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="0,0,0,1" Padding="14,7">
+            <Border x:Name="UpdateBanner" Visibility="Collapsed" Background="{DynamicResource AccentTintBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,0,0,1" Padding="14,7">
                 <DockPanel>
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
-                        <ProgressBar x:Name="UpdateBannerProgress" Width="110" Height="5" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed" Background="{StaticResource WellBrush}" Foreground="{StaticResource AccentBrush}" BorderThickness="0" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ProgressBar x:Name="UpdateBannerProgress" Width="110" Height="5" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed" Background="{DynamicResource WellBrush}" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <Button x:Name="UpdateNowBannerBtn" Style="{StaticResource SuccessButton}" Padding="12,4" FontSize="12" Margin="0,0,6,0" Click="UpdateInstallNowBtn_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource UiIcon14}" Data="{StaticResource IconDownload}" Margin="0,0,6,0" />
@@ -80,7 +80,7 @@
                         </Button>
                         <Button Content="Позже" Style="{StaticResource DarkButton}" Padding="9,4" FontSize="12" Click="UpdateBannerDismissBtn_Click" />
                     </StackPanel>
-                    <TextBlock x:Name="UpdateBannerText" Text="Доступна новая версия Brazhnichenko Hub" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <TextBlock x:Name="UpdateBannerText" Text="Доступна новая версия Brazhnichenko Hub" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
         </StackPanel>
@@ -88,10 +88,10 @@
         <!-- ================================================================ -->
         <!-- ROW 1: COMPACT RACK-MOUNT HARDWARE TELEMETRY STRIP               -->
         <!-- ================================================================ -->
-        <Border Grid.Row="1" Background="{StaticResource TelemetryBgBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+        <Border Grid.Row="1" Background="{DynamicResource TelemetryBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
             <UniformGrid Columns="3">
                 <!-- GPU Module -->
-                <Border x:Name="GpuTelemetryCard" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="14,6" ToolTip="Живая телеметрия GPU (VRAM % и температура °C)">
+                <Border x:Name="GpuTelemetryCard" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="14,6" ToolTip="Живая телеметрия GPU (VRAM % и температура °C)">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -100,19 +100,19 @@
                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
                             <DockPanel Margin="0,0,0,4">
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0">
-                                    <TextBlock x:Name="VramText" Text="— / — ГБ" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                    <TextBlock Text=" · " FontSize="11" Foreground="{StaticResource TextDisabledBrush}" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="GpuExtraText" Text="—" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="VramText" Text="— / — ГБ" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text=" · " FontSize="11" Foreground="{DynamicResource TextDisabledBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="GpuExtraText" Text="—" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
-                                <TextBlock x:Name="GpuNameText" Text="GPU..." FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="GpuNameText" Text="GPU..." FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
-                            <ProgressBar x:Name="VramBar" Height="3" Minimum="0" Maximum="100" Value="0" Background="{StaticResource TrackBgBrush}" Foreground="{StaticResource AccentBrush}" BorderThickness="0" />
+                            <ProgressBar x:Name="VramBar" Height="3" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource TrackBgBrush}" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" />
                         </StackPanel>
-                        <Border Grid.Column="1" Background="{StaticResource WellBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="3" Margin="8,0,0,0" Height="22" ClipToBounds="True">
+                        <Border Grid.Column="1" Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="3" Margin="8,0,0,0" Height="22" ClipToBounds="True">
                             <Viewbox Stretch="Fill" Margin="1">
                                 <Canvas Width="64" Height="26">
-                                    <Polyline x:Name="TempSparkline" Stroke="{StaticResource TextMutedBrush}" StrokeThickness="1.3" Opacity="0.8" StrokeLineJoin="Round" />
-                                    <Polyline x:Name="VramSparkline" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.7" StrokeLineJoin="Round" />
+                                    <Polyline x:Name="TempSparkline" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.3" Opacity="0.8" StrokeLineJoin="Round" />
+                                    <Polyline x:Name="VramSparkline" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7" StrokeLineJoin="Round" />
                                 </Canvas>
                             </Viewbox>
                         </Border>
@@ -120,7 +120,7 @@
                 </Border>
 
                 <!-- RAM Module -->
-                <Border x:Name="RamTelemetryCard" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="14,6" ToolTip="Живая телеметрия системной памяти (RAM)">
+                <Border x:Name="RamTelemetryCard" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="14,6" ToolTip="Живая телеметрия системной памяти (RAM)">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -129,18 +129,18 @@
                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
                             <DockPanel Margin="0,0,0,4">
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0">
-                                    <TextBlock x:Name="RamText" Text="— / — ГБ" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                    <TextBlock Text=" · " FontSize="11" Foreground="{StaticResource TextDisabledBrush}" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="RamPctText" Text="—" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="RamText" Text="— / — ГБ" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text=" · " FontSize="11" Foreground="{DynamicResource TextDisabledBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="RamPctText" Text="—" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
-                                <TextBlock Text="SYS RAM" FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="SYS RAM" FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                             </DockPanel>
-                            <ProgressBar x:Name="RamBar" Height="3" Minimum="0" Maximum="100" Value="0" Background="{StaticResource TrackBgBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" />
+                            <ProgressBar x:Name="RamBar" Height="3" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource TrackBgBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderThickness="0" />
                         </StackPanel>
-                        <Border Grid.Column="1" Background="{StaticResource WellBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="3" Margin="8,0,0,0" Height="22" ClipToBounds="True">
+                        <Border Grid.Column="1" Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="3" Margin="8,0,0,0" Height="22" ClipToBounds="True">
                             <Viewbox Stretch="Fill" Margin="1">
                                 <Canvas Width="64" Height="26">
-                                    <Polyline x:Name="RamSparkline" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                                    <Polyline x:Name="RamSparkline" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" />
                                 </Canvas>
                             </Viewbox>
                         </Border>
@@ -152,13 +152,13 @@
                     <StackPanel VerticalAlignment="Center">
                         <DockPanel Margin="0,0,0,4">
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
-                                <TextBlock x:Name="DiskText" Text="— ГБ" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text=" · " FontSize="11" Foreground="{StaticResource TextDisabledBrush}" VerticalAlignment="Center" />
-                                <TextBlock x:Name="ModelCountBadge" Text="Модели" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="DiskText" Text="— ГБ" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text=" · " FontSize="11" Foreground="{DynamicResource TextDisabledBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="ModelCountBadge" Text="Модели" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                             </StackPanel>
-                            <TextBlock x:Name="DiskLabelText" Text="ДИСК:" FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="DiskLabelText" Text="ДИСК:" FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
-                        <ProgressBar x:Name="DiskBar" Height="3" Minimum="0" Maximum="100" Value="0" Background="{StaticResource TrackBgBrush}" Foreground="{StaticResource TextMutedBrush}" BorderThickness="0" />
+                        <ProgressBar x:Name="DiskBar" Height="3" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource TrackBgBrush}" Foreground="{DynamicResource TextMutedBrush}" BorderThickness="0" />
                     </StackPanel>
                 </Border>
             </UniformGrid>
@@ -177,15 +177,15 @@
                         </Grid.ColumnDefinitions>
 
                         <!-- Left Receding Architectural Rail -->
-                        <Border Grid.Column="0" Background="{StaticResource HeaderBgBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="6,10,6,10">
+                        <Border Grid.Column="0" Background="{DynamicResource HeaderBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="6,10,6,10">
                             <DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Text="РАЗДЕЛЫ" FontSize="10" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextDisabledBrush}" Margin="10,0,0,6" />
+                                <TextBlock DockPanel.Dock="Top" Text="РАЗДЕЛЫ" FontSize="10" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextDisabledBrush}" Margin="10,0,0,6" />
                                 <StackPanel x:Name="HeaderPanel" IsItemsHost="True" Orientation="Vertical" />
                             </DockPanel>
                         </Border>
 
                         <!-- Active Workspace Canvas -->
-                        <Border Grid.Column="1" Background="{StaticResource BgCanvasBrush}" Padding="16,12,16,12">
+                        <Border Grid.Column="1" Background="{DynamicResource BgCanvasBrush}" Padding="16,12,16,12">
                             <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" SnapsToDevicePixels="True" />
                         </Border>
                     </Grid>
@@ -194,7 +194,7 @@
 
             <TabControl.Resources>
                 <Style TargetType="TabItem">
-                    <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
                     <Setter Property="FontSize" Value="12.5" />
                     <Setter Property="FontWeight" Value="SemiBold" />
                     <Setter Property="Padding" Value="11,9" />
@@ -204,23 +204,23 @@
                             <ControlTemplate TargetType="TabItem">
                                 <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4" Margin="0,0,0,3" Padding="{TemplateBinding Padding}" Cursor="Hand" SnapsToDevicePixels="True">
                                     <Grid>
-                                        <Border x:Name="SignalBar" Width="2.5" Background="{StaticResource AccentBrush}" HorizontalAlignment="Left" Margin="-11,-9,0,-9" Visibility="Collapsed" />
+                                        <Border x:Name="SignalBar" Width="2.5" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" Margin="-11,-9,0,-9" Visibility="Collapsed" />
                                         <ContentPresenter ContentSource="Header" HorizontalAlignment="Left" VerticalAlignment="Center" />
                                     </Grid>
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource Surface1Brush}" />
-                                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface1Brush}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                     </Trigger>
                                     <Trigger Property="IsKeyboardFocused" Value="True">
-                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderFocusBrush}" />
+                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}" />
                                     </Trigger>
                                     <Trigger Property="IsSelected" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource Surface2Brush}" />
-                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2Brush}" />
+                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
                                         <Setter TargetName="SignalBar" Property="Visibility" Value="Visible" />
-                                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
@@ -304,7 +304,7 @@
         <!-- ROW 3: GLOBAL QUEUE + DOWNLOAD + GENERATION HUD                  -->
         <!-- ================================================================ -->
         <StackPanel Grid.Row="3">
-            <Border x:Name="QueueBarBorder" Visibility="Collapsed" Background="#121215" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="0,1,0,0" Padding="14,8">
+            <Border x:Name="QueueBarBorder" Visibility="Collapsed" Background="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="0,1,0,0" Padding="14,8">
                 <StackPanel>
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
@@ -313,7 +313,7 @@
                             <Button x:Name="QueueToggleListBtn" Content="Список" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Margin="0,0,6,0" Click="QueueToggleListBtn_Click" />
                             <Button x:Name="QueueClearBtn" Content="Очистить" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Click="QueueClearBtn_Click" />
                         </StackPanel>
-                        <TextBlock x:Name="QueueSummaryText" Text="ОЧЕРЕДЬ: 0" FontSize="12.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="QueueSummaryText" Text="ОЧЕРЕДЬ: 0" FontSize="12.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                     <ScrollViewer x:Name="QueueListScroll" Visibility="Collapsed" MaxHeight="140" Margin="0,7,0,0" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="QueueItemsPanel" />
@@ -321,70 +321,70 @@
                 </StackPanel>
             </Border>
 
-            <Border x:Name="CatalogDownloadCard" Visibility="Collapsed" Background="#121215" BorderBrush="{StaticResource AccentBrush}" BorderThickness="0,1,0,0" Padding="14,9">
+            <Border x:Name="CatalogDownloadCard" Visibility="Collapsed" Background="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,1,0,0" Padding="14,9">
                 <StackPanel>
                     <Grid Margin="0,0,0,5">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="CatalogDlTitleText" Grid.Column="0" Text="Загрузка..." FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                        <TextBlock x:Name="CatalogDlTitleText" Grid.Column="0" Text="Загрузка..." FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock x:Name="CatalogDlStatsText" Text="0%" FontSize="12" Foreground="{StaticResource AccentBrush}" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock x:Name="CatalogDlStatsText" Text="0%" FontSize="12" Foreground="{DynamicResource AccentBrush}" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <Button x:Name="CatalogCancelDlBtn" Content="Отменить" Style="{StaticResource DangerButton}" Padding="9,3" FontSize="11" Click="CatalogCancelDlBtn_Click" />
                         </StackPanel>
                     </Grid>
-                    <ProgressBar x:Name="CatalogDlBar" Height="4" Minimum="0" Maximum="100" Value="0" Background="#080809" Foreground="{StaticResource AccentBrush}" BorderThickness="0" />
+                    <ProgressBar x:Name="CatalogDlBar" Height="4" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource WellBrush}" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" />
                 </StackPanel>
             </Border>
 
-            <Border x:Name="GenProgressCard" Visibility="Collapsed" Background="#121215" BorderBrush="{StaticResource AccentBrush}" BorderThickness="0,1,0,0" Padding="14,10">
+            <Border x:Name="GenProgressCard" Visibility="Collapsed" Background="{DynamicResource Surface1Brush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,1,0,0" Padding="14,10">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,6">
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                            <Ellipse x:Name="GenPulseDot" Width="8" Height="8" Fill="#FF521B" Margin="0,0,8,0" VerticalAlignment="Center" />
-                            <TextBlock x:Name="GenTitleText" Text="Рендер..." FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center" />
-                            <TextBlock Text="  ·  " FontSize="12" Foreground="#52525B" VerticalAlignment="Center" />
-                            <TextBlock x:Name="GenStageText" Text="Подготовка..." FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <Ellipse x:Name="GenPulseDot" Width="8" Height="8" Fill="{DynamicResource AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="GenTitleText" Text="Рендер..." FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="  ·  " FontSize="12" Foreground="{DynamicResource TextDisabledBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="GenStageText" Text="Подготовка..." FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <TextBlock x:Name="GenPercentText" Text="0%" FontSize="14.5" FontWeight="Bold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="#FF521B" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <TextBlock x:Name="GenPercentText" Text="0%" FontSize="14.5" FontWeight="Bold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
                             <Button x:Name="CancelGenerationBtn" Content="Остановить" Style="{StaticResource DangerButton}" Padding="10,4" FontSize="12" Click="CancelGenerationBtn_Click" />
                         </StackPanel>
                     </DockPanel>
 
-                    <ProgressBar x:Name="GenProgressBar" Height="4" Minimum="0" Maximum="100" Value="0" Background="#080809" Foreground="{StaticResource AccentBrush}" BorderThickness="0" Margin="0,0,0,8" />
+                    <ProgressBar x:Name="GenProgressBar" Height="4" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource WellBrush}" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" Margin="0,0,0,8" />
 
                     <WrapPanel>
-                        <Border Background="#18181C" BorderBrush="#282830" BorderThickness="1" CornerRadius="3" Padding="8,3" Margin="0,0,6,0">
+                        <Border Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="3" Padding="8,3" Margin="0,0,6,0">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="ШАГ: " FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" />
-                                <TextBlock x:Name="GenStepText" Text="—" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="ШАГ: " FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock x:Name="GenStepText" Text="—" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" />
                             </StackPanel>
                         </Border>
-                        <Border Background="#18181C" BorderBrush="#282830" BorderThickness="1" CornerRadius="3" Padding="8,3" Margin="0,0,6,0">
+                        <Border Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="3" Padding="8,3" Margin="0,0,6,0">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="СКОРОСТЬ: " FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" />
-                                <TextBlock x:Name="GenSpeedText" Text="—" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="СКОРОСТЬ: " FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock x:Name="GenSpeedText" Text="—" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" />
                             </StackPanel>
                         </Border>
-                        <Border Background="#18181C" BorderBrush="#282830" BorderThickness="1" CornerRadius="3" Padding="8,3" Margin="0,0,6,0">
+                        <Border Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="3" Padding="8,3" Margin="0,0,6,0">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="ПРОШЛО: " FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" />
-                                <TextBlock x:Name="GenElapsedText" Text="00:00" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="ПРОШЛО: " FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock x:Name="GenElapsedText" Text="00:00" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" />
                             </StackPanel>
                         </Border>
-                        <Border Background="#18181C" BorderBrush="#282830" BorderThickness="1" CornerRadius="3" Padding="8,3" Margin="0,0,6,0">
+                        <Border Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="3" Padding="8,3" Margin="0,0,6,0">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="ОСТАЛОСЬ: " FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" />
-                                <TextBlock x:Name="GenEtaText" Text="—" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="#FF521B" />
+                                <TextBlock Text="ОСТАЛОСЬ: " FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock x:Name="GenEtaText" Text="—" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource AccentBrush}" />
                             </StackPanel>
                         </Border>
-                        <Border Background="#18181C" BorderBrush="#282830" BorderThickness="1" CornerRadius="3" Padding="8,3">
+                        <Border Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="3" Padding="8,3">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="GPU: " FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" />
-                                <TextBlock x:Name="GenGpuLiveText" Text="—" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="#34D399" />
+                                <TextBlock Text="GPU: " FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock x:Name="GenGpuLiveText" Text="—" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource SuccessBrush}" />
                             </StackPanel>
                         </Border>
                     </WrapPanel>
@@ -395,10 +395,10 @@
         <!-- ================================================================ -->
         <!-- ROW 4: SLIM TECHNICAL STATUS FOOTER                              -->
         <!-- ================================================================ -->
-        <Border Grid.Row="4" Background="{StaticResource HeaderBgBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="14,5">
+        <Border Grid.Row="4" Background="{DynamicResource HeaderBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="14,5">
             <DockPanel>
-                <TextBlock x:Name="StatusFooterText" Text="Готов к работе." FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                <TextBlock Text="LLM :18080 · ASSIST :18082 · COMFY :8188" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <TextBlock x:Name="StatusFooterText" Text="Готов к работе." FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="LLM :18080 · ASSIST :18082 · COMFY :8188" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
             </DockPanel>
         </Border>
 
@@ -417,21 +417,21 @@
                             <TextBlock Text="Закрыть (Esc)" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="ПОЛНОЭКРАННЫЙ ПРОСМОТР" FontSize="12" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="ПОЛНОЭКРАННЫЙ ПРОСМОТР" FontSize="12" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                 </DockPanel>
                 <Image x:Name="GalleryLightboxImage" Grid.Row="1" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                <Border Grid.Row="2" HorizontalAlignment="Center" Margin="0,12,0,0" Background="#E6141417" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="12,6">
-                    <TextBlock x:Name="GalleryLightboxCaption" Text="" FontSize="12" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextAlignment="Center" TextWrapping="Wrap" />
+                <Border Grid.Row="2" HorizontalAlignment="Center" Margin="0,12,0,0" Background="#E6141417" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="12,6">
+                    <TextBlock x:Name="GalleryLightboxCaption" Text="" FontSize="12" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" TextAlignment="Center" TextWrapping="Wrap" />
                 </Border>
             </Grid>
         </Border>
 
         <!-- Floating Toast Notification Overlay -->
-        <Border x:Name="ToastBanner" Grid.RowSpan="5" Panel.ZIndex="100" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,38" Background="{StaticResource PopupBgBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="4" Padding="14,8" IsHitTestVisible="False">
+        <Border x:Name="ToastBanner" Grid.RowSpan="5" Panel.ZIndex="100" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,38" Background="{DynamicResource PopupBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="4" Padding="14,8" IsHitTestVisible="False">
             <Border.Effect>
                 <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="4" Opacity="0.65" />
             </Border.Effect>
-            <TextBlock x:Name="ToastText" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" MaxWidth="420" TextWrapping="Wrap" />
+            <TextBlock x:Name="ToastText" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" MaxWidth="420" TextWrapping="Wrap" />
         </Border>
     </Grid>
 </Window>
