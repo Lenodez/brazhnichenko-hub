@@ -26,9 +26,9 @@
 
 ---
 
-## Скачать готовые сборки (`v5.4.1`)
+## Скачать готовые сборки (`v5.4.2`)
 
-Перейдите в [**Releases → Latest (`v5.4.1`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
+Перейдите в [**Releases → Latest (`v5.4.2`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
 
 | Платформа | Артефакт в Releases | Описание |
 |---|---|---|
@@ -126,12 +126,12 @@ dotnet test .\desktop\LocalAIHub.Tests\LocalAIHub.Tests.csproj
 Сборка работает напрямую на инструментах Android SDK (`aapt2`, `javac`, `d8`, `zipalign`, `apksigner`) без Gradle:
 
 ```powershell
-pwsh -ExecutionPolicy Bypass -File .\desktop\Build-Android.ps1 -Version "5.4.1"
+pwsh -ExecutionPolicy Bypass -File .\desktop\Build-Android.ps1 -Version "5.4.2"
 ```
 
 ### 3. macOS / Linux архивы
 ```powershell
-pwsh -ExecutionPolicy Bypass -File .\desktop\Build-CrossPlatform.ps1 -Version "5.4.1"
+pwsh -ExecutionPolicy Bypass -File .\desktop\Build-CrossPlatform.ps1 -Version "5.4.2"
 ```
 
 ---

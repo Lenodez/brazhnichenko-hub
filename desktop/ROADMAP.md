@@ -1,6 +1,6 @@
 # Brazhnichenko Hub — Планы развития (Roadmap)
 
-## Реализовано (`v5.0` → `v5.4.1`)
+## Реализовано (`v5.0` → `v5.4.2`)
 
 - **Единый дизайн Industrial Mono (`v5.0`):** Android, Windows WPF, macOS, Linux, нативный Setup-инсталлятор.
 - **Нативный Windows Intel Arc / AMD Vulkan (`v5.2.0`):** автодетект Vulkan GPU (включая Arc 140V 16–18 ГБ), 8 Vision-комплектов, калькулятор контекста `CTX ~...`, топ HF под текущее железо, плавный скролл тачпадом, чек-лист первого запуска.
@@ -8,7 +8,7 @@
 - **Локальный голос Sherpa-ONNX на Windows (`v5.3.0`):** `GigaAM v2 Russian` (~14× realtime на CPU) и `NVIDIA Parakeet-TDT v3` с живым микрофоном и авто-стопом по тишине.
 - **⚡ Strata MoE Engine (`v5.4.0`):** второй LLM-движок для тяжёлых MoE (`Inkling 2 Mini SQ-10/15`, `Qwen 3.8 Flash Next Coder`, `Qwen 3.6 35B-A3B`) с кэшем экспертов VRAM+RAM+SSD, DFlash 2 / MTP и Anthropic API (`/v1/messages`).
 - **Поиск в интернете 2.0 (`v5.4.1`):** Bing Search RSS + Hugging Face READMEs + GitHub API + чтение текста страниц + контекстная склейка уточнений + блок «Источники» в Чате 2.0.
-- **MCP-сервер `v5.4.1`:** 19 инструментов (Strata/llama/ComfyUI, Поиск 2.0, заметки, напоминания, голос, RAG-база знаний, Видео/Фото-истории) + справочник `docs/MCP.md`.
+- **MCP-сервер `v5.4.2`:** 19 инструментов (Strata/llama/ComfyUI, Поиск 2.0, заметки, напоминания, голос, RAG-база знаний, Видео/Фото-истории) + справочник `docs/MCP.md`.
 
 ---
 
