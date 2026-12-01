@@ -12,6 +12,7 @@ public sealed class HubConfigData
     public string StoriesRoot { get; set; } = "";
 
     // LLM tuning (0 = auto per model architecture)
+    public string LlmBackendMode { get; set; } = "auto"; // auto | strata | llama
     public int LlmCtxSize { get; set; } = 0;
     public int LlmFitTargetMiB { get; set; } = 0;
     public double LlmTemperature { get; set; } = 1.0;
@@ -185,6 +186,8 @@ public static class HubConfig
     public static string LlmRoot => Current.LlmRoot;
     public static string LlmModelsDir => Path.Combine(LlmRoot, "models");
     public static string LlmRuntimeDir => Path.Combine(LlmRoot, "runtime");
+    public static string StrataRuntimeDir => Path.Combine(LlmRuntimeDir, "strata");
+    public static string StrataDataDir => Path.Combine(LlmRoot, "strata-data");
     public static string LlmLogsDir => Path.Combine(LlmRoot, "logs");
     public static string LlmServerArgsPath => Path.Combine(LlmRoot, "server-args.json");
     public static string ActiveLlmFile => Path.Combine(LlmRoot, "active-model.txt");

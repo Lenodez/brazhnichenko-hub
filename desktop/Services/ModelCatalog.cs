@@ -29,7 +29,9 @@ public sealed record CatalogModelSpec(
     bool IsMoe = false,
     bool HasVision = false,
     bool IsAssistantRecommended = false,
-    string? ParentModelId = null
+    string? ParentModelId = null,
+    string PreferredEngine = "llama",   // "llama" | "strata" | "llama_or_strata"
+    double RamWorkingSetGB = 0          // Optional RAM+VRAM working set when SSD stores n-gram shard
 );
 
 public static class ModelCatalog
@@ -337,13 +339,81 @@ public static class ModelCatalog
             Id: "llm-qwen36-35b-moe-hauhau-q4",
             Category: "text",
             Name: "Qwen 3.6 35B-A3B MoE — HauhauCS (Q4_K_M)",
-            ShortTag: "MoE 35B (акт. 3B) • 128K контекст • Без цензуры",
-            SummaryRu: "Быстрая MoE-модель (35B всего, 3B активных): держит огромный контекст 128K и выдаёт ~35–45 tok/s даже при частичной выгрузке экспертов в 32 ГБ ОЗУ.",
+            ShortTag: "MoE 35B (акт. 3B) • 128K контекст • llama.cpp / ⚡ Strata",
+            SummaryRu: "Быстрая MoE-модель (35B всего, 3B активных): держит огромный контекст 128K и выдаёт ~35–45 tok/s даже при частичной выгрузке экспертов в 32 ГБ ОЗУ. Совместима как с llama.cpp, так и с Strata Engine (MTP + кэш экспертов).",
             WhyChooseRu: "Незаменима для больших кодовых баз, Claude Desktop и длинных диалогов (нужно 32+ ГБ RAM).",
             MinVramGB: 12, IdealVramGB: 24, MinRamGB: 32, IdealRamGB: 32,
             PrefersFp8: false, PrefersBf16: false, IsGated: false, TotalSizeGB: 19.71,
             Files: [new("HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive", "Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf", "llm_models", "Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf", 19.71)],
-            IsMoe: true
+            IsMoe: true,
+            PreferredEngine: "llama_or_strata"
+        ),
+        new(
+            Id: "llm-inkling-2-mini-strata-sq10",
+            Category: "text",
+            Name: "Inkling 2 Mini — Strata SQ-10 (⚡ 4–12 ГБ GPU + Vision)",
+            ShortTag: "⚡ STRATA • Thinking Machines MoE • 10.34 ГБ • ~20–45 tok/s даже на 8 ГБ GPU",
+            SummaryRu: "Компактная сверхскоростная сборка Inkling 2 Mini в нативном формате .strata: умный роутер экспертов между VRAM и RAM + спекулятивный декодинг DFlash 2 + встроенный Vision. Выдаёт 20–30+ tok/s даже на RTX 3070/4060 8 ГБ!",
+            WhyChooseRu: "Хит для карт 8–12 ГБ VRAM (NVIDIA RTX / AMD Radeon / Apple Silicon): в 3–4× быстрее обычного GGUF при уровне качества уровня Haiku.",
+            MinVramGB: 4, IdealVramGB: 12, MinRamGB: 16, IdealRamGB: 32,
+            PrefersFp8: false, PrefersBf16: false, IsGated: false, TotalSizeGB: 10.34,
+            Files: [
+                new("strata-engine/Inkling-2-Mini-Strata", "Inkling-2-Mini-SQ-10.strata", "llm_models", "Inkling-2-Mini-SQ-10.strata", 9.75),
+                new("strata-engine/Inkling-2-Mini-Strata", "Inkling-2-Mini-Vision-v2.strata", "llm_models", "Inkling-2-Mini-Vision-v2.strata", 0.59)
+            ],
+            IsMoe: true,
+            HasVision: true,
+            PreferredEngine: "strata"
+        ),
+        new(
+            Id: "llm-inkling-2-mini-strata-sq15",
+            Category: "text",
+            Name: "Inkling 2 Mini — Strata SQ-15 (⚡ 12–16 ГБ GPU • Флагман + Vision)",
+            ShortTag: "⚡ STRATA • Флагманское качество • 13.95 ГБ • RTX 4080/5070 Ti/5080",
+            SummaryRu: "Флагманская нативная сборка Inkling 2 Mini (.strata + Vision) для 16 ГБ видеокарт: максимальный кэш экспертов в VRAM, параллельный расчёт CPU+GPU, DFlash 2 и встроенный Anthropic/OpenAI API.",
+            WhyChooseRu: "Идеально ложится на RTX 4080 / 5070 Ti / 5080 (16 ГБ) и 24 ГБ Mac — эталонный баланс качества и скорости для чата и кодинга.",
+            MinVramGB: 8, IdealVramGB: 16, MinRamGB: 16, IdealRamGB: 32,
+            PrefersFp8: false, PrefersBf16: false, IsGated: false, TotalSizeGB: 13.95,
+            Files: [
+                new("strata-engine/Inkling-2-Mini-Strata", "Inkling-2-Mini-SQ-15.strata", "llm_models", "Inkling-2-Mini-SQ-15.strata", 13.36),
+                new("strata-engine/Inkling-2-Mini-Strata", "Inkling-2-Mini-Vision-v2.strata", "llm_models", "Inkling-2-Mini-Vision-v2.strata", 0.59)
+            ],
+            IsMoe: true,
+            HasVision: true,
+            PreferredEngine: "strata"
+        ),
+        new(
+            Id: "llm-inkling-2-mini-gsq-iq3s",
+            Category: "text",
+            Name: "Inkling 2 Mini — GSQ-RCO IQ3_S (ISTA-DASLab GGUF • ⚡ Strata)",
+            ShortTag: "⚡ STRATA • 3.50 bpw (99.2% качества) • 10.64 ГБ • Apache-2.0",
+            SummaryRu: "Высокоточное квантование GSQ-RCO от IST Austria DASLab (99.2% качества полной модели в 10.64 ГБ): работает через движок Strata Engine на 8–16 ГБ GPU с кэшем экспертов и DFlash 2.",
+            WhyChooseRu: "Открытый GGUF (Apache-2.0) с минимальной потерей точности для 12–16 ГБ GPU или 8 ГБ GPU + 32 ГБ RAM.",
+            MinVramGB: 8, IdealVramGB: 12, MinRamGB: 16, IdealRamGB: 32,
+            PrefersFp8: false, PrefersBf16: false, IsGated: false, TotalSizeGB: 10.64,
+            Files: [
+                new("ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF", "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf", "llm_models", "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf", 10.64)
+            ],
+            IsMoe: true,
+            PreferredEngine: "strata"
+        ),
+        new(
+            Id: "llm-qwen38-flash-next-coder-strata",
+            Category: "text",
+            Name: "Qwen 3.8 Flash Next Coder — IQ1_M (⚡ Strata SSD+RAM+VRAM)",
+            ShortTag: "⚡ STRATA • Серверная MoE для кода • 27.6 ГБ RAM+VRAM + 26.8 ГБ SSD",
+            SummaryRu: "Кодер-версия гигантской Qwen3.8-Flash-Next от ISTA-DASLab (256 экспертов, 10 активных): Strata держит горячих экспертов в VRAM, остальные в 32+ ГБ RAM, а n-gram таблицу 26.8 ГБ читает прямо с NVMe SSD с MTP-ускорением (~15–45 tok/s)!",
+            WhyChooseRu: "Запускает флагманскую кодер-модель серверного класса локально на 12–16 ГБ GPU + 32 ГБ RAM благодаря SSD+RAM+VRAM роутингу Strata.",
+            MinVramGB: 8, IdealVramGB: 16, MinRamGB: 32, IdealRamGB: 48,
+            PrefersFp8: false, PrefersBf16: false, IsGated: false, TotalSizeGB: 54.40,
+            Files: [
+                new("ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF", "IQ1_M/Qwen3.8-Flash-Next-GSQ-RCO-IQ1_M-00001-of-00002.gguf", "llm_models", "Qwen3.8-Flash-Next-GSQ-RCO-IQ1_M-00001-of-00002.gguf", 27.58),
+                new("ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF", "IQ1_M/Qwen3.8-Flash-Next-GSQ-RCO-IQ1_M-00002-of-00002.gguf", "llm_models", "Qwen3.8-Flash-Next-GSQ-RCO-IQ1_M-00002-of-00002.gguf", 26.82)
+            ],
+            IsMoe: true,
+            HasVision: true,
+            PreferredEngine: "strata",
+            RamWorkingSetGB: 27.6
         ),
         new(
             Id: "llm-qwen3-next-80b-instruct-q2xl",

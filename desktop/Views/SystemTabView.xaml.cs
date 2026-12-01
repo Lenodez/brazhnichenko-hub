@@ -25,6 +25,8 @@ public partial class SystemTabView : System.Windows.Controls.UserControl
     private void ImportProfileBtn_Click(object sender, RoutedEventArgs e) => Host?.ImportProfileBtn_Click(sender, e);
     private void InstallComfyBtn_Click(object sender, RoutedEventArgs e) => Host?.InstallComfyBtn_Click(sender, e);
     private void InstallLlamaBtn_Click(object sender, RoutedEventArgs e) => Host?.InstallLlamaBtn_Click(sender, e);
+    private void InstallStrataBtn_Click(object sender, RoutedEventArgs e) => Host?.InstallStrataBtn_Click(sender, e);
+    private void CfgLlmBackendModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => Host?.CfgLlmBackendModeCombo_SelectionChanged(sender, e);
     private void InstallPiperBtn_Click(object sender, RoutedEventArgs e) => Host?.InstallPiperBtn_Click(sender, e);
     private void InstallGigaAmBtn_Click(object sender, RoutedEventArgs e) => Host?.InstallGigaAmBtn_Click(sender, e);
     private void InstallParakeetBtn_Click(object sender, RoutedEventArgs e) => Host?.InstallParakeetBtn_Click(sender, e);

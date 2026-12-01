@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace LocalAIHub.Services;
@@ -13,7 +14,24 @@ public sealed record RuntimeStatusInfo(
     string LlamaExePath,
     bool ComfyInstalled,
     string ComfyRootDir,
-    string ComfyPythonPath
+    string ComfyPythonPath,
+    bool StrataInstalled = false,
+    string StrataExePath = ""
+);
+
+public sealed record StrataHardwareSupport(
+    bool Supported,
+    string BackendLabel,
+    string ReasonRu
+);
+
+public sealed record ResolvedStrataPlan(
+    string Version,
+    string PlatformKey,
+    string FileName,
+    string DownloadUrl,
+    string ExpectedSha256,
+    long SizeBytes
 );
 
 public sealed record RuntimeInstallProgress(
@@ -45,6 +63,8 @@ public sealed class RuntimeInstaller
 {
     public const string LlamaReleasesUrl = "https://github.com/ggml-org/llama.cpp/releases";
     public const string ComfyReleasesUrl = "https://github.com/Comfy-Org/ComfyUI/releases/latest";
+    public const string StrataReleasesUrl = "https://github.com/Niko1221/Strata/releases/latest";
+    public const string StrataFeedBaseUrl = "https://github.com/Niko1221/Strata/releases/latest/download";
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan ApiTimeout = TimeSpan.FromSeconds(15);
@@ -98,12 +118,144 @@ public sealed class RuntimeInstaller
         return File.Exists(mainPy) && File.Exists(py);
     }
 
+    public static bool IsStrataInstalled() => !string.IsNullOrEmpty(FindStrataExePath());
+
+    public static (string Executable, string ScriptPath) FindStrataEntrypoint()
+    {
+        var candidateRoots = new List<string> { HubConfig.StrataRuntimeDir };
+        if (OperatingSystem.IsWindows())
+        {
+            string official = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Strata", "terminal", "current");
+            candidateRoots.Add(official);
+        }
+        else
+        {
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            candidateRoots.Add(Path.Combine(home, ".local", "share", "strata", "terminal", "current"));
+        }
+
+        foreach (string root in candidateRoots)
+        {
+            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) continue;
+
+            string strataPy = Path.Combine(root, "strata.py");
+            if (OperatingSystem.IsWindows())
+            {
+                string bundledPy = Path.Combine(root, "python", "python.exe");
+                if (File.Exists(bundledPy) && File.Exists(strataPy))
+                    return (bundledPy, strataPy);
+                string cmd = Path.Combine(root, "bin", "strata.cmd");
+                if (File.Exists(cmd))
+                    return (cmd, "");
+            }
+            else
+            {
+                string bin = Path.Combine(root, "bin", "strata");
+                if (File.Exists(bin))
+                    return (bin, "");
+                string bundledPy = Path.Combine(root, "python", "bin", "python3");
+                if (File.Exists(bundledPy) && File.Exists(strataPy))
+                    return (bundledPy, strataPy);
+            }
+        }
+
+        return ("", "");
+    }
+
+    public static string FindStrataExePath()
+    {
+        var (exe, script) = FindStrataEntrypoint();
+        if (string.IsNullOrEmpty(exe)) return "";
+        return string.IsNullOrEmpty(script) ? exe : script;
+    }
+
+    public static StrataHardwareSupport EvaluateStrataHardwareSupport(
+        HardwareProfile? hw,
+        bool? isWindowsOverride = null,
+        bool? isMacOverride = null,
+        bool? isLinuxOverride = null)
+    {
+        bool isWin = isWindowsOverride ?? OperatingSystem.IsWindows();
+        bool isMac = isMacOverride ?? OperatingSystem.IsMacOS();
+        bool isLinux = isLinuxOverride ?? OperatingSystem.IsLinux();
+
+        if (isMac)
+        {
+            if (hw?.IsAppleSilicon == true || RuntimeInformation.OSArchitecture == Architecture.Arm64)
+                return new(true, "Apple Silicon Metal", "Поддерживается на Apple Silicon (M1+) через Metal.");
+            return new(false, "macOS Intel", "Strata на macOS требует Apple Silicon (M1 и новее).");
+        }
+
+        if (IsNvidiaGpu(hw))
+        {
+            string cuda = PreferCuda13(hw) ? "NVIDIA CUDA 13 (RTX 50)" : "NVIDIA CUDA 12 (RTX 20/30/40)";
+            return new(true, cuda, $"Поддерживается через {cuda}: кэш экспертов в VRAM + параллельный CPU + SSD-оффлоад.");
+        }
+
+        if (IsAmdGpu(hw))
+        {
+            return new(true, isWin ? "AMD HIP (Windows)" : "AMD HIP (Linux)", "Поддерживается через AMD HIP (Radeon RX 6000/7000/9000 и Ryzen AI Max Strix Halo).");
+        }
+
+        string gpuName = hw?.DetectedGpuName ?? "";
+        bool isIntelArc = gpuName.Contains("intel", StringComparison.OrdinalIgnoreCase)
+            || gpuName.Contains("arc", StringComparison.OrdinalIgnoreCase);
+
+        if (isLinux && isIntelArc)
+        {
+            return new(true, "Intel Arc SYCL (Linux)", "Поддерживается на Linux через Intel oneAPI SYCL.");
+        }
+
+        if (isWin && isIntelArc)
+        {
+            return new(false, "Не поддерживается (Intel Arc Windows)",
+                "У Strata пока нет Windows-движка для Intel Arc (SYCL собран только под Linux). Для этого ноутбука используй llama.cpp (Vulkan).");
+        }
+
+        return new(false, "Требуется NVIDIA RTX / AMD Radeon",
+            "Strata Engine требует совместимый GPU (NVIDIA RTX, AMD Radeon/Strix Halo, Apple Silicon или Intel Arc под Linux).");
+    }
+
+    public static ResolvedStrataPlan? ParseStrataManifest(string manifestText, string platformKey, string feedBaseUrl = StrataFeedBaseUrl)
+    {
+        if (string.IsNullOrWhiteSpace(manifestText) || string.IsNullOrWhiteSpace(platformKey))
+            return null;
+
+        foreach (string rawLine in manifestText.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            string line = rawLine.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            string[] parts = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 5) continue;
+            if (!parts[0].Equals(platformKey, StringComparison.OrdinalIgnoreCase)) continue;
+
+            string version = parts[1];
+            string fileName = parts[2];
+            string sha256 = parts[3].ToLowerInvariant();
+            long size = long.TryParse(parts[4], out long s) ? s : 0;
+            string url = $"{feedBaseUrl.TrimEnd('/')}/{fileName}";
+            return new ResolvedStrataPlan(version, platformKey, fileName, url, sha256, size);
+        }
+        return null;
+    }
+
+    public static string GetCurrentStrataPlatformKey()
+    {
+        if (OperatingSystem.IsWindows()) return "windows-x86_64";
+        if (OperatingSystem.IsMacOS()) return "macos-arm64";
+        return RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "linux-aarch64" : "linux-x86_64";
+    }
+
     public static RuntimeStatusInfo GetStatus() => new(
         IsLlamaInstalled(),
         FindLlamaExePath(),
         IsComfyInstalled(),
         HubConfig.ComfyRootDir,
-        HubConfig.VenvPythonPath
+        HubConfig.VenvPythonPath,
+        IsStrataInstalled(),
+        FindStrataExePath()
     );
 
     public static bool PreferCuda13(HardwareProfile? hw)
@@ -405,6 +557,91 @@ public sealed class RuntimeInstaller
 
         progress?.Report(new RuntimeInstallProgress($"Готово! Установлен llama.cpp {plan.TagName} ({plan.BackendLabel})", 100, totalBytes / 1048576.0, totalBytes / 1048576.0, 0));
         return $"Установлен llama.cpp {plan.TagName} ({plan.BackendLabel}) → {exe}";
+    }
+
+    public async Task<ResolvedStrataPlan> ResolveLatestStrataPlanAsync(CancellationToken ct = default)
+    {
+        string platformKey = GetCurrentStrataPlatformKey();
+        string manifestUrl = $"{StrataFeedBaseUrl}/install-manifest.txt";
+        using var resp = await _apiHttp.GetAsync(manifestUrl, ct);
+        resp.EnsureSuccessStatusCode();
+        string manifest = await resp.Content.ReadAsStringAsync(ct);
+
+        var plan = ParseStrataManifest(manifest, platformKey, StrataFeedBaseUrl);
+        if (plan is null)
+            throw new InvalidOperationException($"В манифесте Strata не найден пакет для платформы {platformKey}.");
+        return plan;
+    }
+
+    public async Task<string> InstallStrataAsync(
+        HardwareProfile? hw,
+        IProgress<RuntimeInstallProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        var support = EvaluateStrataHardwareSupport(hw);
+        if (!support.Supported)
+            throw new InvalidOperationException(support.ReasonRu);
+
+        progress?.Report(new RuntimeInstallProgress("Поиск актуального релиза Strata Engine на GitHub...", 0, 0, 0, 0));
+        var plan = await ResolveLatestStrataPlanAsync(ct);
+
+        string strataDir = HubConfig.StrataRuntimeDir;
+        Directory.CreateDirectory(strataDir);
+        Directory.CreateDirectory(HubConfig.StrataDataDir);
+        string tmpDir = Path.Combine(HubConfig.ConfigDir, "downloads", "strata");
+        Directory.CreateDirectory(tmpDir);
+
+        string archivePath = Path.Combine(tmpDir, plan.FileName);
+        long totalBytes = Math.Max(1, plan.SizeBytes);
+        string label = $"Скачивание Strata Control v{plan.Version} ({support.BackendLabel}): {plan.FileName}";
+
+        await DownloadFileWithResumeAsync(plan.DownloadUrl, archivePath, plan.SizeBytes, (done, total, speed) =>
+        {
+            double pct = Math.Clamp(done * 82.0 / Math.Max(1, total), 0, 82);
+            progress?.Report(new RuntimeInstallProgress(label, pct, done / 1048576.0, Math.Max(total, totalBytes) / 1048576.0, speed));
+        }, ct);
+
+        if (!string.IsNullOrWhiteSpace(plan.ExpectedSha256))
+        {
+            progress?.Report(new RuntimeInstallProgress("Проверка контрольной суммы SHA-256...", 86, totalBytes / 1048576.0, totalBytes / 1048576.0, 0));
+            string actualHash = await Task.Run(() =>
+            {
+                using var fs = File.OpenRead(archivePath);
+                byte[] digest = SHA256.HashData(fs);
+                return Convert.ToHexString(digest).ToLowerInvariant();
+            }, ct);
+
+            if (!actualHash.Equals(plan.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(archivePath); } catch { }
+                throw new InvalidOperationException($"SHA-256 архива Strata не совпал (ожидался {plan.ExpectedSha256[..12]}..., получен {actualHash[..12]}...). Повторите установку.");
+            }
+        }
+
+        progress?.Report(new RuntimeInstallProgress($"Распаковка {plan.FileName} в {strataDir}...", 92, totalBytes / 1048576.0, totalBytes / 1048576.0, 0));
+        if (archivePath.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) || archivePath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase))
+        {
+            await RunProcessAsync("tar", ["-xzf", archivePath, "-C", strataDir], strataDir, ct);
+        }
+        else
+        {
+            await Task.Run(() => ExtractZipFlattenSingleRoot(archivePath, strataDir), ct);
+        }
+        try { File.Delete(archivePath); } catch { }
+
+        string ep = FindStrataExePath();
+        if (string.IsNullOrEmpty(ep))
+            throw new InvalidOperationException($"Распаковка завершилась, но strata.py / strata не найден в {strataDir}.");
+
+        if (!OperatingSystem.IsWindows())
+        {
+            string bin = Path.Combine(strataDir, "bin", "strata");
+            if (File.Exists(bin))
+                try { await RunProcessAsync("chmod", ["+x", bin], strataDir, ct); } catch { }
+        }
+
+        progress?.Report(new RuntimeInstallProgress($"Готово! Установлен Strata Engine v{plan.Version} ({support.BackendLabel})", 100, totalBytes / 1048576.0, totalBytes / 1048576.0, 0));
+        return $"Установлен Strata Engine v{plan.Version} ({support.BackendLabel}) → {strataDir}. При первом запуске MoE-модели Strata автоматически скачает бинарник ядра под твою GPU.";
     }
 
     public async Task<string> InstallComfyUiAsync(

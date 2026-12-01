@@ -597,28 +597,50 @@ public static class HardwareAdvisor
         // ===================== 1. ТЕКСТОВЫЕ LLM (честное разделение VRAM vs VRAM+RAM) =====================
         if (model.Category == "text")
         {
+            // Strata-exclusive models require NVIDIA CUDA, AMD HIP, Apple Silicon Metal, or Linux Intel SYCL
+            if (model.PreferredEngine == "strata")
+            {
+                var strataSupport = RuntimeInstaller.EvaluateStrataHardwareSupport(hw);
+                if (!strataSupport.Supported)
+                {
+                    return new(
+                        ModelFitLevel.Unsupported,
+                        "□ НЕТ STRATA",
+                        strataSupport.ReasonRu,
+                        "—",
+                        ModelPlacementGroup.TooHeavy);
+                }
+            }
+
+            double effectiveMemSize = model.RamWorkingSetGB > 0 ? model.RamWorkingSetGB : model.TotalSizeGB;
             double vramUsable = Math.Max(0, vram - 1.5);
             double ramUsable = Math.Max(0, ram - 10.0); // OS + apps reserve
             double totalPool = vramUsable + ramUsable;
 
             // Case A: Fits 100% into GPU VRAM!
-            if (vram >= 4 && model.TotalSizeGB <= vramUsable)
+            if (vram >= 4 && effectiveMemSize <= vramUsable)
             {
                 // Realistic tok/s scaled by GPU memory bandwidth & model size
                 double estTok = model.IsMoe
                     ? Math.Clamp(bw / 8.5, hw.IsVulkanGpu ? 18 : 45, 130)
-                    : Math.Clamp((bw * 0.72) / Math.Max(2.2, model.TotalSizeGB), hw.IsVulkanGpu ? 10 : 18, 140);
+                    : Math.Clamp((bw * 0.72) / Math.Max(2.2, effectiveMemSize), hw.IsVulkanGpu ? 10 : 18, 140);
+                if (model.PreferredEngine == "strata")
+                    estTok = Math.Min(160, estTok * 1.25); // DFlash2 / MTP speculative decoding uplift
                 int lo = Math.Max(hw.IsVulkanGpu ? 8 : 15, (int)(estTok * 0.80));
                 int hi = Math.Max(lo + 6, (int)(estTok * 1.15));
-                string speed = hw.IsVulkanGpu ? $"~{lo}–{hi} tok/s (Vulkan)" : $"~{lo}–{hi} tok/s (100% VRAM)";
-                var (ctxTok, ctxBadge) = EstimateRecommendedContext(model.TotalSizeGB, model.IsMoe, hw, ModelPlacementGroup.FullVram);
+                string speed = model.PreferredEngine == "strata"
+                    ? $"~{lo}–{hi} tok/s (⚡ Strata)"
+                    : (hw.IsVulkanGpu ? $"~{lo}–{hi} tok/s (Vulkan)" : $"~{lo}–{hi} tok/s (100% VRAM)");
+                var (ctxTok, ctxBadge) = EstimateRecommendedContext(effectiveMemSize, model.IsMoe, hw, ModelPlacementGroup.FullVram);
 
                 return new(
                     ModelFitLevel.Ideal,
-                    hw.IsVulkanGpu ? "■ 100% VULKAN" : "■ 100% VRAM",
-                    hw.IsVulkanGpu
-                        ? $"Целиком помещается в {vram:F0} ГБ памяти Vulkan GPU (весит {model.TotalSizeGB:0.##} ГБ) — быстрый локальный отклик."
-                        : $"Целиком помещается в твои {vram:F0} ГБ VRAM (весит {model.TotalSizeGB:0.##} ГБ) — максимальная скорость и мгновенный отклик.",
+                    model.PreferredEngine == "strata" ? "■ ⚡ STRATA VRAM" : (hw.IsVulkanGpu ? "■ 100% VULKAN" : "■ 100% VRAM"),
+                    model.PreferredEngine == "strata"
+                        ? $"Помещается в {vram:F0} ГБ VRAM с движком Strata ({effectiveMemSize:0.##} ГБ) — кэш экспертов + DFlash 2 / MTP дают максимальную скорость."
+                        : (hw.IsVulkanGpu
+                            ? $"Целиком помещается в {vram:F0} ГБ памяти Vulkan GPU (весит {model.TotalSizeGB:0.##} ГБ) — быстрый локальный отклик."
+                            : $"Целиком помещается в твои {vram:F0} ГБ VRAM (весит {model.TotalSizeGB:0.##} ГБ) — максимальная скорость и мгновенный отклик."),
                     speed,
                     ModelPlacementGroup.FullVram,
                     ctxTok,
@@ -626,11 +648,30 @@ public static class HardwareAdvisor
             }
 
             // Case B: Fits into GPU VRAM + System RAM (without heavy SSD swap)
-            bool fitsVramPlusRam = vram >= 6 && model.TotalSizeGB <= totalPool + (model.IsMoe ? 2.5 : 0.0);
+            bool fitsVramPlusRam = vram >= (model.PreferredEngine == "strata" ? 4 : 6)
+                && effectiveMemSize <= totalPool + (model.IsMoe ? 3.5 : 0.0);
             if (fitsVramPlusRam)
             {
-                double inRamGb = Math.Max(1.0, model.TotalSizeGB - Math.Max(2.0, vramUsable - 1.5));
-                var (ctxTok, ctxBadge) = EstimateRecommendedContext(model.TotalSizeGB, model.IsMoe, hw, ModelPlacementGroup.VramPlusRam);
+                double inRamGb = Math.Max(1.0, effectiveMemSize - Math.Max(2.0, vramUsable - 1.5));
+                var (ctxTok, ctxBadge) = EstimateRecommendedContext(effectiveMemSize, model.IsMoe, hw, ModelPlacementGroup.VramPlusRam);
+                if (model.PreferredEngine == "strata")
+                {
+                    bool hasSsdShard = model.RamWorkingSetGB > 0 && model.TotalSizeGB > model.RamWorkingSetGB + 2.0;
+                    string speed = hasSsdShard
+                        ? "~15–42 tok/s (⚡ Strata SSD+RAM)"
+                        : (vram >= 12 ? "~30–55 tok/s (⚡ Strata)" : "~20–32 tok/s (⚡ Strata)");
+                    string ssdNote = hasSsdShard
+                        ? $" + {model.TotalSizeGB - model.RamWorkingSetGB:0.#} ГБ n-gram таблица на SSD"
+                        : "";
+                    return new(
+                        ModelFitLevel.GoodWithOffload,
+                        hasSsdShard ? "◧ ⚡ STRATA SSD+RAM" : "◧ ⚡ STRATA VRAM+RAM",
+                        $"Strata распределяет экспертов между {vram:F0} ГБ VRAM и {ram:F0} ГБ ОЗУ (~{inRamGb:F0} ГБ в RAM{ssdNote}) с параллельным CPU+GPU и DFlash 2/MTP.",
+                        speed,
+                        ModelPlacementGroup.VramPlusRam,
+                        ctxTok,
+                        ctxBadge);
+                }
                 if (model.IsMoe)
                 {
                     // MoE only activates ~3B weights per token -> surprisingly fast even with RAM offload!

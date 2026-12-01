@@ -64,6 +64,8 @@ public partial class MainWindow
         if (firstDetection)
         {
             RenderCatalogRecommendations();
+            RefreshRuntimeStatusUi();
+            UpdateLocalChatVisionBadge();
         }
     }
 
@@ -110,6 +112,7 @@ public partial class MainWindow
         if (CatFilterAllBtn is not null) CatFilterAllBtn.Style = filter == "all" ? primary : dark;
         if (CatFilterAssistantBtn is not null) CatFilterAssistantBtn.Style = filter == "assistant" ? primary : dark;
         if (CatFilterVisionBtn is not null) CatFilterVisionBtn.Style = filter == "vision" ? primary : dark;
+        if (CatFilterStrataBtn is not null) CatFilterStrataBtn.Style = filter == "strata" ? primary : dark;
         RenderCatalogRecommendations();
     }
 
@@ -163,9 +166,14 @@ public partial class MainWindow
         // Step 1 prerequisite banner when the engine runtime for this section is missing
         bool isTextSection = _activeCatalogView == "text";
         bool runtimeInstalled = isTextSection ? RuntimeInstaller.IsLlamaInstalled() : RuntimeInstaller.IsComfyInstalled();
-        if (!runtimeInstalled)
+        if (!runtimeInstalled && !(isTextSection && _activeCatalogTextFilter == "strata"))
         {
             CatalogCardsPanel.Children.Add(BuildMissingRuntimeBannerCard(isTextSection, hw));
+        }
+        if (isTextSection && _activeCatalogTextFilter == "strata" && !RuntimeInstaller.IsStrataInstalled())
+        {
+            var strataSupport = RuntimeInstaller.EvaluateStrataHardwareSupport(hw);
+            CatalogCardsPanel.Children.Add(BuildStrataBannerCard(strataSupport));
         }
 
         var items = ModelCatalog.All
@@ -174,6 +182,7 @@ public partial class MainWindow
             {
                 "assistant" => m.IsAssistantRecommended,
                 "vision" => m.HasVision,
+                "strata" => m.PreferredEngine is "strata" or "llama_or_strata",
                 _ => true
             })
             .Select(m => (Spec: m, Fit: HardwareAdvisor.EvaluateModel(m, hw), State: ModelCatalog.CheckInstallState(m)))
@@ -282,6 +291,31 @@ public partial class MainWindow
                 var top = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
                 var rightBadges = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
                 DockPanel.SetDock(rightBadges, Dock.Right);
+
+                if (spec.PreferredEngine is "strata" or "llama_or_strata")
+                {
+                    bool strataOnly = spec.PreferredEngine == "strata";
+                    rightBadges.Children.Add(new Border
+                    {
+                        Background = BrushFromHex(strataOnly ? "#2A150D" : "#18181E"),
+                        BorderBrush = BrushFromHex(strataOnly ? "#FF521B" : "#444452"),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(3),
+                        Padding = new Thickness(7, 2.5, 7, 2.5),
+                        Margin = new Thickness(0, 0, 6, 0),
+                        ToolTip = strataOnly
+                            ? "Требуется движок Strata Engine (кэш экспертов VRAM+RAM+SSD + DFlash 2 / MTP)"
+                            : "Совместимо с llama.cpp и турбо-движком ⚡ Strata Engine",
+                        Child = new TextBlock
+                        {
+                            Text = strataOnly ? "⚡ STRATA" : "llama / ⚡ Strata",
+                            FontSize = 10.5,
+                            FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                            FontWeight = FontWeights.SemiBold,
+                            Foreground = BrushFromHex(strataOnly ? "#FF7849" : "#D4D4D8")
+                        }
+                    });
+                }
 
                 if (!string.IsNullOrWhiteSpace(fit.RecommendedCtxHint))
                 {
@@ -588,6 +622,61 @@ public partial class MainWindow
         return card;
     }
 
+    private Border BuildStrataBannerCard(StrataHardwareSupport support)
+    {
+        var card = new Border
+        {
+            Background = BrushFromHex(support.Supported ? "#1E140E" : "#1F1214"),
+            BorderBrush = BrushFromHex(support.Supported ? "#FF521B" : "#F87171"),
+            BorderThickness = new Thickness(2, 1, 1, 1),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(14, 11, 14, 11),
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+
+        var dock = new DockPanel();
+        if (support.Supported)
+        {
+            var installBtn = new System.Windows.Controls.Button
+            {
+                Content = "Установить ⚡ Strata (~68 МБ)",
+                Style = (Style)FindResource("PrimaryButton"),
+                IsEnabled = !_catalogDownloading,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 0, 0, 0),
+                Padding = new Thickness(14, 7, 14, 7)
+            };
+            installBtn.Click += async (_, _) => await InstallRuntimeWithUiAsync("strata");
+            DockPanel.SetDock(installBtn, Dock.Right);
+            dock.Children.Add(installBtn);
+        }
+
+        var textStack = new StackPanel();
+        textStack.Children.Add(new TextBlock
+        {
+            Text = support.Supported
+                ? $"⚡ ШАГ 1: УСТАНОВИТЕ STRATA ENGINE ({support.BackendLabel.ToUpperInvariant()})"
+                : $"□ STRATA ENGINE НЕДОСТУПЕН НА ЭТОМ ЖЕЛЕЗЕ ({support.BackendLabel.ToUpperInvariant()})",
+            FontSize = 12,
+            FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+            FontWeight = FontWeights.SemiBold,
+            Foreground = BrushFromHex(support.Supported ? "#FF7849" : "#F87171")
+        });
+        textStack.Children.Add(new TextBlock
+        {
+            Text = support.Supported
+                ? "Strata Control (~68 МБ, MIT) добавляет кэш экспертов VRAM+RAM+SSD и спекулятивный декодинг DFlash 2/MTP для Inkling 2 Mini, Qwen 3.8 Flash Next и Qwen 3.6 MoE."
+                : support.ReasonRu,
+            FontSize = 11.5,
+            Foreground = BrushFromHex("#D4D4D8"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 3, 0, 0)
+        });
+        dock.Children.Add(textStack);
+        card.Child = dock;
+        return card;
+    }
+
     private async Task<bool> InstallRuntimeWithUiAsync(string runtimeId, bool holdDownloadLock = false)
     {
         if (!holdDownloadLock && _catalogDownloading) return false;
@@ -602,9 +691,12 @@ public partial class MainWindow
         }
 
         CatalogDownloadCard.Visibility = Visibility.Visible;
-        CatalogDlTitleText.Text = runtimeId == "llama"
-            ? "Установка движка llama.cpp..."
-            : "Установка движка ComfyUI Portable...";
+        CatalogDlTitleText.Text = runtimeId switch
+        {
+            "llama" => "Установка движка llama.cpp...",
+            "strata" => "Установка движка ⚡ Strata Engine...",
+            _ => "Установка движка ComfyUI Portable..."
+        };
         CatalogDlStatsText.Text = "Подготовка...";
         CatalogDlBar.Value = 0;
         if (acquiredLock)
@@ -626,9 +718,12 @@ public partial class MainWindow
             }));
 
             var hw = _detectedHardware ?? GetActiveCatalogHardware();
-            string summary = runtimeId == "llama"
-                ? await _runtimeInstaller.InstallLlamaCppAsync(hw, progress, _catalogDlCts!.Token)
-                : await _runtimeInstaller.InstallComfyUiAsync(hw, progress, _catalogDlCts!.Token);
+            string summary = runtimeId switch
+            {
+                "llama" => await _runtimeInstaller.InstallLlamaCppAsync(hw, progress, _catalogDlCts!.Token),
+                "strata" => await _runtimeInstaller.InstallStrataAsync(hw, progress, _catalogDlCts!.Token),
+                _ => await _runtimeInstaller.InstallComfyUiAsync(hw, progress, _catalogDlCts!.Token)
+            };
 
             StatusFooterText.Text = summary;
             RefreshRuntimeStatusUi();
@@ -644,10 +739,18 @@ public partial class MainWindow
         catch (Exception ex)
         {
             StatusFooterText.Text = $"Ошибка установки движка: {ex.Message}";
-            string manualUrl = runtimeId == "llama" ? RuntimeInstaller.LlamaReleasesUrl : RuntimeInstaller.ComfyReleasesUrl;
-            string destHint = runtimeId == "llama"
-                ? $"Распакуй оба zip-архива (llama-...-win-cuda-...-x64.zip и cudart-llama-...) в папку:\n{HubConfig.LlmRuntimeDir}"
-                : $"Скачай ComfyUI_windows_portable_nvidia.7z и распакуй в папку:\n{HubConfig.MediaRoot}";
+            string manualUrl = runtimeId switch
+            {
+                "llama" => RuntimeInstaller.LlamaReleasesUrl,
+                "strata" => RuntimeInstaller.StrataReleasesUrl,
+                _ => RuntimeInstaller.ComfyReleasesUrl
+            };
+            string destHint = runtimeId switch
+            {
+                "llama" => $"Распакуй оба zip-архива (llama-...-win-cuda-...-x64.zip и cudart-llama-...) в папку:\n{HubConfig.LlmRuntimeDir}",
+                "strata" => $"Скачай strata-control-...-windows-x86_64.zip и распакуй в папку:\n{HubConfig.StrataRuntimeDir}",
+                _ => $"Скачай ComfyUI_windows_portable_nvidia.7z и распакуй в папку:\n{HubConfig.MediaRoot}"
+            };
 
             var openSite = HubDialogWindow.Show(
                 $"Не удалось скачать движок автоматически:\n{ex.Message}\n\n" +
@@ -660,7 +763,12 @@ public partial class MainWindow
             if (openSite == MessageBoxResult.Yes)
             {
                 AiServiceManager.OpenExternal(manualUrl);
-                string openDir = runtimeId == "llama" ? HubConfig.LlmRuntimeDir : HubConfig.MediaRoot;
+                string openDir = runtimeId switch
+                {
+                    "llama" => HubConfig.LlmRuntimeDir,
+                    "strata" => HubConfig.StrataRuntimeDir,
+                    _ => HubConfig.MediaRoot
+                };
                 try { Directory.CreateDirectory(openDir); AiServiceManager.OpenExternal(openDir); } catch { }
             }
             return false;
@@ -748,13 +856,16 @@ public partial class MainWindow
         }
 
         // Proactively offer to install missing runtime together with the model!
-        bool needLlama = spec.Category == "text" && !RuntimeInstaller.IsLlamaInstalled();
+        bool needStrata = spec.Category == "text" && spec.PreferredEngine == "strata" && !RuntimeInstaller.IsStrataInstalled();
+        bool needLlama = spec.Category == "text" && spec.PreferredEngine != "strata" && !RuntimeInstaller.IsLlamaInstalled();
         bool needComfy = spec.Category is "photo" or "video" && !RuntimeInstaller.IsComfyInstalled();
         bool installRuntimeToo = false;
 
-        if (needLlama || needComfy)
+        if (needStrata || needLlama || needComfy)
         {
-            string rtName = needLlama ? "llama.cpp (NVIDIA CUDA, ~620 МБ)" : "ComfyUI Portable (NVIDIA, ~2.0 ГБ)";
+            string rtName = needStrata
+                ? "⚡ Strata Engine (Control ~68 МБ + авто-ядро GPU)"
+                : (needLlama ? "llama.cpp (NVIDIA CUDA / Vulkan)" : "ComfyUI Portable (NVIDIA, ~2.0 ГБ)");
             var choice = HubDialogWindow.Show(
                 $"Для запуска «{spec.Name}» также нужен движок {rtName}, которого пока нет на этом ПК.\n\n" +
                 $"Установить движок автоматически вместе с моделью?\n" +
@@ -783,7 +894,8 @@ public partial class MainWindow
         {
             if (installRuntimeToo)
             {
-                bool ok = await InstallRuntimeWithUiAsync(needLlama ? "llama" : "comfyui", holdDownloadLock: true);
+                string rtId = needStrata ? "strata" : (needLlama ? "llama" : "comfyui");
+                bool ok = await InstallRuntimeWithUiAsync(rtId, holdDownloadLock: true);
                 if (!ok) return;
             }
 
@@ -926,6 +1038,7 @@ public partial class MainWindow
         PopulateDesktopAssistantModelCombo();
         SelectSettingsComboByTag(CfgAssistHotkeyCombo, cfg.DesktopAssistantHotkey);
         SelectSettingsComboByTag(CfgAssistInputModeCombo, cfg.DesktopAssistantInputMode);
+        SelectSettingsComboByTag(CfgLlmBackendModeCombo, cfg.LlmBackendMode);
         if (CfgAssistEnabledCheck is not null) CfgAssistEnabledCheck.IsChecked = cfg.DesktopAssistantEnabled;
         if (CfgAssistScreenCheck is not null) CfgAssistScreenCheck.IsChecked = cfg.DesktopAssistantAutoCaptureScreen;
         if (CfgAssistWebCheck is not null) CfgAssistWebCheck.IsChecked = cfg.DesktopAssistantAutoWebSearch;
@@ -1034,13 +1147,61 @@ public partial class MainWindow
         InstallComfyBtn.Content = st.ComfyInstalled ? "Обновить ComfyUI" : "Установить ComfyUI (~2.0 ГБ)";
         InstallComfyBtn.Style = (Style)FindResource(st.ComfyInstalled ? "DarkButton" : "SuccessButton");
         InstallComfyBtn.IsEnabled = !_catalogDownloading;
+
+        if (RuntimeStrataStatusText is not null && InstallStrataBtn is not null)
+        {
+            var strataSupport = RuntimeInstaller.EvaluateStrataHardwareSupport(_detectedHardware);
+            if (!strataSupport.Supported)
+            {
+                RuntimeStrataStatusText.Text = $"○ {strataSupport.BackendLabel} — {strataSupport.ReasonRu}";
+                RuntimeStrataStatusText.Foreground = BrushFromHex("#71717A");
+                InstallStrataBtn.Content = "Недоступно на этом GPU";
+                InstallStrataBtn.Style = (Style)FindResource("DarkButton");
+                InstallStrataBtn.IsEnabled = false;
+            }
+            else if (st.StrataInstalled)
+            {
+                RuntimeStrataStatusText.Text = $"● Установлен ({strataSupport.BackendLabel}): {st.StrataExePath}";
+                RuntimeStrataStatusText.Foreground = BrushFromHex("#34D399");
+                InstallStrataBtn.Content = "Обновить Strata";
+                InstallStrataBtn.Style = (Style)FindResource("DarkButton");
+                InstallStrataBtn.IsEnabled = !_catalogDownloading;
+            }
+            else
+            {
+                RuntimeStrataStatusText.Text = $"○ Не установлен ({strataSupport.BackendLabel}) — опциональный турбо-движок MoE (~68 МБ)";
+                RuntimeStrataStatusText.Foreground = BrushFromHex("#A1A1AA");
+                InstallStrataBtn.Content = "Установить ⚡ Strata (~68 МБ)";
+                InstallStrataBtn.Style = (Style)FindResource("PrimaryButton");
+                InstallStrataBtn.IsEnabled = !_catalogDownloading;
+            }
+        }
     }
 
     internal async void InstallLlamaBtn_Click(object sender, RoutedEventArgs e) =>
         await InstallRuntimeWithUiAsync("llama");
 
+    internal async void InstallStrataBtn_Click(object sender, RoutedEventArgs e) =>
+        await InstallRuntimeWithUiAsync("strata");
+
     internal async void InstallComfyBtn_Click(object sender, RoutedEventArgs e) =>
         await InstallRuntimeWithUiAsync("comfyui");
+
+    internal void CfgLlmBackendModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        string mode = (CfgLlmBackendModeCombo?.SelectedItem as ComboBoxItem)?.Tag as string ?? "auto";
+        if (string.Equals(HubConfig.Current.LlmBackendMode, mode, StringComparison.OrdinalIgnoreCase)) return;
+        HubConfig.Current.LlmBackendMode = mode;
+        HubConfig.Save();
+        UpdateLocalChatVisionBadge();
+        StatusFooterText.Text = mode switch
+        {
+            "strata" => "Приоритет LLM: ⚡ Strata Engine (будет использоваться для Inkling 2 Mini, Qwen 3.8 Flash Next и Qwen 3.6 MoE).",
+            "llama" => "Приоритет LLM: llama.cpp (для всех .gguf моделей).",
+            _ => "Приоритет LLM: Авто (Strata для .strata/Inkling/Qwen3.8-Flash-Next, llama.cpp для остальных)."
+        };
+    }
 
     internal void RegisterAntigravityMcpBtn_Click(object sender, RoutedEventArgs e)
     {

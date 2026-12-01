@@ -67,7 +67,8 @@
                 <TextBlock Text="ФИЛЬТР LLM:" FontFamily="{StaticResource MonoFontFamily}" Foreground="{StaticResource TextMutedBrush}" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,7,2" />
                 <Button x:Name="CatFilterAllBtn" Content="Все LLM" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="11.5" Margin="0,0,5,2" Tag="all" Click="CatalogTextFilterBtn_Click" x:FieldModifier="internal" />
                 <Button x:Name="CatFilterAssistantBtn" Content="Для ассистента (Alt+Space)" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Margin="0,0,5,2" Tag="assistant" Click="CatalogTextFilterBtn_Click" x:FieldModifier="internal" />
-                <Button x:Name="CatFilterVisionBtn" Content="Только Vision (экран / фото)" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Margin="0,0,0,2" Tag="vision" Click="CatalogTextFilterBtn_Click" x:FieldModifier="internal" />
+                <Button x:Name="CatFilterVisionBtn" Content="Только Vision (экран / фото)" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Margin="0,0,5,2" Tag="vision" Click="CatalogTextFilterBtn_Click" x:FieldModifier="internal" />
+                <Button x:Name="CatFilterStrataBtn" Content="⚡ Strata MoE" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Margin="0,0,0,2" Tag="strata" Click="CatalogTextFilterBtn_Click" x:FieldModifier="internal" />
             </WrapPanel>
 
             <ScrollViewer x:Name="CatalogModelsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0" x:FieldModifier="internal">

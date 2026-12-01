@@ -235,6 +235,7 @@ public partial class MainWindow
     private System.Windows.Controls.Button CatFilterAllBtn => CatalogTabView?.CatFilterAllBtn!;
     private System.Windows.Controls.Button CatFilterAssistantBtn => CatalogTabView?.CatFilterAssistantBtn!;
     private System.Windows.Controls.Button CatFilterVisionBtn => CatalogTabView?.CatFilterVisionBtn!;
+    private System.Windows.Controls.Button CatFilterStrataBtn => CatalogTabView?.CatFilterStrataBtn!;
     private System.Windows.Controls.ScrollViewer CatalogModelsScroll => CatalogTabView?.CatalogModelsScroll!;
     private System.Windows.Controls.StackPanel CatalogCardsPanel => CatalogTabView?.CatalogCardsPanel!;
     private System.Windows.Controls.Grid CatalogWikiView => CatalogTabView?.CatalogWikiView!;
@@ -294,6 +295,9 @@ public partial class MainWindow
     private System.Windows.Controls.CheckBox CfgAutoCheckUpdatesCheck => SystemTabView?.CfgAutoCheckUpdatesCheck!;
     private System.Windows.Controls.TextBlock RuntimeLlamaStatusText => SystemTabView?.RuntimeLlamaStatusText!;
     private System.Windows.Controls.Button InstallLlamaBtn => SystemTabView?.InstallLlamaBtn!;
+    private System.Windows.Controls.TextBlock RuntimeStrataStatusText => SystemTabView?.RuntimeStrataStatusText!;
+    private System.Windows.Controls.Button InstallStrataBtn => SystemTabView?.InstallStrataBtn!;
+    private System.Windows.Controls.ComboBox CfgLlmBackendModeCombo => SystemTabView?.CfgLlmBackendModeCombo!;
     private System.Windows.Controls.TextBlock RuntimeComfyStatusText => SystemTabView?.RuntimeComfyStatusText!;
     private System.Windows.Controls.Button InstallComfyBtn => SystemTabView?.InstallComfyBtn!;
     private System.Windows.Controls.TextBlock VoiceSherpaStatusText => SystemTabView?.VoiceSherpaStatusText!;

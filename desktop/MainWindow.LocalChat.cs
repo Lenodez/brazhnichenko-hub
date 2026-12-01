@@ -165,13 +165,34 @@ public partial class MainWindow
         if (LocalChatVisionBadgeText is null || LocalChatVisionBadge is null) return;
         string? activeModel = _manager.GetActiveLlmFileName();
         string? mmproj = _manager.FindMatchingMmprojForModel(activeModel);
-        if (!string.IsNullOrWhiteSpace(mmproj))
+        bool strataSupport = RuntimeInstaller.EvaluateStrataHardwareSupport(_detectedHardware).Supported;
+        string plannedEngine = AiServiceManager.ResolveLlmEngineForModel(
+            activeModel,
+            HubConfig.Current.LlmBackendMode,
+            RuntimeInstaller.IsLlamaInstalled(),
+            RuntimeInstaller.IsStrataInstalled(),
+            strataSupport);
+        bool isStrata = plannedEngine == "strata";
+        bool hasStrataVision = isStrata && Directory.Exists(HubConfig.LlmModelsDir)
+            && Directory.EnumerateFiles(HubConfig.LlmModelsDir, "*Vision*.strata").Any();
+
+        if (!string.IsNullOrWhiteSpace(mmproj) || hasStrataVision)
         {
-            LocalChatVisionBadgeText.Text = "VISION";
-            LocalChatVisionBadgeText.Foreground = BrushFromHex("#34D399");
-            LocalChatVisionBadge.Background = BrushFromHex("#11241C");
-            LocalChatVisionBadge.BorderBrush = BrushFromHex("#265944");
-            LocalChatVisionBadge.ToolTip = $"Найден файл зрения: {Path.GetFileName(mmproj)} — модель понимает картинки.";
+            LocalChatVisionBadgeText.Text = isStrata ? "⚡ STRATA · VISION" : "VISION";
+            LocalChatVisionBadgeText.Foreground = BrushFromHex(isStrata ? "#FF7849" : "#34D399");
+            LocalChatVisionBadge.Background = BrushFromHex(isStrata ? "#2A150D" : "#11241C");
+            LocalChatVisionBadge.BorderBrush = BrushFromHex(isStrata ? "#FF521B" : "#265944");
+            LocalChatVisionBadge.ToolTip = isStrata
+                ? "Движок ⚡ Strata Engine + Vision — модель понимает картинки и отдаёт OpenAI + Anthropic API."
+                : $"Найден файл зрения: {Path.GetFileName(mmproj)} — модель понимает картинки.";
+        }
+        else if (isStrata)
+        {
+            LocalChatVisionBadgeText.Text = "⚡ STRATA ENGINE";
+            LocalChatVisionBadgeText.Foreground = BrushFromHex("#FF7849");
+            LocalChatVisionBadge.Background = BrushFromHex("#2A150D");
+            LocalChatVisionBadge.BorderBrush = BrushFromHex("#FF521B");
+            LocalChatVisionBadge.ToolTip = "Выбран турбо-движок ⚡ Strata Engine (кэш экспертов VRAM+RAM+SSD + MTP/DFlash2 + Anthropic API).";
         }
         else
         {

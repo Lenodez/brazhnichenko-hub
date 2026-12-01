@@ -61,20 +61,28 @@ public sealed class AiServiceManager
     private static readonly HttpClient LongHttp = new() { Timeout = TimeSpan.FromMinutes(5) };
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMilliseconds(1500) };
     private string? _lastStartedQwenModel;
+    private string _lastStartedLlmEngine = "llama"; // "llama" | "strata"
+
+    public string ActiveLlmEngine => _lastStartedLlmEngine;
 
     public IReadOnlyList<ServiceDefinition> Services =>
     [
         new(
             Id: "qwen",
-            Name: "Локальная LLM (llama.cpp)",
+            Name: "Локальная LLM (llama.cpp / Strata)",
             Category: "LLM",
-            Description: "Локальная языковая модель (OpenAI API, авто-подбор контекста под VRAM)",
+            Description: "Локальная языковая модель (OpenAI & Anthropic API, llama.cpp + Strata MoE Engine)",
             Port: HubConfig.Current.QwenPort,
             Url: $"http://127.0.0.1:{HubConfig.Current.QwenPort}",
             HealthUrl: $"http://127.0.0.1:{HubConfig.Current.QwenPort}/health",
             Folder: HubConfig.LlmRoot,
             OutputFolder: null,
-            LogFiles: [Path.Combine(HubConfig.LlmLogsDir, "server.err.log"), Path.Combine(HubConfig.LlmLogsDir, "server.out.log")],
+            LogFiles: [
+                Path.Combine(HubConfig.LlmLogsDir, "server.err.log"),
+                Path.Combine(HubConfig.LlmLogsDir, "server.out.log"),
+                Path.Combine(HubConfig.LlmLogsDir, "strata.out.log"),
+                Path.Combine(HubConfig.LlmLogsDir, "strata.err.log")
+            ],
             StopPorts: [HubConfig.Current.QwenPort],
             UsesGpu: true
         ),
@@ -115,7 +123,16 @@ public sealed class AiServiceManager
         try
         {
             using var resp = await Http.GetAsync(svc.HealthUrl);
-            return (int)resp.StatusCode >= 200 && (int)resp.StatusCode < 500;
+            if ((int)resp.StatusCode >= 200 && (int)resp.StatusCode < 400)
+                return true;
+
+            // Strata exposes OpenAI /v1/models even if /health returns 404
+            if (svc.Id == "qwen")
+            {
+                using var modelsResp = await Http.GetAsync($"{svc.Url}/v1/models");
+                return modelsResp.IsSuccessStatusCode;
+            }
+            return (int)resp.StatusCode < 500;
         }
         catch
         {
@@ -182,6 +199,11 @@ public sealed class AiServiceManager
 
     public async Task StopServiceAsync(string serviceId)
     {
+        if (serviceId is "qwen" or "claude" && RuntimeInstaller.IsStrataInstalled())
+        {
+            await TryGracefulStopStrataAsync();
+        }
+
         await Task.Run(() =>
         {
             var svc = GetService(serviceId);
@@ -189,15 +211,60 @@ public sealed class AiServiceManager
 
             if (serviceId is "qwen" or "claude")
             {
-                foreach (var p in Process.GetProcessesByName("llama-server"))
+                foreach (string procName in new[] { "llama-server", "strata-engine", "strata-inkling", "strata-server" })
                 {
-                    try { p.Kill(entireProcessTree: true); } catch { }
+                    foreach (var p in Process.GetProcessesByName(procName))
+                    {
+                        try { p.Kill(entireProcessTree: true); } catch { }
+                    }
                 }
             }
         });
 
         // Give OS a moment to release GPU VRAM and sockets
         await Task.Delay(700);
+    }
+
+    private static async Task TryGracefulStopStrataAsync()
+    {
+        try
+        {
+            var (exe, script) = RuntimeInstaller.FindStrataEntrypoint();
+            if (string.IsNullOrEmpty(exe)) return;
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = exe,
+                WorkingDirectory = Path.GetDirectoryName(string.IsNullOrEmpty(script) ? exe : script)!,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            if (!string.IsNullOrEmpty(script)) psi.ArgumentList.Add(script);
+            psi.ArgumentList.Add("launch");
+            psi.ArgumentList.Add("--stop");
+            psi.ArgumentList.Add("--data-dir");
+            psi.ArgumentList.Add(HubConfig.StrataDataDir);
+            ApplyStrataEnv(psi);
+
+            using var proc = Process.Start(psi);
+            if (proc is not null)
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+                try { await proc.WaitForExitAsync(cts.Token); } catch { try { proc.Kill(entireProcessTree: true); } catch { } }
+            }
+        }
+        catch { }
+    }
+
+    public static void ApplyStrataEnv(ProcessStartInfo psi)
+    {
+        psi.Environment["PYTHONUTF8"] = "1";
+        psi.Environment["PYTHONNOUSERSITE"] = "1";
+        psi.Environment["PYTHONHOME"] = "";
+        psi.Environment["PYTHONPATH"] = "";
+        psi.Environment["STRATA_DATA_DIR"] = HubConfig.StrataDataDir;
     }
 
     public async Task StopAllGpuAsync()
@@ -275,16 +342,83 @@ public sealed class AiServiceManager
         return bestScore >= 2 || (bestScore == 1 && modelFamily is not null) ? best : null;
     }
 
+    public static bool IsStrataOnlyFile(string fileName) =>
+        !string.IsNullOrWhiteSpace(fileName) &&
+        fileName.EndsWith(".strata", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsStrataCompatibleModelFile(string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return false;
+        if (IsStrataOnlyFile(fileName)) return true;
+        string lower = fileName.ToLowerInvariant();
+        return lower.Contains("inkling-2-mini")
+            || lower.Contains("inkling2-mini")
+            || lower.Contains("qwen3.8-flash-next")
+            || lower.Contains("qwen3.6-35b-a3b")
+            || lower.Contains("ornith-1.5-35b")
+            || lower.Contains("hy4-flash");
+    }
+
+    public static bool ModelPrefersStrataByDefault(string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return false;
+        if (IsStrataOnlyFile(fileName)) return true;
+        string lower = fileName.ToLowerInvariant();
+        return lower.Contains("inkling-2-mini")
+            || lower.Contains("inkling2-mini")
+            || lower.Contains("qwen3.8-flash-next")
+            || lower.Contains("hy4-flash");
+    }
+
+    /// <summary>
+    /// Chooses "strata" or "llama" deterministically based on file format, model family, user preference and installed runtimes.
+    /// </summary>
+    public static string ResolveLlmEngineForModel(
+        string modelFileName,
+        string backendMode,
+        bool llamaInstalled,
+        bool strataInstalled,
+        bool strataSupported)
+    {
+        if (IsStrataOnlyFile(modelFileName))
+            return "strata";
+
+        string mode = (backendMode ?? "auto").Trim().ToLowerInvariant();
+        bool compatible = IsStrataCompatibleModelFile(modelFileName);
+
+        if (mode == "llama")
+            return "llama";
+
+        if (mode == "strata")
+            return (compatible && strataSupported && (strataInstalled || !llamaInstalled)) ? "strata" : "llama";
+
+        // Auto mode: use Strata for native Strata families (Inkling-2-Mini, Qwen3.8-Flash-Next, Hy4-Flash)
+        // or when llama.cpp is absent for compatible MoE models (e.g. Qwen3.6-35B-A3B).
+        if (ModelPrefersStrataByDefault(modelFileName) && strataSupported && (strataInstalled || !llamaInstalled))
+            return "strata";
+
+        if (compatible && !llamaInstalled && strataInstalled && strataSupported)
+            return "strata";
+
+        return "llama";
+    }
+
     public List<LlmModelOption> GetAvailableLlmModels()
     {
         string modelsDir = HubConfig.LlmModelsDir;
         if (!Directory.Exists(modelsDir)) return [];
-        return Directory.EnumerateFiles(modelsDir, "*.gguf")
+        return Directory.EnumerateFiles(modelsDir)
             .Where(f =>
             {
+                bool isGguf = f.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase);
+                bool isStrata = f.EndsWith(".strata", StringComparison.OrdinalIgnoreCase);
+                if (!isGguf && !isStrata) return false;
+
                 string n = Path.GetFileName(f);
-                // Hide auxiliary vision mmproj files and non-first split shards (00002-of-*, etc.)
+                // Hide auxiliary vision mmproj / Vision shards / draft helpers and non-first split shards (00002-of-*, etc.)
                 if (n.Contains("mmproj", StringComparison.OrdinalIgnoreCase)) return false;
+                if (isStrata && n.Contains("vision", StringComparison.OrdinalIgnoreCase)) return false;
+                if (n.StartsWith("dspark-", StringComparison.OrdinalIgnoreCase)) return false;
                 var m = System.Text.RegularExpressions.Regex.Match(n, @"-(\d{5})-of-(\d{5})\.gguf$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 if (m.Success && m.Groups[1].Value != "00001") return false;
                 return true;
@@ -294,7 +428,8 @@ public sealed class AiServiceManager
                 string name = Path.GetFileName(f);
                 return new LlmModelOption(name, FriendlyLlmName(name), f);
             })
-            .OrderByDescending(m => m.FileName.Contains("HauhauCS", StringComparison.OrdinalIgnoreCase)
+            .OrderByDescending(m => m.FileName.EndsWith(".strata", StringComparison.OrdinalIgnoreCase)
+                                 || m.FileName.Contains("HauhauCS", StringComparison.OrdinalIgnoreCase)
                                  || m.FileName.Contains("heretic", StringComparison.OrdinalIgnoreCase))
             .ThenBy(m => m.FileName)
             .ToList();
@@ -303,6 +438,30 @@ public sealed class AiServiceManager
     public static string FriendlyLlmName(string fileName)
     {
         string lower = fileName.ToLowerInvariant();
+        if (lower.Contains("inkling-2-mini"))
+        {
+            if (lower.Contains("sqv2-20") || lower.Contains("sq-20"))
+                return "Inkling 2 Mini — SQ-20 [⚡ Strata]";
+            if (lower.Contains("sq-15"))
+                return "Inkling 2 Mini — SQ-15 [⚡ Strata]";
+            if (lower.Contains("sq-10"))
+                return "Inkling 2 Mini — SQ-10 [⚡ Strata]";
+            if (lower.Contains("gsq-rco-iq3_s"))
+                return "Inkling 2 Mini — GSQ-RCO IQ3_S [⚡ Strata]";
+            if (lower.Contains("ud-q4_k_xl"))
+                return "Inkling 2 Mini — Unsloth UD-Q4_K_XL [⚡ Strata]";
+            return "Inkling 2 Mini [⚡ Strata]";
+        }
+        if (lower.Contains("qwen3.8-flash-next"))
+        {
+            if (lower.Contains("iq1_m") || lower.Contains("coder"))
+                return "Qwen 3.8 Flash Next Coder — IQ1_M [⚡ Strata]";
+            return "Qwen 3.8 Flash Next [⚡ Strata]";
+        }
+        if (lower.Contains("hy4-flash"))
+            return "Tencent Hy4-Flash MoE [⚡ Strata]";
+        if (lower.Contains("ornith-1.5-35b"))
+            return "Ornith 1.5 35B-A3B MoE [Strata / llama.cpp]";
         if (lower.Contains("gemma-4-26b"))
             return "Gemma 4 26B-A4B MoE — Google (живой язык + русский)";
         if (lower.Contains("gemma-4-12b"))
@@ -374,8 +533,9 @@ public sealed class AiServiceManager
     {
         string desired = GetEffectiveDirectorLlmFileName();
         string desiredPath = Path.Combine(HubConfig.LlmModelsDir, desired);
-        if (!RuntimeInstaller.IsLlamaInstalled() || !File.Exists(desiredPath))
-            throw new InvalidOperationException("Для Режиссёра нужна локальная LLM и движок llama.cpp. Установи их во вкладке «Модели и GPU → 1. Текстовые (LLM)».");
+        bool hasAnyEngine = RuntimeInstaller.IsLlamaInstalled() || RuntimeInstaller.IsStrataInstalled();
+        if (!hasAnyEngine || !File.Exists(desiredPath))
+            throw new InvalidOperationException("Для Режиссёра нужна локальная LLM и движок llama.cpp или Strata. Установи их во вкладке «Модели и GPU».");
 
         // Fast path: if compact 4B assistant is selected and already running on :18082, reuse it directly
         if (desired.Equals(Path.GetFileName(HubAssistantService.AssistantModelPath), StringComparison.OrdinalIgnoreCase))
@@ -423,13 +583,15 @@ public sealed class AiServiceManager
             : GetActiveLlmFileName();
 
         var available = GetAvailableLlmModels();
-        if (available.Count == 0 || !RuntimeInstaller.IsLlamaInstalled())
-            throw new InvalidOperationException("Нет установленной LLM или движка llama.cpp. Установи модель во вкладке «Модели и GPU».");
+        bool hasAnyEngine = RuntimeInstaller.IsLlamaInstalled() || RuntimeInstaller.IsStrataInstalled();
+        if (available.Count == 0 || !hasAnyEngine)
+            throw new InvalidOperationException("Нет установленной LLM или движка (llama.cpp / Strata). Установи модель во вкладке «Модели и GPU».");
 
         var match = available.FirstOrDefault(m => m.FileName.Equals(desired, StringComparison.OrdinalIgnoreCase))
                     ?? available[0];
         desired = match.FileName;
-        bool hasVision = FindMatchingMmprojForModel(desired) is not null;
+        bool hasVision = FindMatchingMmprojForModel(desired) is not null
+            || (IsStrataCompatibleModelFile(desired) && Directory.EnumerateFiles(HubConfig.LlmModelsDir, "*Vision*.strata").Any());
 
         var qwen = GetService("qwen");
         bool qwenRunning = await IsRunningAsync(qwen);
@@ -483,17 +645,35 @@ public sealed class AiServiceManager
         string root = HubConfig.LlmRoot;
         string activeFile = !string.IsNullOrWhiteSpace(overrideModelFile) ? overrideModelFile.Trim() : GetActiveLlmFileName();
         _lastStartedQwenModel = activeFile;
+
+        string modelPath = Path.Combine(HubConfig.LlmModelsDir, activeFile);
+        if (!File.Exists(modelPath))
+            throw new FileNotFoundException($"Файл модели не найден: {modelPath}. Скачай модель во вкладке «Модели и GPU».");
+
+        var cfg = HubConfig.Current;
+        var gpuMetrics = await QueryGpuAsync();
+        double vramGb = gpuMetrics is not null ? gpuMetrics.VramTotalMiB / 1024.0 : 0;
+        var hwProfile = HardwareAdvisor.BuildProfile(gpuMetrics?.Name, vramGb, QueryRam().totalGB, 100);
+        bool strataSupported = RuntimeInstaller.EvaluateStrataHardwareSupport(hwProfile).Supported;
+        string chosenEngine = ResolveLlmEngineForModel(
+            activeFile,
+            cfg.LlmBackendMode,
+            RuntimeInstaller.IsLlamaInstalled(),
+            RuntimeInstaller.IsStrataInstalled(),
+            strataSupported);
+
+        if (chosenEngine == "strata")
+        {
+            await StartStrataServerAsync(svc, activeFile, modelPath, hwProfile, onProgress);
+            return;
+        }
+
+        _lastStartedLlmEngine = "llama";
         onProgress?.Invoke($"Запуск llama-server ({FriendlyLlmName(activeFile)})...");
         string runtimeDir = HubConfig.LlmRuntimeDir;
         string exe = RuntimeInstaller.FindLlamaExePath();
         if (string.IsNullOrEmpty(exe))
             throw new FileNotFoundException($"Движок llama.cpp не установлен в {runtimeDir}. Нажми «Установить llama.cpp» на карточке сервиса или во вкладке «Система».");
-
-        string modelPath = Path.Combine(HubConfig.LlmModelsDir, activeFile);
-        if (!File.Exists(modelPath))
-            throw new FileNotFoundException($"Файл модели не найден: {modelPath}. Скачай модель во вкладке «Каталог и GPU Вики».");
-
-        var cfg = HubConfig.Current;
         List<string> extraArgs;
         if (File.Exists(HubConfig.LlmServerArgsPath))
         {
@@ -639,6 +819,114 @@ public sealed class AiServiceManager
             linuxEnv);
 
         await WaitForHealthAsync(svc, TimeSpan.FromMinutes(5), onProgress);
+    }
+
+    private async Task StartStrataServerAsync(
+        ServiceDefinition svc,
+        string activeFile,
+        string modelPath,
+        HardwareProfile hwProfile,
+        Action<string>? onProgress)
+    {
+        var support = RuntimeInstaller.EvaluateStrataHardwareSupport(hwProfile);
+        if (!support.Supported)
+            throw new InvalidOperationException(support.ReasonRu);
+
+        var (exe, script) = RuntimeInstaller.FindStrataEntrypoint();
+        if (string.IsNullOrEmpty(exe))
+            throw new FileNotFoundException($"Движок Strata Engine не установлен в {HubConfig.StrataRuntimeDir}. Установи Strata (~68 МБ) во вкладке «Система → Локальные движки».");
+
+        _lastStartedLlmEngine = "strata";
+        Directory.CreateDirectory(HubConfig.StrataDataDir);
+        string logsDir = HubConfig.LlmLogsDir;
+        Directory.CreateDirectory(logsDir);
+        string outLogPath = Path.Combine(logsDir, "strata.out.log");
+        string errLogPath = Path.Combine(logsDir, "strata.err.log");
+
+        var cfg = HubConfig.Current;
+        var args = new List<string>();
+        if (!string.IsNullOrEmpty(script)) args.Add(script);
+        args.Add("launch");
+        args.Add("--model-path");
+        args.Add(modelPath);
+        args.Add("--data-dir");
+        args.Add(HubConfig.StrataDataDir);
+        args.Add("--access");
+        args.Add("local");
+        args.Add("--port");
+        args.Add(cfg.QwenPort.ToString());
+        args.Add("--no-api-key");
+        args.Add("--restart");
+        args.Add("--yes");
+        args.Add("--no-tui");
+        if (cfg.LlmCtxSize > 0)
+        {
+            args.Add("--context");
+            args.Add(cfg.LlmCtxSize.ToString());
+        }
+
+        onProgress?.Invoke($"Запуск ⚡ Strata Engine ({FriendlyLlmName(activeFile)}) — при первом запуске может скачать ядро GPU...");
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = exe,
+            WorkingDirectory = Path.GetDirectoryName(string.IsNullOrEmpty(script) ? exe : script)!,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        foreach (string a in args) psi.ArgumentList.Add(a);
+        ApplyStrataEnv(psi);
+
+        var outBuf = new StringBuilder();
+        var errBuf = new StringBuilder();
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Не удалось запустить процесс Strata.");
+        proc.OutputDataReceived += (_, e) =>
+        {
+            if (string.IsNullOrWhiteSpace(e.Data)) return;
+            lock (outBuf) { outBuf.AppendLine(e.Data); }
+            string line = e.Data.Trim();
+            if (line.Length > 0 && line.Length <= 140)
+                onProgress?.Invoke($"Strata: {line}");
+        };
+        proc.ErrorDataReceived += (_, e) =>
+        {
+            if (string.IsNullOrWhiteSpace(e.Data)) return;
+            lock (errBuf) { errBuf.AppendLine(e.Data); }
+        };
+        proc.BeginOutputReadLine();
+        proc.BeginErrorReadLine();
+
+        // Strata launch --no-tui downloads the hardware engine on first run (may take several minutes), starts the server, and exits 0.
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+        try
+        {
+            await proc.WaitForExitAsync(cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            try { proc.Kill(entireProcessTree: true); } catch { }
+            throw new TimeoutException("Strata Engine не успел запуститься за 15 минут. Проверьте вкладку «Логи → strata.out.log».");
+        }
+
+        try
+        {
+            File.WriteAllText(outLogPath, outBuf.ToString(), Encoding.UTF8);
+            File.WriteAllText(errLogPath, errBuf.ToString(), Encoding.UTF8);
+        }
+        catch { }
+
+        if (proc.ExitCode != 0)
+        {
+            string errSnippet = errBuf.ToString().Trim();
+            if (string.IsNullOrWhiteSpace(errSnippet)) errSnippet = outBuf.ToString().Trim();
+            if (errSnippet.Length > 500) errSnippet = errSnippet[^500..];
+            throw new InvalidOperationException($"Strata Engine завершился с кодом {proc.ExitCode}:\n{errSnippet}");
+        }
+
+        await WaitForHealthAsync(svc, TimeSpan.FromMinutes(3), onProgress);
     }
 
     public static Dictionary<string, string>? BuildLinuxLlamaEnv(string exePath)
@@ -869,12 +1157,15 @@ public sealed class AiServiceManager
             if (!Directory.Exists(dir)) return;
             foreach (var file in Directory.EnumerateFiles(dir))
             {
+                bool isStrata = file.EndsWith(".strata", StringComparison.OrdinalIgnoreCase);
                 if (!file.EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase) &&
                     !file.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) &&
+                    !isStrata &&
                     !file.EndsWith(".pth", StringComparison.OrdinalIgnoreCase))
                     continue;
                 var fi = new FileInfo(file);
-                list.Add(new ModelEntry(category, fi.Name, Math.Round(fi.Length / (1024.0 * 1024 * 1024), 2), DescribeModel(fi.Name), fi.FullName));
+                string cat = isStrata ? "LLM (Strata)" : category;
+                list.Add(new ModelEntry(cat, fi.Name, Math.Round(fi.Length / (1024.0 * 1024 * 1024), 2), DescribeModel(fi.Name), fi.FullName));
             }
         }
 
