@@ -450,16 +450,12 @@ internal static class SetupEngine
 
             SyncSviNode(installDir, mediaRoot, onLog);
 
-            // Refresh installed version in Windows Uninstall registry if registered
-            try
-            {
-                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LocalAIHub", writable: true);
-                key?.SetValue("DisplayVersion", InstallerVersion);
-            }
-            catch { }
+            string exePath = Path.Combine(installDir, "LocalAIHub.exe");
+            EnsureStartMenuAndDesktopShortcuts(exePath, installDir, createDesktopIfMissing: false, onLog);
+            RegisterUninstallEntry(installDir, exePath, Path.Combine(installDir, "Uninstall-LocalAIHub.cmd"), onLog);
 
-            onLog?.Invoke($"Готово! Local AI Hub обновлён до v{InstallerVersion}, все модели и настройки сохранены.");
-            return Path.Combine(installDir, "LocalAIHub.exe");
+            onLog?.Invoke($"Готово! Brazhnichenko Hub обновлён до v{InstallerVersion}, все модели и настройки сохранены.");
+            return exePath;
         });
     }
 
@@ -530,30 +526,21 @@ internal static class SetupEngine
                 $"taskkill /F /IM LocalAIHub.Mcp.exe >nul 2>&1\r\n" +
                 $"reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LocalAIHub\" /f >nul 2>&1\r\n" +
                 $"del /f /q \"%USERPROFILE%\\Desktop\\Local AI Hub.lnk\" >nul 2>&1\r\n" +
+                $"del /f /q \"%USERPROFILE%\\Desktop\\Brazhnichenko Hub.lnk\" >nul 2>&1\r\n" +
                 $"del /f /q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Local AI Hub.lnk\" >nul 2>&1\r\n" +
-                $"echo Local AI Hub удалён (твои скачанные модели в {dataDir} сохранены).\r\n" +
+                $"del /f /q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Brazhnichenko Hub.lnk\" >nul 2>&1\r\n" +
+                $"echo Brazhnichenko Hub удалён (твои скачанные модели в {dataDir} сохранены).\r\n" +
                 $"start /b \"\" cmd /c \"timeout /t 2 >nul & rmdir /s /q \\\"{installDir}\\\"\"\r\n",
                 Encoding.UTF8);
 
             if (createShortcuts)
             {
-                CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Local AI Hub.lnk"), exePath, installDir);
-                CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Local AI Hub.lnk"), exePath, installDir);
-                onLog?.Invoke("Созданы ярлыки на Рабочем столе и в меню «Пуск».");
+                EnsureStartMenuAndDesktopShortcuts(exePath, installDir, createDesktopIfMissing: true, onLog);
             }
 
             if (registerUninstall)
             {
-                using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LocalAIHub");
-                key.SetValue("DisplayName", "Brazhnichenko Hub");
-                key.SetValue("DisplayVersion", InstallerVersion);
-                key.SetValue("Publisher", "Brazhnichenko Hub");
-                key.SetValue("DisplayIcon", exePath);
-                key.SetValue("InstallLocation", installDir);
-                key.SetValue("UninstallString", $"cmd.exe /c \"\"{uninstCmd}\"\"");
-                key.SetValue("NoModify", 1, RegistryValueKind.DWord);
-                key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-                onLog?.Invoke("Зарегистрировано в «Приложения и возможности» Windows.");
+                RegisterUninstallEntry(installDir, exePath, uninstCmd, onLog);
             }
 
             if (registerClaudeMcp && File.Exists(mcpPath))
@@ -568,7 +555,7 @@ internal static class SetupEngine
                     servers = new JsonObject();
                     root["mcpServers"] = servers;
                 }
-                servers["local-ai-hub"] = new JsonObject { ["command"] = mcpPath, ["args"] = new JsonArray() };
+                servers["brazhnichenko-hub"] = new JsonObject { ["command"] = mcpPath, ["args"] = new JsonArray() };
                 File.WriteAllText(claudeCfg, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
                 onLog?.Invoke($"MCP-сервер зарегистрирован в {claudeCfg}");
             }
@@ -578,17 +565,94 @@ internal static class SetupEngine
         });
     }
 
-    private static void CreateShortcut(string lnkPath, string targetExe, string workDir)
+    private const string AppShortcutFileName = "Brazhnichenko Hub.lnk";
+    private const string LegacyShortcutFileName = "Local AI Hub.lnk";
+
+    private static void EnsureStartMenuAndDesktopShortcuts(string exePath, string workDir, bool createDesktopIfMissing, Action<string>? onLog)
     {
+        string programsDir = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+        string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+
+        // Migrate legacy Start Menu shortcut -> Brazhnichenko Hub.lnk
+        string legacyStart = Path.Combine(programsDir, LegacyShortcutFileName);
+        string startLnk = Path.Combine(programsDir, AppShortcutFileName);
+        try { if (File.Exists(legacyStart)) File.Delete(legacyStart); } catch { }
+        CreateShortcut(startLnk, exePath, workDir, "Brazhnichenko Hub — Local AI Workstation");
+
+        // Migrate legacy Desktop shortcut or create fresh if requested
+        string legacyDesktop = Path.Combine(desktopDir, LegacyShortcutFileName);
+        string desktopLnk = Path.Combine(desktopDir, AppShortcutFileName);
+        bool hadLegacyDesktop = File.Exists(legacyDesktop);
+        try { if (hadLegacyDesktop) File.Delete(legacyDesktop); } catch { }
+        if (createDesktopIfMissing || hadLegacyDesktop || File.Exists(desktopLnk))
+            CreateShortcut(desktopLnk, exePath, workDir, "Brazhnichenko Hub — Local AI Workstation");
+
+        try { SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero); } catch { }
+        onLog?.Invoke($"Создан ярлык «Brazhnichenko Hub» в меню «Пуск» ({startLnk}).");
+    }
+
+    private static void RegisterUninstallEntry(string installDir, string exePath, string uninstCmd, Action<string>? onLog)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LocalAIHub");
+            key.SetValue("DisplayName", "Brazhnichenko Hub");
+            key.SetValue("DisplayVersion", InstallerVersion);
+            key.SetValue("Publisher", "Brazhnichenko Hub");
+            key.SetValue("DisplayIcon", exePath);
+            key.SetValue("InstallLocation", installDir);
+            if (File.Exists(uninstCmd))
+                key.SetValue("UninstallString", $"cmd.exe /c \"\"{uninstCmd}\"\"");
+            key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            onLog?.Invoke("Зарегистрировано в «Приложения и возможности» Windows как «Brazhnichenko Hub».");
+        }
+        catch (Exception ex)
+        {
+            onLog?.Invoke($"Предупреждение регистрации Uninstall: {ex.Message}");
+        }
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(int wEventId, int uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+    private static void CreateShortcut(string lnkPath, string targetExe, string workDir, string description)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(lnkPath)!);
+
+        // Primary: native in-process COM WScript.Shell (instant, zero quoting/escaping issues)
+        try
+        {
+            Type? shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType is not null)
+            {
+                dynamic? shell = Activator.CreateInstance(shellType);
+                if (shell is not null)
+                {
+                    dynamic shortcut = shell.CreateShortcut(lnkPath);
+                    shortcut.TargetPath = targetExe;
+                    shortcut.WorkingDirectory = workDir;
+                    shortcut.IconLocation = $"{targetExe},0";
+                    shortcut.Description = description;
+                    shortcut.Save();
+                    if (File.Exists(lnkPath)) return;
+                }
+            }
+        }
+        catch { }
+
+        // Fallback: UTF-16LE Base64 -EncodedCommand (immune to shell quoting bugs)
         string ps = $"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnkPath.Replace("'", "''")}');" +
                     $"$s.TargetPath='{targetExe.Replace("'", "''")}';" +
                     $"$s.WorkingDirectory='{workDir.Replace("'", "''")}';" +
                     $"$s.IconLocation='{targetExe.Replace("'", "''")},0';" +
+                    $"$s.Description='{description.Replace("'", "''")}';" +
                     $"$s.Save()";
+        string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(ps));
         var psi = new ProcessStartInfo
         {
             FileName = "powershell.exe",
-            Arguments = $"-NoProfile -NonInteractive -Command \"{ps}\"",
+            Arguments = $"-NoProfile -NonInteractive -EncodedCommand {encoded}",
             UseShellExecute = false,
             CreateNoWindow = true
         };
