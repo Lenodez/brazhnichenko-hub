@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="desktop/LocalAIHub.csproj" />
+  <Project Path="desktop/Mcp/LocalAIHub.Mcp.csproj" />
+  <Project Path="crossplatform/LocalAIHub.CrossPlatform.csproj" />
+  <Project Path="tests/LocalAIHub.Tests/LocalAIHub.Tests.csproj" />
+</Solution>

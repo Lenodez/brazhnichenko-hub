@@ -476,7 +476,10 @@ public sealed class HubAssistantService
         if (type == "install_model" && ModelCatalog.FindById(param) is { } spec && ModelCatalog.CheckInstallState(spec).allInstalled)
             return "";
         // Never offer to install a runtime that's already installed
-        if (type == "install_runtime" && ((param == "llama" && RuntimeInstaller.IsLlamaInstalled()) || (param == "comfyui" && RuntimeInstaller.IsComfyInstalled())))
+        if (type == "install_runtime" && (
+            (param == "llama" && RuntimeInstaller.IsLlamaInstalled()) ||
+            (param == "strata" && RuntimeInstaller.IsStrataInstalled()) ||
+            (param == "comfyui" && RuntimeInstaller.IsComfyInstalled())))
             return "";
 
         string key = $"{type}|{param}";
@@ -488,7 +491,12 @@ public sealed class HubAssistantService
     private static string DefaultActionLabel(string type, string param) => type switch
     {
         "install_model" => ModelCatalog.FindById(param) is { } sp ? $"Скачать {ShortModelLabel(sp)} ({sp.TotalSizeGB:0.##} ГБ)" : "Скачать модель",
-        "install_runtime" => param == "comfyui" ? "Установить ComfyUI (~2.0 ГБ)" : "Установить llama.cpp (~620 МБ)",
+        "install_runtime" => param switch
+        {
+            "comfyui" => "Установить ComfyUI (~2.0 ГБ)",
+            "strata" => "Установить ⚡ Strata (~68 МБ)",
+            _ => "Установить llama.cpp (~620 МБ)"
+        },
         "check_network" => "Проверить сеть GitHub и HF",
         "apply_antiloop" => "Применить профиль Qwen Анти-луп",
         "open_url" => "Открыть страницу ↗",
@@ -519,7 +527,7 @@ public sealed class HubAssistantService
     private static bool IsValidAction(string type, string param) => type switch
     {
         "install_model" => ModelCatalog.FindById(param) is not null,
-        "install_runtime" => param is "llama" or "comfyui",
+        "install_runtime" => param is "llama" or "strata" or "comfyui",
         "check_network" or "apply_antiloop" => true,
         "open_url" => param.StartsWith("https://", StringComparison.OrdinalIgnoreCase),
         "open_tab" => param is "catalog_text" or "catalog_photo" or "catalog_video" or "hf_search" or "chat_llm" or "gallery" or "settings" or "services" or "studio" or "models",

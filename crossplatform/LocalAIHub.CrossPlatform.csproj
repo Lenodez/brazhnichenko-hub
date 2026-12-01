@@ -3,25 +3,29 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>BrazhnichenkoHub</AssemblyName>
     <RootNamespace>LocalAIHub.CrossPlatform</RootNamespace>
-    <Version>5.0.0</Version>
-    <AssemblyVersion>5.0.0.0</AssemblyVersion>
-    <FileVersion>5.0.0.0</FileVersion>
-    <InformationalVersion>5.0.0</InformationalVersion>
+    <Version>5.4.3</Version>
+    <AssemblyVersion>5.4.3.0</AssemblyVersion>
+    <FileVersion>5.4.3.0</FileVersion>
+    <InformationalVersion>5.4.3</InformationalVersion>
     <Product>Brazhnichenko Hub</Product>
+    <HubDesktopDir Condition="Exists('..\desktop\Services')">..\desktop</HubDesktopDir>
+    <HubDesktopDir Condition="'$(HubDesktopDir)' == ''">..\LocalAIHub</HubDesktopDir>
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\LocalAIHub\Services\*.cs" Link="Services\%(Filename)%(Extension)" />
+    <Compile Include="$(HubDesktopDir)\Services\*.cs" Link="Services\%(Filename)%(Extension)" />
+    <Compile Include="$(HubDesktopDir)\Services\SherpaOnnx\*.cs" Link="Services\SherpaOnnx\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
     <Content Update="wwwroot\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <None Include="..\LocalAIHub\story_media.py" Condition="Exists('..\LocalAIHub\story_media.py')" CopyToOutputDirectory="PreserveNewest" Link="story_media.py" />
-    <None Include="..\LocalAIHub\ComfyUI-LocalAIHub-SVI\__init__.py" Condition="Exists('..\LocalAIHub\ComfyUI-LocalAIHub-SVI\__init__.py')" CopyToOutputDirectory="PreserveNewest" Link="ComfyUI-LocalAIHub-SVI\__init__.py" />
-    <None Include="..\LocalAIHub\Assets\app.png" Condition="Exists('..\LocalAIHub\Assets\app.png')" CopyToOutputDirectory="PreserveNewest" Link="wwwroot\app.png" />
+    <None Include="$(HubDesktopDir)\app\story_media.py" Condition="Exists('$(HubDesktopDir)\app\story_media.py')" CopyToOutputDirectory="PreserveNewest" Link="story_media.py" />
+    <None Include="$(HubDesktopDir)\app\ComfyUI-LocalAIHub-SVI\__init__.py" Condition="Exists('$(HubDesktopDir)\app\ComfyUI-LocalAIHub-SVI\__init__.py')" CopyToOutputDirectory="PreserveNewest" Link="ComfyUI-LocalAIHub-SVI\__init__.py" />
+    <None Include="$(HubDesktopDir)\Assets\app.png" Condition="Exists('$(HubDesktopDir)\Assets\app.png')" CopyToOutputDirectory="PreserveNewest" Link="wwwroot\app.png" />
   </ItemGroup>
 </Project>

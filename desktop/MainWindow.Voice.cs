@@ -8,6 +8,8 @@ namespace LocalAIHub;
 public partial class MainWindow
 {
     private readonly LocalVoiceService _voiceService = new();
+    private LiveMicRecorder? _tabMicRecorder;
+    private bool _tabRecordingWithSherpa;
     private System.Windows.Controls.Button? _activeMicButton;
     private System.Windows.Controls.TextBox? _activeMicTargetBox;
     private bool _voiceBusy;
@@ -17,6 +19,7 @@ public partial class MainWindow
     {
         Closed += (_, _) =>
         {
+            try { _tabMicRecorder?.Dispose(); } catch { }
             try { _voiceService.Dispose(); } catch { }
             try { _ttsPlayer?.Stop(); _ttsPlayer?.Dispose(); } catch { }
         };
@@ -105,7 +108,15 @@ public partial class MainWindow
     {
         if (_voiceBusy) return;
 
-        // If already recording: stop and transcribe
+        // Case 1: Already recording with Sherpa-ONNX (LiveMicRecorder) -> stop & transcribe
+        if (_tabRecordingWithSherpa && _tabMicRecorder is not null && _tabMicRecorder.IsRecording)
+        {
+            float[] samples = _tabMicRecorder.StopAndGetSamples();
+            await FinishSherpaTabDictationAsync(samples, targetBox);
+            return;
+        }
+
+        // Case 2: Already recording with Whisper (LocalVoiceService) -> stop & transcribe
         if (_voiceService.IsRecording)
         {
             var prevBtn = _activeMicButton;
@@ -123,23 +134,7 @@ public partial class MainWindow
 
                 string text = await _voiceService.TranscribeWavAsync(wavPath, "auto");
                 try { File.Delete(wavPath); } catch { }
-
-                if (string.IsNullOrWhiteSpace(text))
-                {
-                    StatusFooterText.Text = "Речь не распознана — попробуй говорить чуть громче.";
-                    ShowToast("Речь не распознана", "warning");
-                }
-                else
-                {
-                    if (string.IsNullOrWhiteSpace(prevTarget.Text))
-                        prevTarget.Text = text;
-                    else
-                        prevTarget.Text = prevTarget.Text.TrimEnd() + " " + text;
-                    prevTarget.CaretIndex = prevTarget.Text.Length;
-                    prevTarget.Focus();
-                    StatusFooterText.Text = $"Распознано: {text}";
-                    ShowToast("Текст вставлен с микрофона!", "success");
-                }
+                ApplyRecognizedSpeechToTarget(text, prevTarget);
             }
             catch (Exception ex)
             {
@@ -153,17 +148,61 @@ public partial class MainWindow
             return;
         }
 
-        // Not recording yet — check Whisper availability first
+        // Not recording yet — prefer Sherpa-ONNX (GigaAM v2 / Parakeet v3) if installed, else Whisper.cpp
+        var sherpaSt = SherpaDesktopSttEngine.GetStatus();
         var st = LocalVoiceService.GetStatus();
-        if (!st.WhisperReady)
+        bool preferSherpa = sherpaSt.AnyReady &&
+            !string.Equals(HubConfig.Current.DesktopSttModel, "whisper", StringComparison.OrdinalIgnoreCase);
+
+        if (preferSherpa && OperatingSystem.IsWindows())
+        {
+            try
+            {
+                _tabMicRecorder?.Dispose();
+                _tabMicRecorder = new LiveMicRecorder();
+                _tabRecordingWithSherpa = true;
+                _activeMicButton = micBtn;
+                _activeMicTargetBox = targetBox;
+                if (TryFindResource("DangerButton") is Style danger)
+                    micBtn.Style = danger;
+
+                _tabMicRecorder.LevelUpdated += (pct, sec, speech) =>
+                {
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        if (!_tabRecordingWithSherpa) return;
+                        int bars = Math.Clamp(pct / 16, 0, 6);
+                        string meter = new string('█', bars) + new string('░', 6 - bars);
+                        StatusFooterText.Text = $"● Запись ({sherpaSt.ActiveModelLabel}) [{meter}] {sec:F1}с — {(speech ? "речь" : "слушаю")} (клик для стопа)";
+                    });
+                };
+                _tabMicRecorder.AutoStopped += samples =>
+                {
+                    Dispatcher.BeginInvoke(async () => await FinishSherpaTabDictationAsync(samples, targetBox));
+                };
+
+                _tabMicRecorder.Start(autoStopOnSilence: HubConfig.Current.DesktopVoiceAutoStop);
+                StatusFooterText.Text = $"● Запись ({sherpaSt.ActiveModelLabel})... Говори — остановится автоматически или по клику.";
+                ShowToast($"Слушаю ({sherpaSt.ActiveModelLabel})...", "info");
+            }
+            catch (Exception ex)
+            {
+                _tabRecordingWithSherpa = false;
+                RestoreMicButtonStyle(micBtn);
+                HubDialogWindow.Show(ex.Message, "Ошибка микрофона", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            return;
+        }
+
+        if (!st.WhisperReady && !sherpaSt.AnyReady)
         {
             var ans = HubDialogWindow.Show(
-                "Локальный движок распознавания речи Whisper.cpp (~150 МБ, работает 100% офлайн на русском и английском) ещё не установлен.\n\nУстановить Whisper прямо сейчас в 1 клик?",
-                "Установка голосового ввода (Whisper STT)",
+                "Голосовой движок ещё не установлен.\n\nУстановить быстрый офлайн-модуль Sherpa-ONNX GigaAM v2 Russian (~230 МБ, как на Android — распознавание за ~0.3с на CPU) прямо сейчас?",
+                "Установка голосового ввода (Sherpa-ONNX STT)",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
             if (ans == MessageBoxResult.Yes)
-                await InstallWhisperWithUiAsync();
+                await InstallOrSelectSherpaModelAsync(SherpaDesktopSttEngine.ModelGigaAm);
             return;
         }
 
@@ -174,13 +213,69 @@ public partial class MainWindow
             _activeMicTargetBox = targetBox;
             if (TryFindResource("DangerButton") is Style danger)
                 micBtn.Style = danger;
-            StatusFooterText.Text = "● Идёт запись с микрофона... Нажми кнопку микрофона ещё раз, чтобы закончить и распознать.";
+            StatusFooterText.Text = "● Идёт запись с микрофона (Whisper)... Нажми кнопку микрофона ещё раз для распознавания.";
             ShowToast("Запись с микрофона... Нажми ещё раз для стопа", "info");
         }
         catch (Exception ex)
         {
             RestoreMicButtonStyle(micBtn);
             HubDialogWindow.Show(ex.Message, "Ошибка микрофона", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async Task FinishSherpaTabDictationAsync(float[] samples, System.Windows.Controls.TextBox fallbackTarget)
+    {
+        if (!_tabRecordingWithSherpa && _voiceBusy) return;
+        _tabRecordingWithSherpa = false;
+        var prevBtn = _activeMicButton;
+        var prevTarget = _activeMicTargetBox ?? fallbackTarget;
+        _activeMicButton = null;
+        _activeMicTargetBox = null;
+        RestoreMicButtonStyle(prevBtn);
+
+        if (samples.Length < 1600)
+        {
+            StatusFooterText.Text = "Слишком короткая запись — попробуй ещё раз.";
+            return;
+        }
+
+        _voiceBusy = true;
+        try
+        {
+            var st = SherpaDesktopSttEngine.GetStatus();
+            StatusFooterText.Text = $"Распознавание речи ({st.ActiveModelLabel})...";
+            var (text, decodeMs, engineLabel) = await SherpaDesktopSttEngine.TranscribeSamplesAsync(samples);
+            ApplyRecognizedSpeechToTarget(text, prevTarget, $"{engineLabel}, {decodeMs} мс");
+        }
+        catch (Exception ex)
+        {
+            StatusFooterText.Text = $"Ошибка Sherpa STT: {ex.Message}";
+            HubDialogWindow.Show(ex.Message, "Голосовой ввод (Sherpa-ONNX)", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _voiceBusy = false;
+        }
+    }
+
+    private void ApplyRecognizedSpeechToTarget(string text, System.Windows.Controls.TextBox target, string? engineInfo = null)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            StatusFooterText.Text = "Речь не распознана — попробуй говорить чуть громче.";
+            ShowToast("Речь не распознана", "warning");
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(target.Text))
+                target.Text = text;
+            else
+                target.Text = target.Text.TrimEnd() + " " + text;
+            target.CaretIndex = target.Text.Length;
+            target.Focus();
+            string suffix = string.IsNullOrWhiteSpace(engineInfo) ? "" : $" ({engineInfo})";
+            StatusFooterText.Text = $"Распознано{suffix}: {text}";
+            ShowToast("Текст вставлен с микрофона!", "success");
         }
     }
 

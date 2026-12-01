@@ -767,7 +767,7 @@ public sealed class AiServiceManager
             UpsertArg(extraArgs, "--reasoning-budget", cfg.LlmReasoningBudget.ToString());
             if (cfg.LlmReasoningBudget > 0)
             {
-                UpsertArg(extraArgs, "--reasoning-budget-message", "\n\n[Thinking budget reached. Providing final answer now.]\n\n");
+                UpsertArg(extraArgs, "--reasoning-budget-message", "[Thinking budget reached. Providing final answer now.]");
             }
         }
         if (!extraArgs.Contains("--no-reasoning-preserve") && !extraArgs.Contains("--reasoning-preserve"))
@@ -1057,22 +1057,49 @@ public sealed class AiServiceManager
         string errLog,
         Dictionary<string, string>? env = null)
     {
-        ProcessStartInfo psi;
         if (OperatingSystem.IsWindows())
         {
-            string Quote(string s) => s.Contains(' ') || s.Contains('&') || s.Contains('(') ? $"\"{s}\"" : s;
-            string argLine = string.Join(" ", args.Select(Quote));
-            string cmdLine = $"/c \"\"{exe}\" {argLine} > \"{outLog}\" 2> \"{errLog}\"\"";
-
-            psi = new ProcessStartInfo
+            // Direct ProcessStartInfo.ArgumentList launch (no cmd.exe /c shell parsing, no newline truncation, no shell injection)
+            var psi = new ProcessStartInfo
             {
-                FileName = "cmd.exe",
-                Arguments = cmdLine,
+                FileName = exe,
                 WorkingDirectory = workingDir,
                 UseShellExecute = false,
                 CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
             };
+            foreach (string a in args) psi.ArgumentList.Add(a);
+            if (env is not null)
+            {
+                foreach (var kv in env) psi.Environment[kv.Key] = kv.Value;
+            }
+
+            var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Не удалось запустить {Path.GetFileName(exe)}");
+
+            static void PumpStreamToLogFile(StreamReader reader, string logPath)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        string? dir = Path.GetDirectoryName(logPath);
+                        if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+                        await using var fs = new FileStream(logPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite, 4096, useAsync: true);
+                        await using var writer = new StreamWriter(fs, new UTF8Encoding(false)) { AutoFlush = true };
+                        string? line;
+                        while ((line = await reader.ReadLineAsync()) is not null)
+                        {
+                            await writer.WriteLineAsync(line);
+                        }
+                    }
+                    catch { }
+                });
+            }
+
+            PumpStreamToLogFile(proc.StandardOutput, outLog);
+            PumpStreamToLogFile(proc.StandardError, errLog);
+            return;
         }
         else
         {
@@ -1080,7 +1107,7 @@ public sealed class AiServiceManager
             string argLine = string.Join(" ", args.Select(ShQuote));
             string shCmd = $"nohup {ShQuote(exe)} {argLine} > {ShQuote(outLog)} 2> {ShQuote(errLog)} < /dev/null &";
 
-            psi = new ProcessStartInfo
+            var psi = new ProcessStartInfo
             {
                 FileName = "/bin/sh",
                 WorkingDirectory = workingDir,
@@ -1089,16 +1116,13 @@ public sealed class AiServiceManager
             };
             psi.ArgumentList.Add("-c");
             psi.ArgumentList.Add(shCmd);
-        }
 
-        if (env is not null)
-        {
-            foreach (var kv in env)
+            if (env is not null)
             {
-                psi.Environment[kv.Key] = kv.Value;
+                foreach (var kv in env) psi.Environment[kv.Key] = kv.Value;
             }
+            Process.Start(psi);
         }
-        Process.Start(psi);
     }
 
     private static async Task<string?> FindClaudeDesktopPathAsync()

@@ -165,8 +165,7 @@ public static class GenerationQueueService
     {
         try
         {
-            Directory.CreateDirectory(HubConfig.ConfigDir);
-            File.WriteAllText(QueueFilePath, JsonSerializer.Serialize(jobs, WriteJsonOpts), Encoding.UTF8);
+            HubConfig.AtomicWriteText(QueueFilePath, JsonSerializer.Serialize(jobs, WriteJsonOpts));
         }
         catch
         {

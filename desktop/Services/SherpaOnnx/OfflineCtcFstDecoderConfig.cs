@@ -13,7 +13,7 @@ namespace SherpaOnnx
             MaxActive = 3000;
         }
 
-        [MarshalAs(UnmanagedType.LPStr)]
+        [MarshalAs(UnmanagedType.LPUTF8Str)]
         public string Graph;
 
         /// <summary>

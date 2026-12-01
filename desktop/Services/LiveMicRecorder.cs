@@ -78,6 +78,7 @@ public sealed class LiveMicRecorder : IDisposable
     private readonly IntPtr[] _hdrPtrs = new IntPtr[BufferCount];
     private readonly IntPtr[] _dataPtrs = new IntPtr[BufferCount];
     private volatile bool _recording;
+    private volatile bool _stopping;
     private volatile bool _autoStopEnabled;
     private volatile bool _autoStopFired;
     private int _elapsedMs;
@@ -144,10 +145,14 @@ public sealed class LiveMicRecorder : IDisposable
             }
 
             _recording = true;
+            _stopping = false;
             rc = waveInStart(_hWaveIn);
             if (rc != 0)
             {
-                CleanupLocked();
+                DetachHandlesLocked(out IntPtr failH, out IntPtr[] failHdrs, out IntPtr[] failDatas);
+                ReleaseWinMmHandles(failH, failHdrs, failDatas);
+                _stopping = false;
+                _callbackPin = null;
                 throw new InvalidOperationException($"Не удалось начать запись (waveInStart код {rc}).");
             }
         }
@@ -155,7 +160,7 @@ public sealed class LiveMicRecorder : IDisposable
 
     private void OnWaveInMessage(IntPtr hwi, uint uMsg, IntPtr dwInstance, IntPtr dwParam1, IntPtr dwParam2)
     {
-        if (uMsg != MM_WIM_DATA || !_recording || dwParam1 == IntPtr.Zero) return;
+        if (uMsg != MM_WIM_DATA || _stopping || !_recording || dwParam1 == IntPtr.Zero) return;
 
         bool triggerAutoStop = false;
         int levelPct = 0;
@@ -164,7 +169,7 @@ public sealed class LiveMicRecorder : IDisposable
 
         lock (_lock)
         {
-            if (!_recording || _hWaveIn == IntPtr.Zero) return;
+            if (_stopping || !_recording || _hWaveIn == IntPtr.Zero) return;
 
             var hdr = Marshal.PtrToStructure<WAVEHDR>(dwParam1);
             int sampleCount = (int)(hdr.dwBytesRecorded / 2);
@@ -239,51 +244,89 @@ public sealed class LiveMicRecorder : IDisposable
 
     public float[] StopAndGetSamples()
     {
+        IntPtr h;
+        IntPtr[] hdrs;
+        IntPtr[] datas;
         lock (_lock)
         {
             if (!_recording && _hWaveIn == IntPtr.Zero)
                 return _samples.ToArray();
 
-            CleanupLocked();
+            DetachHandlesLocked(out h, out hdrs, out datas);
+        }
+
+        // Release WinMM outside _lock so OnWaveInMessage driver callback never deadlocks
+        ReleaseWinMmHandles(h, hdrs, datas);
+
+        lock (_lock)
+        {
+            _callbackPin = null;
+            _stopping = false;
             return _samples.ToArray();
         }
     }
 
     public void Cancel()
     {
+        IntPtr h;
+        IntPtr[] hdrs;
+        IntPtr[] datas;
         lock (_lock)
         {
-            CleanupLocked();
+            DetachHandlesLocked(out h, out hdrs, out datas);
+        }
+
+        ReleaseWinMmHandles(h, hdrs, datas);
+
+        lock (_lock)
+        {
+            _callbackPin = null;
+            _stopping = false;
             _samples.Clear();
         }
     }
 
-    private void CleanupLocked()
+    private void DetachHandlesLocked(out IntPtr h, out IntPtr[] hdrs, out IntPtr[] datas)
     {
+        _stopping = true;
         _recording = false;
-        if (_hWaveIn != IntPtr.Zero)
+        h = _hWaveIn;
+        _hWaveIn = IntPtr.Zero;
+        hdrs = new IntPtr[BufferCount];
+        datas = new IntPtr[BufferCount];
+        for (int i = 0; i < BufferCount; i++)
         {
-            IntPtr h = _hWaveIn;
-            _hWaveIn = IntPtr.Zero;
+            hdrs[i] = _hdrPtrs[i];
+            datas[i] = _dataPtrs[i];
+            _hdrPtrs[i] = IntPtr.Zero;
+            _dataPtrs[i] = IntPtr.Zero;
+        }
+    }
+
+    private static void ReleaseWinMmHandles(IntPtr h, IntPtr[] hdrs, IntPtr[] datas)
+    {
+        if (h != IntPtr.Zero)
+        {
             try { waveInReset(h); } catch { }
-            int hdrSize = Marshal.SizeOf<WAVEHDR>();
-            for (int i = 0; i < BufferCount; i++)
+        }
+        int hdrSize = Marshal.SizeOf<WAVEHDR>();
+        for (int i = 0; i < hdrs.Length; i++)
+        {
+            if (hdrs[i] != IntPtr.Zero)
             {
-                if (_hdrPtrs[i] != IntPtr.Zero)
-                {
-                    try { waveInUnprepareHeader(h, _hdrPtrs[i], hdrSize); } catch { }
-                    Marshal.FreeHGlobal(_hdrPtrs[i]);
-                    _hdrPtrs[i] = IntPtr.Zero;
-                }
-                if (_dataPtrs[i] != IntPtr.Zero)
-                {
-                    Marshal.FreeHGlobal(_dataPtrs[i]);
-                    _dataPtrs[i] = IntPtr.Zero;
-                }
+                if (h != IntPtr.Zero)
+                    try { waveInUnprepareHeader(h, hdrs[i], hdrSize); } catch { }
+                Marshal.FreeHGlobal(hdrs[i]);
             }
+            if (datas[i] != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(datas[i]);
+            }
+        }
+        if (h != IntPtr.Zero)
+        {
             try { waveInClose(h); } catch { }
         }
-        _callbackPin = null;
     }
 
     public static void SaveFloatPcmToWav(float[] samples, string wavPath)

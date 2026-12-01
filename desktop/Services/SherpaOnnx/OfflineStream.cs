@@ -1,4 +1,4 @@
-﻿/// Copyright (c)  2024.5 by 东风破
+/// Copyright (c)  2024.5 by 东风破
 
 using System;
 using System.Runtime.InteropServices;
@@ -76,13 +76,13 @@ namespace SherpaOnnx
         private static extern void AcceptWaveform(IntPtr handle, int sampleRate, float[] samples, int n);
 
         [DllImport(Dll.Filename)]
-        private static extern void SherpaOnnxOfflineStreamSetOption(IntPtr handle, [MarshalAs(UnmanagedType.LPStr)] string key, [MarshalAs(UnmanagedType.LPStr)] string value);
+        private static extern void SherpaOnnxOfflineStreamSetOption(IntPtr handle, [MarshalAs(UnmanagedType.LPUTF8Str)] string key, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
 
         [DllImport(Dll.Filename)]
-        private static extern IntPtr SherpaOnnxOfflineStreamGetOption(IntPtr handle, [MarshalAs(UnmanagedType.LPStr)] string key);
+        private static extern IntPtr SherpaOnnxOfflineStreamGetOption(IntPtr handle, [MarshalAs(UnmanagedType.LPUTF8Str)] string key);
 
         [DllImport(Dll.Filename)]
-        private static extern int SherpaOnnxOfflineStreamHasOption(IntPtr handle, [MarshalAs(UnmanagedType.LPStr)] string key);
+        private static extern int SherpaOnnxOfflineStreamHasOption(IntPtr handle, [MarshalAs(UnmanagedType.LPUTF8Str)] string key);
 
         [DllImport(Dll.Filename, EntryPoint = "SherpaOnnxGetOfflineStreamResult")]
         private static extern IntPtr GetResult(IntPtr handle);

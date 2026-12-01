@@ -12,10 +12,10 @@ namespace SherpaOnnx
             Encoder = "";
             Decoder = "";
         }
-        [MarshalAs(UnmanagedType.LPStr)]
+        [MarshalAs(UnmanagedType.LPUTF8Str)]
         public string Encoder;
 
-        [MarshalAs(UnmanagedType.LPStr)]
+        [MarshalAs(UnmanagedType.LPUTF8Str)]
         public string Decoder;
     }
 }

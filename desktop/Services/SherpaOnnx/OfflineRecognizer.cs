@@ -11,6 +11,8 @@ namespace SherpaOnnx
         public OfflineRecognizer(OfflineRecognizerConfig config)
         {
             IntPtr h = SherpaOnnxCreateOfflineRecognizer(ref config);
+            if (h == IntPtr.Zero)
+                throw new InvalidOperationException("SherpaOnnxCreateOfflineRecognizer returned null handle (check model files and UTF-8 paths).");
             _handle = new HandleRef(this, h);
         }
 

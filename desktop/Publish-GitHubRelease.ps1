@@ -29,6 +29,7 @@ $HubRoot = $PSScriptRoot
 $ParentRoot = Split-Path $HubRoot -Parent
 $AndroidRoot = Join-Path $ParentRoot "LocalAIHub.Android"
 $CrossRoot = Join-Path $ParentRoot "LocalAIHub.CrossPlatform"
+$TestsRoot = Join-Path $ParentRoot "LocalAIHub.Tests"
 $DistDir = Join-Path $HubRoot "dist"
 
 Write-Host "==========================================================" -ForegroundColor Cyan
@@ -61,9 +62,24 @@ if ($LASTEXITCODE -gt 7) { throw "robocopy android failed (code $LASTEXITCODE)" 
 $null = robocopy $HubRoot (Join-Path $MonorepoDir "desktop") /MIR /XD bin obj dist .git .vs design-system app /XF *.apk *.exe *.msi *.jks *.keystore *.pass *.gguf *.tar.gz *.zip
 if ($LASTEXITCODE -gt 7) { throw "robocopy desktop failed (code $LASTEXITCODE)" }
 
+# Copy clean source-only runtime scripts from desktop/app (never binaries) so clean git clones can run Build-Installer.ps1
+$monoAppDir = Join-Path $MonorepoDir "desktop\app"
+New-Item -ItemType Directory -Path (Join-Path $monoAppDir "ComfyUI-LocalAIHub-SVI") -Force | Out-Null
+foreach ($assetRel in @("story_media.py", "media-director-context.md", "ComfyUI-LocalAIHub-SVI\__init__.py")) {
+    $srcAsset = Join-Path $HubRoot "app\$assetRel"
+    if (Test-Path $srcAsset) {
+        Copy-Item $srcAsset (Join-Path $monoAppDir $assetRel) -Force
+    }
+}
+
 if (Test-Path $CrossRoot) {
     $null = robocopy $CrossRoot (Join-Path $MonorepoDir "crossplatform") /MIR /XD bin obj dist .git .vs /XF *.exe *.apk *.tar.gz *.zip *.gguf *.jks *.pass
     if ($LASTEXITCODE -gt 7) { throw "robocopy crossplatform failed (code $LASTEXITCODE)" }
+}
+
+if (Test-Path $TestsRoot) {
+    $null = robocopy $TestsRoot (Join-Path $MonorepoDir "tests\LocalAIHub.Tests") /MIR /XD bin obj .git .vs /XF *.exe *.dll *.pdb
+    if ($LASTEXITCODE -gt 7) { throw "robocopy tests failed (code $LASTEXITCODE)" }
 }
 
 # Scrub any accidental local VPS host default in desktop/Publish-Release.ps1 if present

@@ -1,15 +1,25 @@
 ﻿param(
     [ValidateSet("linux-x64", "linux-arm64")]
     [string]$Runtime = "linux-x64",
-    [string]$Version = "5.0.0"
+    [string]$Version = ""
 )
 
 $ErrorActionPreference = "Stop"
 
 $HubRoot = $PSScriptRoot
-$CrossProj = Join-Path (Split-Path $HubRoot -Parent) "LocalAIHub.CrossPlatform\LocalAIHub.CrossPlatform.csproj"
+$ParentRoot = Split-Path $HubRoot -Parent
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    [xml]$projXml = Get-Content (Join-Path $HubRoot "LocalAIHub.csproj") -Raw
+    $Version = ($projXml.Project.PropertyGroup.Version | Select-Object -First 1)
+    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "5.4.3" }
+}
+$CrossProj = Join-Path $ParentRoot "crossplatform\LocalAIHub.CrossPlatform.csproj"
+if (-not (Test-Path $CrossProj)) {
+    $CrossProj = Join-Path $ParentRoot "LocalAIHub.CrossPlatform\LocalAIHub.CrossPlatform.csproj"
+}
 $McpProj = Join-Path $HubRoot "Mcp\LocalAIHub.Mcp.csproj"
 $NuGetCfg = Join-Path $HubRoot "NuGet.Config"
+if (-not (Test-Path $NuGetCfg)) { $NuGetCfg = Join-Path $ParentRoot "NuGet.Config" }
 
 $ArchShort = $Runtime.Replace("linux-", "")
 $DistRoot = Join-Path $HubRoot "dist"

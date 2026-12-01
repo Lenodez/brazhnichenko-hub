@@ -105,8 +105,12 @@ public partial class MainWindow
             return;
         }
 
-        // Reset activity timestamp if any local AI workflow is busy OR GPU compute is active (e.g. external WebUI/Claude)
-        bool busyNow = _localChatBusy || _directorBusy || _storyBusy || (m.Gpu is not null && m.Gpu.UtilPct >= 15);
+        // Reset activity timestamp if any local AI workflow (including Alt+Space overlay) is busy OR GPU compute is active
+        if (AssistantOverlayWindow.LastActivityUtc > _lastLlmActivityUtc)
+            _lastLlmActivityUtc = AssistantOverlayWindow.LastActivityUtc;
+
+        bool busyNow = _localChatBusy || _directorBusy || _storyBusy || AssistantOverlayWindow.IsBusyGlobal
+            || (m.Gpu is not null && m.Gpu.UtilPct >= 15);
         if (busyNow)
         {
             _lastLlmActivityUtc = DateTime.UtcNow;

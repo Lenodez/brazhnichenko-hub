@@ -8,9 +8,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = 'D:\LocalMediaAI\LocalAIHub'
+$root = $PSScriptRoot
+$parentRoot = Split-Path $root -Parent
 $csprojPath = Join-Path $root 'LocalAIHub.csproj'
 $nuget = Join-Path $root 'NuGet.Config'
+if (-not (Test-Path $nuget)) { $nuget = Join-Path $parentRoot 'NuGet.Config' }
 $appDir = if ($KeepLocalApp) { Join-Path $root 'Installer\build_out' } else { Join-Path $root 'app' }
 $stageDir = Join-Path $root 'Installer\stage'
 $resDir = Join-Path $root 'Installer\Resources'
@@ -19,7 +21,14 @@ $distDir = Join-Path $root 'dist'
 if ([string]::IsNullOrWhiteSpace($Version)) {
     [xml]$projXml = Get-Content $csprojPath -Raw
     $Version = ($projXml.Project.PropertyGroup.Version | Select-Object -First 1)
-    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = '2.2.1' }
+    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = '5.4.3' }
+}
+
+function Resolve-BundledFile([string[]]$Candidates) {
+    foreach ($c in $Candidates) {
+        if (-not [string]::IsNullOrWhiteSpace($c) -and (Test-Path $c)) { return $c }
+    }
+    return $null
 }
 
 if ($KeepLocalApp -and (Test-Path $appDir)) { Remove-Item $appDir -Recurse -Force }
@@ -41,11 +50,29 @@ New-Item -ItemType Directory -Path $stageDir, $resDir, $distDir -Force | Out-Nul
 
 Copy-Item (Join-Path $appDir 'LocalAIHub.exe') $stageDir
 Copy-Item (Join-Path $appDir 'LocalAIHub.Mcp.exe') $stageDir
-Copy-Item 'D:\LocalMediaAI\story_media.py' $stageDir
-Copy-Item 'D:\LocalLLM\media-director-context.md' $stageDir
-$sviStage = Join-Path $stageDir 'ComfyUI-LocalAIHub-SVI'
-New-Item -ItemType Directory -Path $sviStage -Force | Out-Null
-Copy-Item 'D:\LocalMediaAI\ComfyUI_windows_portable\ComfyUI\custom_nodes\ComfyUI-LocalAIHub-SVI\__init__.py' $sviStage
+
+$storyMedia = Resolve-BundledFile @(
+    (Join-Path $root 'app\story_media.py'),
+    (Join-Path $parentRoot 'story_media.py')
+)
+if ($storyMedia) { Copy-Item $storyMedia $stageDir }
+
+$directorCtx = Resolve-BundledFile @(
+    (Join-Path $root 'app\media-director-context.md'),
+    (Join-Path $parentRoot 'media-director-context.md'),
+    'D:\LocalLLM\media-director-context.md'
+)
+if ($directorCtx) { Copy-Item $directorCtx $stageDir }
+
+$sviInit = Resolve-BundledFile @(
+    (Join-Path $root 'app\ComfyUI-LocalAIHub-SVI\__init__.py'),
+    (Join-Path $parentRoot 'ComfyUI_windows_portable\ComfyUI\custom_nodes\ComfyUI-LocalAIHub-SVI\__init__.py')
+)
+if ($sviInit) {
+    $sviStage = Join-Path $stageDir 'ComfyUI-LocalAIHub-SVI'
+    New-Item -ItemType Directory -Path $sviStage -Force | Out-Null
+    Copy-Item $sviInit $sviStage
+}
 
 $payloadZip = Join-Path $resDir 'payload.zip'
 if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }

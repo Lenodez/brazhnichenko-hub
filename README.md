@@ -26,9 +26,9 @@
 
 ---
 
-## Скачать готовые сборки (`v5.4.2`)
+## Скачать готовые сборки (`v5.4.3`)
 
-Перейдите в [**Releases → Latest (`v5.4.2`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
+Перейдите в [**Releases → Latest (`v5.4.3`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
 
 | Платформа | Артефакт в Releases | Описание |
 |---|---|---|
@@ -101,37 +101,47 @@
 
 ```text
 brazhnichenko-hub/
-├── android/          # Android ARM64 приложение (чистый Android SDK без Gradle: Java + JNI C++ + Web UI)
-├── desktop/          # Windows WPF приложение (.NET 11), MCP-сервер (Mcp/), Setup-инсталлятор и скрипты сборки
-├── crossplatform/    # Кроссплатформенный локальный хост (.NET 11) для macOS (arm64) и Linux (x64 / arm64)
-└── docs/             # Справочник MCP (MCP.md) и графические материалы (screenshots/)
+├── brazhnichenko-hub.slnx  # Единый solution (.NET 11): Desktop, MCP, CrossPlatform и Tests
+├── android/                # Android ARM64 приложение (чистый Android SDK без Gradle: Java + JNI C++ + Web UI)
+├── desktop/                # Windows WPF приложение (.NET 11), MCP-сервер (Mcp/), Setup-инсталлятор и скрипты сборки
+├── crossplatform/          # Кроссплатформенный локальный хост (.NET 11) для macOS (arm64) и Linux (x64 / arm64)
+├── tests/                  # Изолированные xUnit-тесты (LocalAIHub.Tests)
+└── docs/                   # Справочник MCP (MCP.md) и графические материалы (screenshots/)
 ```
 
 ---
 
 ## Сборка из исходников
 
-### 1. Windows Setup (`LocalAIHub-Setup.exe`) и MCP-сервер
+### 1. Windows Setup (`LocalAIHub-Setup.exe`), MCP-сервер и тесты
 Требуется **.NET 11 SDK**:
 
 ```powershell
 # Сборка Windows-приложения, MCP-сервера LocalAIHub.Mcp.exe и инсталлятора LocalAIHub-Setup.exe
 pwsh -ExecutionPolicy Bypass -File .\desktop\Build-Installer.ps1
 
-# Запуск модульных тестов (156+ тестов)
-dotnet test .\desktop\LocalAIHub.Tests\LocalAIHub.Tests.csproj
+# Запуск всех модульных тестов (полностью изолированы в %TEMP%)
+dotnet test .\tests\LocalAIHub.Tests\LocalAIHub.Tests.csproj
+
+# Сборка всего решения целиком (Desktop + MCP + CrossPlatform + Tests)
+dotnet build .\brazhnichenko-hub.slnx
 ```
 
 ### 2. Android APK (`BrazhnichenkoHub-Android-arm64.apk`)
 Сборка работает напрямую на инструментах Android SDK (`aapt2`, `javac`, `d8`, `zipalign`, `apksigner`) без Gradle:
 
 ```powershell
-pwsh -ExecutionPolicy Bypass -File .\desktop\Build-Android.ps1 -Version "5.4.2"
+pwsh -ExecutionPolicy Bypass -File .\desktop\Build-Android.ps1 -Version "5.4.3"
 ```
 
-### 3. macOS / Linux архивы
+### 3. macOS и Linux архивы
 ```powershell
-pwsh -ExecutionPolicy Bypass -File .\desktop\Build-CrossPlatform.ps1 -Version "5.4.2"
+# Linux (linux-x64 или linux-arm64)
+pwsh -ExecutionPolicy Bypass -File .\desktop\Build-Linux.ps1 -Runtime linux-x64 -Version "5.4.3"
+pwsh -ExecutionPolicy Bypass -File .\desktop\Build-Linux.ps1 -Runtime linux-arm64 -Version "5.4.3"
+
+# macOS Apple Silicon (osx-arm64)
+pwsh -ExecutionPolicy Bypass -File .\desktop\Build-MacOS.ps1 -Runtime osx-arm64 -Version "5.4.3"
 ```
 
 ---

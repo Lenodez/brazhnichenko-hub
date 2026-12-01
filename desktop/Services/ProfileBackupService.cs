@@ -28,10 +28,17 @@ public static class ProfileBackupService
         "config.json",
         "studio_presets.json",
         "prompt_history.json",
-        "gallery_favorites.json",
+        "gallery-favorites.json",
         "chat_sessions.json",
-        "generation_queue.json"
+        "generation-queue.json",
+        "assistant-reminders.json"
     ];
+
+    private static readonly Dictionary<string, string> LegacyFileAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["gallery_favorites.json"] = "gallery-favorites.json",
+        ["generation_queue.json"] = "generation-queue.json"
+    };
 
     public static ProfileBackupManifest ExportProfileZip(string destinationZipPath, string appVersion = "4.1.0")
     {
@@ -99,6 +106,8 @@ public static class ProfileBackupService
             foreach (var entry in archive.Entries)
             {
                 string fileName = Path.GetFileName(entry.FullName);
+                if (LegacyFileAliases.TryGetValue(fileName, out string? mapped))
+                    fileName = mapped;
                 if (!allowed.Contains(fileName)) continue;
 
                 using var ms = new MemoryStream();

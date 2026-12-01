@@ -170,6 +170,7 @@ public sealed class HuggingFaceClient
             if (!el.TryGetProperty("type", out var tEl) || tEl.GetString() != "file") continue;
             string path = el.TryGetProperty("path", out var pEl) ? pEl.GetString() ?? "" : "";
             if (!path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) &&
+                !path.EndsWith(".strata", StringComparison.OrdinalIgnoreCase) &&
                 !path.EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase) &&
                 !path.EndsWith(".pth", StringComparison.OrdinalIgnoreCase))
                 continue;

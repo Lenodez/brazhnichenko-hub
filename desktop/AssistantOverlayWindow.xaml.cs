@@ -425,6 +425,9 @@ public partial class AssistantOverlayWindow : Window
         }
     }
 
+    public static bool IsBusyGlobal { get; private set; }
+    public static DateTime LastActivityUtc { get; private set; } = DateTime.MinValue;
+
     private void SendBtn_Click(object sender, RoutedEventArgs e) => _ = SendAsync();
 
     private void StopBtn_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
@@ -439,6 +442,8 @@ public partial class AssistantOverlayWindow : Window
 
         InputBox.Text = "";
         _busy = true;
+        IsBusyGlobal = true;
+        LastActivityUtc = DateTime.UtcNow;
         SendBtn.Visibility = Visibility.Collapsed;
         StopBtn.Visibility = Visibility.Visible;
         _cts = new CancellationTokenSource();
@@ -652,6 +657,8 @@ public partial class AssistantOverlayWindow : Window
         finally
         {
             _busy = false;
+            IsBusyGlobal = false;
+            LastActivityUtc = DateTime.UtcNow;
             SendBtn.Visibility = Visibility.Visible;
             StopBtn.Visibility = Visibility.Collapsed;
             _cts?.Dispose();

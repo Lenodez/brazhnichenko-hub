@@ -75,6 +75,10 @@ public static class HubConfig
     {
         get
         {
+            string? envOverride = Environment.GetEnvironmentVariable("LOCALAIHUB_CONFIG_DIR");
+            if (!string.IsNullOrWhiteSpace(envOverride))
+                return Path.GetFullPath(envOverride.Trim());
+
             if (OperatingSystem.IsMacOS())
             {
                 return Path.Combine(
@@ -93,6 +97,45 @@ public static class HubConfig
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "LocalAIHub");
         }
+    }
+
+    public static void AtomicWriteText(string filePath, string content)
+    {
+        string? dir = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+        string tmp = $"{filePath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tmp, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tmp, filePath, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+        }
+    }
+
+    public static string? ReadAllTextShared(string filePath)
+    {
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            try
+            {
+                if (!File.Exists(filePath)) return null;
+                using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var sr = new StreamReader(fs, Encoding.UTF8);
+                return sr.ReadToEnd();
+            }
+            catch (IOException) when (attempt < 3)
+            {
+                Thread.Sleep(25);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+        return null;
     }
 
     public static string ConfigFilePath => Path.Combine(ConfigDir, "config.json");
@@ -114,21 +157,22 @@ public static class HubConfig
 
     public static void Save()
     {
-        Directory.CreateDirectory(ConfigDir);
-        File.WriteAllText(ConfigFilePath, JsonSerializer.Serialize(Current, JsonOpts), Encoding.UTF8);
+        AtomicWriteText(ConfigFilePath, JsonSerializer.Serialize(Current, JsonOpts));
     }
 
     private static HubConfigData LoadOrCreate()
     {
+        bool fileAlreadyExisted = File.Exists(ConfigFilePath);
         HubConfigData? cfg = null;
         try
         {
-            if (File.Exists(ConfigFilePath))
-                cfg = JsonSerializer.Deserialize<HubConfigData>(File.ReadAllText(ConfigFilePath, Encoding.UTF8));
+            string? raw = ReadAllTextShared(ConfigFilePath);
+            if (!string.IsNullOrWhiteSpace(raw))
+                cfg = JsonSerializer.Deserialize<HubConfigData>(raw);
         }
         catch { }
 
-        bool isNew = cfg is null;
+        bool shouldCreateFile = !fileAlreadyExisted && cfg is null;
         cfg ??= new HubConfigData();
 
         // Smart auto-detection: preserve existing D:\LocalLLM & D:\LocalMediaAI on Windows, else pick clean default
@@ -153,12 +197,12 @@ public static class HubConfig
             cfg.AssistantNotesDir = DefaultAssistantNotesDir;
         }
 
-        if (isNew)
+        // Never clobber an existing config.json if it failed to read transiently (e.g. concurrent MCP access)
+        if (shouldCreateFile)
         {
             try
             {
-                Directory.CreateDirectory(ConfigDir);
-                File.WriteAllText(ConfigFilePath, JsonSerializer.Serialize(cfg, JsonOpts), Encoding.UTF8);
+                AtomicWriteText(ConfigFilePath, JsonSerializer.Serialize(cfg, JsonOpts));
             }
             catch { }
         }

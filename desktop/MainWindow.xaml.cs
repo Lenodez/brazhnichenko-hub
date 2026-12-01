@@ -321,7 +321,7 @@ public partial class MainWindow : Window
         if (!cfg.ShowFirstStartGuideOnLaunch && cfg.FirstRunCompleted)
             return;
 
-        bool coreMissing = !RuntimeInstaller.IsLlamaInstalled()
+        bool coreMissing = (!RuntimeInstaller.IsLlamaInstalled() && !RuntimeInstaller.IsStrataInstalled())
             || _manager.GetAvailableLlmModels().Count == 0
             || (!SherpaDesktopSttEngine.GetStatus().AnyReady && !LocalVoiceService.GetStatus().WhisperReady);
 
@@ -808,7 +808,7 @@ public partial class MainWindow : Window
             catch { }
             UpdateCatalogDetectedHardware(m);
 
-            bool llamaReady = RuntimeInstaller.IsLlamaInstalled();
+            bool llamaReady = RuntimeInstaller.IsLlamaInstalled() || RuntimeInstaller.IsStrataInstalled();
             bool comfyReady = RuntimeInstaller.IsComfyInstalled();
             bool hasLlmModels = _manager.GetAvailableLlmModels().Count > 0;
 
@@ -952,7 +952,9 @@ public partial class MainWindow : Window
         if (action != "stop")
         {
             bool isComfy = serviceId == "comfyui";
-            bool runtimeReady = isComfy ? RuntimeInstaller.IsComfyInstalled() : RuntimeInstaller.IsLlamaInstalled();
+            bool runtimeReady = isComfy
+                ? RuntimeInstaller.IsComfyInstalled()
+                : (RuntimeInstaller.IsLlamaInstalled() || RuntimeInstaller.IsStrataInstalled());
             if (!runtimeReady)
             {
                 string rtName = isComfy ? "ComfyUI Portable (NVIDIA, ~2.0 ГБ)" : "llama.cpp (NVIDIA CUDA, ~620 МБ)";

@@ -11,7 +11,23 @@ namespace SherpaOnnx
     {
         public OfflineRecognizerResult(IntPtr handle)
         {
-            Impl impl = (Impl)Marshal.PtrToStructure(handle, typeof(Impl));
+            if (handle == IntPtr.Zero)
+            {
+                _text = "";
+                _tokens = Array.Empty<string>();
+                _timestamps = Array.Empty<float>();
+                _durations = Array.Empty<float>();
+                return;
+            }
+            Impl impl = (Impl)Marshal.PtrToStructure(handle, typeof(Impl))!;
+            if (impl.Text == IntPtr.Zero)
+            {
+                _text = "";
+                _tokens = Array.Empty<string>();
+                _timestamps = Array.Empty<float>();
+                _durations = Array.Empty<float>();
+                return;
+            }
 
             // PtrToStringUTF8() requires .net standard 2.1
             // _text = Marshal.PtrToStringUTF8(impl.Text);

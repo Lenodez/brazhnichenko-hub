@@ -27,20 +27,20 @@ namespace SherpaOnnx
         public OfflineModelConfig ModelConfig;
         public OfflineLMConfig LmConfig;
 
-        [MarshalAs(UnmanagedType.LPStr)]
+        [MarshalAs(UnmanagedType.LPUTF8Str)]
         public string DecodingMethod;
 
         public int MaxActivePaths;
 
-        [MarshalAs(UnmanagedType.LPStr)]
+        [MarshalAs(UnmanagedType.LPUTF8Str)]
         public string HotwordsFile;
 
         public float HotwordsScore;
 
-        [MarshalAs(UnmanagedType.LPStr)]
+        [MarshalAs(UnmanagedType.LPUTF8Str)]
         public string RuleFsts;
 
-        [MarshalAs(UnmanagedType.LPStr)]
+        [MarshalAs(UnmanagedType.LPUTF8Str)]
         public string RuleFars;
 
         public float BlankPenalty;

@@ -1,4 +1,4 @@
-# Brazhnichenko Hub — MCP Server Reference (`v5.4.2`)
+# Brazhnichenko Hub — MCP Server Reference (`v5.4.3`)
 
 `LocalAIHub.Mcp.exe` — локальный **Model Context Protocol (MCP)** сервер (JSON-RPC 2.0 поверх `stdio`, протокол `2024-11-05`), входящий в состав Brazhnichenko Hub. Позволяет внешним AI-клиентам (**Claude Desktop, Antigravity, Cursor, VS Code, Windsurf**) безопасно диагностировать железо, устанавливать и запускать локальные движки (`llama.cpp`, `⚡ Strata`, `ComfyUI`), искать в интернете, работать с заметками Obsidian, напоминаниями и пайплайнами Фото/Видео-историй.
 

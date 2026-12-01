@@ -25,6 +25,7 @@ public sealed class AssistantReminderService : IDisposable
     private readonly object _lock = new();
     private readonly string _storagePath;
     private readonly List<AssistantReminderItem> _items = [];
+    private DateTime _lastDiskWriteUtc = DateTime.MinValue;
     private System.Timers.Timer? _timer;
 
     public event Action<AssistantReminderItem>? ReminderTriggered;
@@ -60,6 +61,7 @@ public sealed class AssistantReminderService : IDisposable
 
         lock (_lock)
         {
+            ReloadIfChangedLocked();
             _items.Add(item);
             SaveToDiskLocked();
         }
@@ -70,6 +72,7 @@ public sealed class AssistantReminderService : IDisposable
     {
         lock (_lock)
         {
+            ReloadIfChangedLocked();
             int removed = _items.RemoveAll(r => r.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
             if (removed > 0) SaveToDiskLocked();
             return removed > 0;
@@ -80,6 +83,7 @@ public sealed class AssistantReminderService : IDisposable
     {
         lock (_lock)
         {
+            ReloadIfChangedLocked();
             return _items
                 .Where(r => !r.Completed)
                 .OrderBy(r => r.FireAtLocal)
@@ -92,6 +96,7 @@ public sealed class AssistantReminderService : IDisposable
         List<AssistantReminderItem> due = [];
         lock (_lock)
         {
+            ReloadIfChangedLocked();
             foreach (var item in _items)
             {
                 if (!item.Completed && item.FireAtLocal <= nowLocal)
@@ -246,17 +251,28 @@ public sealed class AssistantReminderService : IDisposable
 
     private void LoadFromDisk()
     {
+        lock (_lock)
+        {
+            ReloadIfChangedLocked(force: true);
+        }
+    }
+
+    private void ReloadIfChangedLocked(bool force = false)
+    {
         try
         {
             if (!File.Exists(_storagePath)) return;
-            var loaded = JsonSerializer.Deserialize<List<AssistantReminderItem>>(File.ReadAllText(_storagePath, Encoding.UTF8));
+            DateTime mtime = File.GetLastWriteTimeUtc(_storagePath);
+            if (!force && mtime <= _lastDiskWriteUtc) return;
+
+            string? raw = HubConfig.ReadAllTextShared(_storagePath);
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            var loaded = JsonSerializer.Deserialize<List<AssistantReminderItem>>(raw);
             if (loaded is not null)
             {
-                lock (_lock)
-                {
-                    _items.Clear();
-                    _items.AddRange(loaded);
-                }
+                _items.Clear();
+                _items.AddRange(loaded);
+                _lastDiskWriteUtc = mtime;
             }
         }
         catch { }
@@ -266,9 +282,8 @@ public sealed class AssistantReminderService : IDisposable
     {
         try
         {
-            string? dir = Path.GetDirectoryName(_storagePath);
-            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(_storagePath, JsonSerializer.Serialize(_items, JsonOpts), Encoding.UTF8);
+            HubConfig.AtomicWriteText(_storagePath, JsonSerializer.Serialize(_items, JsonOpts));
+            _lastDiskWriteUtc = File.GetLastWriteTimeUtc(_storagePath);
         }
         catch { }
     }
