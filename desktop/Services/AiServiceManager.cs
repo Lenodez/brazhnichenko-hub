@@ -337,6 +337,12 @@ public sealed class AiServiceManager
             if (mpIsVl != modelIsVl)
                 continue;
 
+            // Keep Qwen4 vision projectors strictly paired with Qwen4 models (never cross-pair Qwen3.6 <-> Qwen4)
+            bool mpIsQwen4 = mpName.Contains("qwen4", StringComparison.Ordinal);
+            bool modelIsQwen4 = stem.Contains("qwen4", StringComparison.Ordinal);
+            if (mpIsQwen4 != modelIsQwen4)
+                continue;
+
             int score = tokens.Count(t => mpName.Contains(t, StringComparison.Ordinal));
             if (score > bestScore)
             {
@@ -358,6 +364,7 @@ public sealed class AiServiceManager
         string lower = fileName.ToLowerInvariant();
         return lower.Contains("inkling-2-mini")
             || lower.Contains("inkling2-mini")
+            || lower.Contains("qwen4-35b-a3b")
             || lower.Contains("qwen3.8-flash-next")
             || lower.Contains("qwen3.6-35b-a3b")
             || lower.Contains("ornith-1.5-35b")
@@ -408,6 +415,26 @@ public sealed class AiServiceManager
         return "llama";
     }
 
+    public static bool IsAuxiliaryLlmFile(string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return true;
+        string n = Path.GetFileName(fileName);
+        bool isStrata = n.EndsWith(".strata", StringComparison.OrdinalIgnoreCase);
+
+        // Hide auxiliary vision mmproj / Vision shards / PLE lookup tables / MTP & draft helpers / non-first split shards
+        if (n.Contains("mmproj", StringComparison.OrdinalIgnoreCase)) return true;
+        if (isStrata && (n.Contains("vision", StringComparison.OrdinalIgnoreCase)
+            || n.EndsWith("-mtp.strata", StringComparison.OrdinalIgnoreCase)
+            || n.EndsWith("_mtp.strata", StringComparison.OrdinalIgnoreCase))) return true;
+        if (n.StartsWith("dspark-", StringComparison.OrdinalIgnoreCase)) return true;
+        if (n.StartsWith("mtp-", StringComparison.OrdinalIgnoreCase)) return true;
+        if (n.Contains("-ple-", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("_ple_", StringComparison.OrdinalIgnoreCase)) return true;
+        var m = System.Text.RegularExpressions.Regex.Match(n, @"-(\d{5})-of-(\d{5})\.gguf$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (m.Success && m.Groups[1].Value != "00001") return true;
+        return false;
+    }
+
     public List<LlmModelOption> GetAvailableLlmModels()
     {
         string modelsDir = HubConfig.LlmModelsDir;
@@ -418,15 +445,7 @@ public sealed class AiServiceManager
                 bool isGguf = f.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase);
                 bool isStrata = f.EndsWith(".strata", StringComparison.OrdinalIgnoreCase);
                 if (!isGguf && !isStrata) return false;
-
-                string n = Path.GetFileName(f);
-                // Hide auxiliary vision mmproj / Vision shards / draft helpers and non-first split shards (00002-of-*, etc.)
-                if (n.Contains("mmproj", StringComparison.OrdinalIgnoreCase)) return false;
-                if (isStrata && n.Contains("vision", StringComparison.OrdinalIgnoreCase)) return false;
-                if (n.StartsWith("dspark-", StringComparison.OrdinalIgnoreCase)) return false;
-                var m = System.Text.RegularExpressions.Regex.Match(n, @"-(\d{5})-of-(\d{5})\.gguf$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                if (m.Success && m.Groups[1].Value != "00001") return false;
-                return true;
+                return !IsAuxiliaryLlmFile(f);
             })
             .Select(f =>
             {
@@ -443,6 +462,21 @@ public sealed class AiServiceManager
     public static string FriendlyLlmName(string fileName)
     {
         string lower = fileName.ToLowerInvariant();
+        if (lower.Contains("qwen4-35b-a3b"))
+        {
+            if (lower.EndsWith(".strata"))
+            {
+                if (lower.Contains("compact")) return "Qwen 4 35B-A3B — Compact [⚡ Strata]";
+                if (lower.Contains("balanced")) return "Qwen 4 35B-A3B — Balanced [⚡ Strata]";
+                if (lower.Contains("ultra")) return "Qwen 4 35B-A3B — Ultra [⚡ Strata]";
+                return "Qwen 4 35B-A3B [⚡ Strata]";
+            }
+            if (lower.Contains("ud-iq2_xxs")) return "Qwen 4 35B-A3B — Unsloth UD-IQ2_XXS (MoE + Vision)";
+            if (lower.Contains("ud-iq3_xxs")) return "Qwen 4 35B-A3B — Unsloth UD-IQ3_XXS (MoE + Vision)";
+            if (lower.Contains("ud-iq4_xs")) return "Qwen 4 35B-A3B — Unsloth UD-IQ4_XS (MoE + Vision)";
+            if (lower.Contains("ud-q4_k_xl")) return "Qwen 4 35B-A3B — Unsloth UD-Q4_K_XL (MoE + Vision)";
+            return "Qwen 4 35B-A3B MoE (llama.cpp / ⚡ Strata)";
+        }
         if (lower.Contains("inkling-2-mini"))
         {
             if (lower.Contains("sqv2-20") || lower.Contains("sq-20"))
@@ -917,6 +951,7 @@ public sealed class AiServiceManager
         {
             extraArgs.Add("--no-reasoning-preserve");
         }
+        ApplyModelSpecificLlamaArgs(activeFile, extraArgs);
 
         // Write llama-server WebUI default config so browser chat inherits anti-loop sampling defaults!
         try
@@ -962,6 +997,21 @@ public sealed class AiServiceManager
             linuxEnv);
 
         await WaitForHealthAsync(svc, TimeSpan.FromMinutes(5), progress);
+    }
+
+    /// <summary>
+    /// Appends model-specific llama-server flags without overriding explicit user args.
+    /// For Qwen4-35B-A3B, enables --lazy-mode auto so the ~10.7 GB PLE/Engram n-gram lookup table stays paged on SSD.
+    /// </summary>
+    public static void ApplyModelSpecificLlamaArgs(string? activeFile, List<string> extraArgs)
+    {
+        if (string.IsNullOrWhiteSpace(activeFile)) return;
+        if (activeFile.Contains("qwen4", StringComparison.OrdinalIgnoreCase)
+            && !extraArgs.Contains("--lazy-mode"))
+        {
+            extraArgs.Add("--lazy-mode");
+            extraArgs.Add("auto");
+        }
     }
 
     private async Task StartStrataServerAsync(

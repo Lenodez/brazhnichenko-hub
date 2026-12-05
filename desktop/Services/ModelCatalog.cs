@@ -349,6 +349,123 @@ public static class ModelCatalog
             PreferredEngine: "llama_or_strata"
         ),
         new(
+            Id: "llm-qwen4-35b-a3b-strata-compact",
+            Category: "text",
+            Name: "Qwen 4 35B-A3B — Strata Compact (⚡ 6–12 ГБ GPU + Vision + MTP)",
+            ShortTag: "⚡ STRATA • Qwen 4 MoE (акт. 3B) • 11.9 ГБ RAM/VRAM + 10.7 ГБ PLE на SSD",
+            SummaryRu: "Новейшая мультимодальная Qwen 4 35B-A3B (1M контекст, Vision, MTP) в нативном формате .strata Compact: запускается даже на 6–12 ГБ GPU или Mac 16 ГБ! Таблица n-gram эмбеддингов PLE (10.7 ГБ) читается с SSD без расхода видеопамяти.",
+            WhyChooseRu: "Самый доступный способ запустить Qwen 4 35B-A3B на 8–12 ГБ видеокарте через Strata (требуется Strata v0.2.26+ и NVMe SSD).",
+            MinVramGB: 6, IdealVramGB: 12, MinRamGB: 16, IdealRamGB: 32,
+            PrefersFp8: false, PrefersBf16: false, IsGated: false, TotalSizeGB: 22.61,
+            Files: [
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Compact.strata", "llm_models", "Qwen4-35B-A3B-Compact.strata", 10.70),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-PLE-Q4.gguf", "llm_models", "Qwen4-35B-A3B-PLE-Q4.gguf", 10.73),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-MTP.strata", "llm_models", "Qwen4-35B-A3B-MTP.strata", 0.35),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Vision.strata", "llm_models", "Qwen4-35B-A3B-Vision.strata", 0.83)
+            ],
+            IsMoe: true,
+            HasVision: true,
+            PreferredEngine: "strata",
+            RamWorkingSetGB: 11.88
+        ),
+        new(
+            Id: "llm-qwen4-35b-a3b-strata-balanced",
+            Category: "text",
+            Name: "Qwen 4 35B-A3B — Strata Balanced (⚡ 16–24 ГБ GPU • 96.8% + Vision + MTP)",
+            ShortTag: "⚡ STRATA • Золотая середина (96.8% BF16) • 22.3 ГБ RAM/VRAM + 10.7 ГБ SSD",
+            SummaryRu: "Сбалансированный .strata-пак Qwen 4 35B-A3B (96.8% совпадения токенов с BF16, 1M контекст, Vision, MTP): идеально для 16–24 ГБ GPU + 32 ГБ ОЗУ или Mac 32+ ГБ. Таблица PLE (10.7 ГБ) работает с SSD без расхода VRAM.",
+            WhyChooseRu: "Оптимальный выбор Qwen 4 для Strata: почти эталонная точность, быстрый MTP и минимальный KV-кэш (~0.32 ГБ на 32K контекста).",
+            MinVramGB: 8, IdealVramGB: 24, MinRamGB: 32, IdealRamGB: 32,
+            PrefersFp8: false, PrefersBf16: false, IsGated: false, TotalSizeGB: 32.99,
+            Files: [
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Balanced.strata", "llm_models", "Qwen4-35B-A3B-Balanced.strata", 21.08),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-PLE-Q4.gguf", "llm_models", "Qwen4-35B-A3B-PLE-Q4.gguf", 10.73),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-MTP.strata", "llm_models", "Qwen4-35B-A3B-MTP.strata", 0.35),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Vision.strata", "llm_models", "Qwen4-35B-A3B-Vision.strata", 0.83)
+            ],
+            IsMoe: true,
+            HasVision: true,
+            PreferredEngine: "strata",
+            RamWorkingSetGB: 22.26
+        ),
+        new(
+            Id: "llm-qwen4-35b-a3b-strata-ultra",
+            Category: "text",
+            Name: "Qwen 4 35B-A3B — Strata Ultra (⚡ 24–32 ГБ GPU • 97.6% + Vision + MTP)",
+            ShortTag: "⚡ STRATA • Макс. качество (97.6% BF16) • 27.3 ГБ RAM/VRAM + 10.7 ГБ SSD",
+            SummaryRu: "Максимальный .strata-пак Qwen 4 35B-A3B (6.21 bpw, 97.6% совпадения с оригиналом BF16, Vision + MTP): для RTX 4090/5090 (24–32 ГБ) и мощных Mac с 48+ ГБ памяти.",
+            WhyChooseRu: "Флагманское качество Qwen 4 35B-A3B практически без потерь квантования с ускорением MTP и Vision в комплекте.",
+            MinVramGB: 12, IdealVramGB: 32, MinRamGB: 32, IdealRamGB: 48,
+            PrefersFp8: false, PrefersBf16: false, IsGated: false, TotalSizeGB: 38.06,
+            Files: [
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Ultra.strata", "llm_models", "Qwen4-35B-A3B-Ultra.strata", 26.15),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-PLE-Q4.gguf", "llm_models", "Qwen4-35B-A3B-PLE-Q4.gguf", 10.73),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-MTP.strata", "llm_models", "Qwen4-35B-A3B-MTP.strata", 0.35),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Vision.strata", "llm_models", "Qwen4-35B-A3B-Vision.strata", 0.83)
+            ],
+            IsMoe: true,
+            HasVision: true,
+            PreferredEngine: "strata",
+            RamWorkingSetGB: 27.33
+        ),
+        new(
+            Id: "llm-qwen4-35b-a3b-unsloth-iq2xxs",
+            Category: "text",
+            Name: "Qwen 4 35B-A3B — Unsloth UD-IQ2_XXS (llama.cpp / Vulkan • 12–16 ГБ GPU + Vision)",
+            ShortTag: "llama.cpp / Vulkan • Qwen 4 MoE • 11.9 ГБ RAM/VRAM + 10.7 ГБ PLE на SSD",
+            SummaryRu: "Компактная GGUF-сборка Qwen 4 35B-A3B от Unsloth с Vision (mmproj): работает через llama.cpp (включая Intel Arc 140V / AMD Vulkan и RTX 12–16 ГБ). Хаб автоматически включает --lazy-mode auto, чтобы 10.7 ГБ таблица PLE читалась с SSD.",
+            WhyChooseRu: "Лучший вариант Qwen 4 для ноутбуков (Intel Arc 140V 16 ГБ / Vulkan) и карт 12–16 ГБ без Strata — целиком влезает в 16 ГБ GPU!",
+            MinVramGB: 12, IdealVramGB: 16, MinRamGB: 16, IdealRamGB: 32,
+            PrefersFp8: false, PrefersBf16: false, IsGated: false, TotalSizeGB: 22.63,
+            Files: [
+                new("unsloth/Qwen4-35B-A3B-GGUF", "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", "llm_models", "Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", 11.06),
+                new("unsloth/Qwen4-35B-A3B-GGUF", "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf", "llm_models", "Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf", 10.73),
+                new("unsloth/Qwen4-35B-A3B-GGUF", "mmproj-F16.gguf", "llm_models", "mmproj-Qwen4-35B-A3B-F16.gguf", 0.84)
+            ],
+            IsMoe: true,
+            HasVision: true,
+            PreferredEngine: "llama_or_strata",
+            RamWorkingSetGB: 11.90
+        ),
+        new(
+            Id: "llm-qwen4-35b-a3b-unsloth-iq3xxs",
+            Category: "text",
+            Name: "Qwen 4 35B-A3B — Unsloth UD-IQ3_XXS (llama.cpp / Vulkan • 16–24 ГБ GPU + Vision)",
+            ShortTag: "llama.cpp / Vulkan • Qwen 4 MoE 3-бит • 16.9 ГБ RAM/VRAM + 10.7 ГБ SSD",
+            SummaryRu: "Динамический 3-битный GGUF Qwen 4 35B-A3B от Unsloth + Vision (mmproj): заметно точнее 2-битных сборок в коде и логике, работает на llama.cpp (CUDA / Vulkan / Metal) с ленивой подгрузкой PLE-таблицы с SSD.",
+            WhyChooseRu: "Отличный баланс качества и скорости для Intel Arc 140V (16 ГБ + 32 ГБ RAM) и RTX 16–24 ГБ на llama.cpp.",
+            MinVramGB: 12, IdealVramGB: 20, MinRamGB: 32, IdealRamGB: 32,
+            PrefersFp8: false, PrefersBf16: false, IsGated: false, TotalSizeGB: 27.60,
+            Files: [
+                new("unsloth/Qwen4-35B-A3B-GGUF", "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf", "llm_models", "Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf", 16.03),
+                new("unsloth/Qwen4-35B-A3B-GGUF", "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf", "llm_models", "Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf", 10.73),
+                new("unsloth/Qwen4-35B-A3B-GGUF", "mmproj-F16.gguf", "llm_models", "mmproj-Qwen4-35B-A3B-F16.gguf", 0.84)
+            ],
+            IsMoe: true,
+            HasVision: true,
+            PreferredEngine: "llama_or_strata",
+            RamWorkingSetGB: 16.87
+        ),
+        new(
+            Id: "llm-qwen4-35b-a3b-unsloth-iq4xs",
+            Category: "text",
+            Name: "Qwen 4 35B-A3B — Unsloth UD-IQ4_XS (llama.cpp / ⚡ Strata • 4-бит + Vision)",
+            ShortTag: "llama.cpp / ⚡ Strata • Qwen 4 MoE 4-бит • 20.0 ГБ RAM/VRAM + 10.7 ГБ SSD",
+            SummaryRu: "Полноценный динамический 4-битный GGUF Qwen 4 35B-A3B + Vision (mmproj): совместим и с llama.cpp (--lazy-mode auto), и с Strata Engine. Идеален для RTX 3090/4090/5090 (24 ГБ) или 16 ГБ GPU + 32 ГБ ОЗУ.",
+            WhyChooseRu: "Универсальный 4-битный GGUF-комплект Qwen 4 (1M контекст, Vision, код, агенты) — работает на любом движке.",
+            MinVramGB: 12, IdealVramGB: 24, MinRamGB: 32, IdealRamGB: 32,
+            PrefersFp8: false, PrefersBf16: false, IsGated: false, TotalSizeGB: 30.68,
+            Files: [
+                new("unsloth/Qwen4-35B-A3B-GGUF", "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf", "llm_models", "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf", 19.11),
+                new("unsloth/Qwen4-35B-A3B-GGUF", "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf", "llm_models", "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf", 10.73),
+                new("unsloth/Qwen4-35B-A3B-GGUF", "mmproj-F16.gguf", "llm_models", "mmproj-Qwen4-35B-A3B-F16.gguf", 0.84)
+            ],
+            IsMoe: true,
+            HasVision: true,
+            PreferredEngine: "llama_or_strata",
+            RamWorkingSetGB: 19.95
+        ),
+        new(
             Id: "llm-inkling-2-mini-strata-sq10",
             Category: "text",
             Name: "Inkling 2 Mini — Strata SQ-10 (⚡ 4–12 ГБ GPU + Vision)",

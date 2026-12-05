@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.8</h1>
+  <h1>Brazhnichenko Hub v5.9</h1>
   <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
@@ -15,8 +15,13 @@
 
 ---
 
-## Что нового в `v5.8` (Контекстный скилл `<see_screen/>` + Вход в Hugging Face на первом запуске на всех платформах)
+## Что нового в `v5.9` (Qwen 4 35B-A3B для ⚡ Strata и `llama.cpp` / Vulkan + защита HF в MCP)
 
+- **Qwen 4 35B-A3B MoE + Vision + 1M контекст в 1 клик (`v5.9.0`, Windows + macOS + Linux):**
+  - Добавлены **3 нативных пака ⚡ Strata** (`Compact`, `Balanced`, `Ultra` из `strata-engine/Qwen4-35B-A3B-Strata` с таблицей `PLE-Q4` на SSD, `MTP` и `Vision`, совместимы со Strata v0.2.26+).
+  - Добавлены **3 динамических GGUF-пака `llama.cpp` / Vulkan** (`UD-IQ2_XXS`, `UD-IQ3_XXS`, `UD-IQ4_XS` из `unsloth/Qwen4-35B-A3B-GGUF` с `mmproj-F16.gguf`) — запускаются в том числе на ноутбуках с **Intel Arc 140V (16 ГБ)** через Vulkan.
+  - Автоматический флаг `--lazy-mode auto` для `llama-server` на моделях Qwen 4 (чтобы ~10.7 ГБ таблица n-gram эмбеддингов PLE оставалась на SSD без OOM), скрытие служебных файлов (`-PLE-`, `-MTP.strata`, `mtp-*.gguf`) из списка моделей и строгий подбор `mmproj` без пересечения поколений Qwen 3.6 / Qwen 4.
+- **Проверка авторизации Hugging Face в MCP `install_model` (`v5.9.0`):** перед скачиванием моделей через MCP проверяется наличие и валидность токена `hf_...`; без входа возвращается `auth_required: true` с инструкцией подключения (плюс троттлинг прогресса в `stderr`).
 - **Контекстный скилл просмотра экрана `<see_screen/>` (`v5.8.0`, Windows `Alt+Space` + Android системный ассистент):** модель теперь сама понимает по контексту, нужно ли ей смотреть на экран. Обычные вопросы и веб-поиск идут **текстом без тяжёлого кодирования картинки**, а если вопрос касается экрана (*«что здесь написано»*, *«помоги с ошибкой»*, *«переведи окно»*), модель сама вызывает `<see_screen/>` и получает заранее снятый скриншот (можно даже сцеплять `<see_screen/>` → `<web_search>`!).
 - **Подключение Hugging Face в первом запуске + исправленное поле токена (`v5.8.0`, Windows + macOS/Linux + Android):**
   - В мастере первого запуска на Windows (`FirstStartChecklistWindow`) и в шапке Каталога на **macOS/Linux** и **Android** добавлен шаг **«Вход в Hugging Face для максимальной скорости загрузки»** с полноценным полем `hf_...` и кнопкой «Подключить».
@@ -43,9 +48,9 @@
 
 ---
 
-## Скачать готовые сборки (`v5.8.0`)
+## Скачать готовые сборки (`v5.9.0`)
 
-Перейдите в [**Releases → Latest (`v5.8.0`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
+Перейдите в [**Releases → Latest (`v5.9.0`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
 
 | Платформа | Артефакт в Releases | Описание |
 |---|---|---|

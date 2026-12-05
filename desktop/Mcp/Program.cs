@@ -150,7 +150,7 @@ internal static class Program
                 }),
 
             Tool("install_model",
-                "Download and SHA-256 verify either a curated Local AI Hub catalog bundle (by catalog_id) OR a custom file from Hugging Face (repo_id + remote_path).",
+                "Download and SHA-256 verify either a curated Local AI Hub catalog bundle (by catalog_id) OR a custom file from Hugging Face (repo_id + remote_path). Requires an active Hugging Face login (hf_... token configured in Brazhnichenko Hub) to avoid severe anonymous rate-limiting.",
                 new JsonObject
                 {
                     ["catalog_id"] = Str("Curated catalog model ID from list_recommended_models (e.g. 'llm-qwen38-27b-hauhau-q3kp', 'photo-flux3-klein', 'video-wan22-fp8-svi')"),
@@ -567,18 +567,53 @@ internal static class Program
 
     private static async Task<string> ToolInstallModelAsync(JsonElement args)
     {
+        // Require a valid Hugging Face login before downloading multi-GB models via MCP
+        // (anonymous downloads are heavily throttled and gated models fail).
+        string? hfToken = HubConfig.GetHuggingFaceToken();
+        if (string.IsNullOrWhiteSpace(hfToken))
+        {
+            return JsonSerializer.Serialize(new
+            {
+                success = false,
+                auth_required = true,
+                error = "Требуется вход в Hugging Face (токен hf_...) перед скачиванием моделей через MCP: без авторизации скорость сильно ограничена. Подключите токен в Brazhnichenko Hub (Система → Токен Hugging Face) и повторите вызов.",
+                tokens_url = "https://huggingface.co/settings/tokens"
+            }, JsonPretty);
+        }
+
+        var hfStatus = await HfClient.VerifyTokenAsync(hfToken);
+        if (!hfStatus.Connected)
+        {
+            return JsonSerializer.Serialize(new
+            {
+                success = false,
+                auth_required = true,
+                error = $"Токен Hugging Face недействителен или не удалось проверить вход ({hfStatus.Error ?? "ошибка авторизации"}). Обновите токен в Brazhnichenko Hub (Система → Токен Hugging Face) и повторите вызов.",
+                tokens_url = "https://huggingface.co/settings/tokens"
+            }, JsonPretty);
+        }
+
+        var lastProgressLog = DateTime.MinValue;
+        void LogProgress(string prefix, HfDownloadProgress p)
+        {
+            var now = DateTime.UtcNow;
+            if (p.Percent < 100 && (now - lastProgressLog).TotalSeconds < 2.0) return;
+            lastProgressLog = now;
+            Console.Error.WriteLine($"{prefix} {p.CurrentFile}: {p.Percent:F1}% ({p.SpeedMBs:F1} MB/s) - {p.StatusText}");
+        }
+
         string? catalogId = GetStr(args, "catalog_id");
         if (!string.IsNullOrWhiteSpace(catalogId))
         {
             var spec = ModelCatalog.FindById(catalogId.Trim())
                 ?? throw new ArgumentException($"Catalog ID '{catalogId}' not found. Call list_recommended_models first.");
-            await HfClient.InstallCatalogBundleAsync(spec, p =>
-                Console.Error.WriteLine($"[install {p.FileIndex}/{p.TotalFiles}] {p.CurrentFile}: {p.Percent:F1}% ({p.SpeedMBs:F1} MB/s) - {p.StatusText}"));
+            await HfClient.InstallCatalogBundleAsync(spec, p => LogProgress($"[install {p.FileIndex}/{p.TotalFiles}]", p));
             return JsonSerializer.Serialize(new
             {
                 success = true,
                 catalog_id = spec.Id,
                 name = spec.Name,
+                hf_user = hfStatus.Username,
                 files_installed = spec.Files.Length
             }, JsonPretty);
         }
@@ -598,9 +633,8 @@ internal static class Program
             _ => throw new ArgumentException($"Unknown target_folder: {targetFolder}")
         };
 
-        await HfClient.DownloadSingleFileAsync(fileName, repoId.Trim(), remotePath.Trim(), destPath, 1, 1, p =>
-            Console.Error.WriteLine($"[install] {p.CurrentFile}: {p.Percent:F1}% ({p.SpeedMBs:F1} MB/s) - {p.StatusText}"));
-        return JsonSerializer.Serialize(new { success = true, repo_id = repoId, saved_to = destPath }, JsonPretty);
+        await HfClient.DownloadSingleFileAsync(fileName, repoId.Trim(), remotePath.Trim(), destPath, 1, 1, p => LogProgress("[install]", p));
+        return JsonSerializer.Serialize(new { success = true, repo_id = repoId, hf_user = hfStatus.Username, saved_to = destPath }, JsonPretty);
     }
 
     private static async Task<string> ToolInstallRuntimeAsync(JsonElement args)

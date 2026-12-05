@@ -122,4 +122,89 @@ public class StrataEngineTests
         Assert.Equal(ModelFitLevel.Unsupported, fitArc.Level);
         Assert.Contains("НЕТ STRATA", fitArc.BadgeText);
     }
+
+    [Fact]
+    public void Qwen4_35B_A3B_CatalogRoutingAuxiliaryFilterAndLlamaArgsWork()
+    {
+        // All 6 Qwen4-35B-A3B packs (3 Strata + 3 llama.cpp/Unsloth) exist with Vision & SSD working set
+        string[] expectedIds =
+        [
+            "llm-qwen4-35b-a3b-strata-compact",
+            "llm-qwen4-35b-a3b-strata-balanced",
+            "llm-qwen4-35b-a3b-strata-ultra",
+            "llm-qwen4-35b-a3b-unsloth-iq2xxs",
+            "llm-qwen4-35b-a3b-unsloth-iq3xxs",
+            "llm-qwen4-35b-a3b-unsloth-iq4xs"
+        ];
+        foreach (string id in expectedIds)
+        {
+            var m = ModelCatalog.FindById(id);
+            Assert.NotNull(m);
+            Assert.True(m!.IsMoe);
+            Assert.True(m.HasVision);
+            Assert.True(m.RamWorkingSetGB > 0 && m.RamWorkingSetGB < m.TotalSizeGB);
+        }
+
+        // Auxiliary files (PLE lookup tables, MTP draft, Vision shards, 00002 split shard) are hidden
+        Assert.True(AiServiceManager.IsAuxiliaryLlmFile("Qwen4-35B-A3B-PLE-Q4.gguf"));
+        Assert.True(AiServiceManager.IsAuxiliaryLlmFile("Qwen4-35B-A3B-PLE-Q8_0.gguf"));
+        Assert.True(AiServiceManager.IsAuxiliaryLlmFile("Qwen4-35B-A3B-MTP.strata"));
+        Assert.True(AiServiceManager.IsAuxiliaryLlmFile("Qwen4-35B-A3B-Vision.strata"));
+        Assert.True(AiServiceManager.IsAuxiliaryLlmFile("mtp-Qwen4-35B-A3B-Q4_0.gguf"));
+        Assert.True(AiServiceManager.IsAuxiliaryLlmFile("Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf"));
+        Assert.False(AiServiceManager.IsAuxiliaryLlmFile("Qwen4-35B-A3B-Compact.strata"));
+        Assert.False(AiServiceManager.IsAuxiliaryLlmFile("Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf"));
+
+        // Engine routing: .strata -> strata; Unsloth GGUF -> llama in auto, strata in strata mode
+        Assert.Equal("strata", AiServiceManager.ResolveLlmEngineForModel("Qwen4-35B-A3B-Balanced.strata", "llama", true, true, true));
+        Assert.Equal("llama", AiServiceManager.ResolveLlmEngineForModel("Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf", "auto", true, true, true));
+        Assert.Equal("strata", AiServiceManager.ResolveLlmEngineForModel("Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf", "strata", true, true, true));
+
+        // Friendly names
+        Assert.Contains("Qwen 4 35B-A3B", AiServiceManager.FriendlyLlmName("Qwen4-35B-A3B-Balanced.strata"));
+        Assert.Contains("UD-IQ3_XXS", AiServiceManager.FriendlyLlmName("Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf"));
+
+        // Vision mmproj matching: strictly pairs Qwen4 <-> Qwen4, never Qwen3.6 <-> Qwen4
+        string[] mmprojs =
+        [
+            @"D:\LocalAI\LLM\models\mmproj-Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-f16.gguf",
+            @"D:\LocalAI\LLM\models\mmproj-Qwen4-35B-A3B-F16.gguf"
+        ];
+        Assert.Equal(mmprojs[1], AiServiceManager.MatchMmprojPath("Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf", mmprojs));
+        Assert.Equal(mmprojs[0], AiServiceManager.MatchMmprojPath("Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf", mmprojs));
+        Assert.Null(AiServiceManager.MatchMmprojPath("Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf", [mmprojs[0]]));
+
+        // Model-specific llama-server flags: Qwen4 gets --lazy-mode auto for SSD PLE table
+        var q4Args = new List<string> { "--ctx-size", "32768" };
+        AiServiceManager.ApplyModelSpecificLlamaArgs("Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", q4Args);
+        Assert.Contains("--lazy-mode", q4Args);
+        Assert.Contains("auto", q4Args);
+
+        var explicitArgs = new List<string> { "--lazy-mode", "off" };
+        AiServiceManager.ApplyModelSpecificLlamaArgs("Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", explicitArgs);
+        Assert.Equal(["--lazy-mode", "off"], explicitArgs);
+
+        var otherArgs = new List<string> { "--ctx-size", "32768" };
+        AiServiceManager.ApplyModelSpecificLlamaArgs("Qwen3-8B-Q4_K_M.gguf", otherArgs);
+        Assert.DoesNotContain("--lazy-mode", otherArgs);
+
+        // HardwareAdvisor evaluation on Intel Arc 140V (16GB + 32GB RAM) and RTX 4080 (16GB + 32GB RAM)
+        var arc140v = HardwareAdvisor.BuildProfile("Intel(R) Arc(TM) 140V GPU (16GB)", 16, 32, 200);
+        var fitArcIq2 = HardwareAdvisor.EvaluateModel(ModelCatalog.FindById("llm-qwen4-35b-a3b-unsloth-iq2xxs")!, arc140v);
+        Assert.Equal(ModelFitLevel.Ideal, fitArcIq2.Level);
+        Assert.Equal(ModelPlacementGroup.FullVram, fitArcIq2.Placement);
+
+        var fitArcIq3 = HardwareAdvisor.EvaluateModel(ModelCatalog.FindById("llm-qwen4-35b-a3b-unsloth-iq3xxs")!, arc140v);
+        Assert.Equal(ModelFitLevel.GoodWithOffload, fitArcIq3.Level);
+
+        var fitArcStrata = HardwareAdvisor.EvaluateModel(ModelCatalog.FindById("llm-qwen4-35b-a3b-strata-compact")!, arc140v);
+        Assert.Equal(ModelFitLevel.Unsupported, fitArcStrata.Level);
+
+        var rtx4080 = HardwareAdvisor.BuildProfile("NVIDIA GeForce RTX 4080", 16, 32, 200);
+        var fit4080Compact = HardwareAdvisor.EvaluateModel(ModelCatalog.FindById("llm-qwen4-35b-a3b-strata-compact")!, rtx4080);
+        Assert.Equal(ModelFitLevel.Ideal, fit4080Compact.Level);
+        var fit4080Balanced = HardwareAdvisor.EvaluateModel(ModelCatalog.FindById("llm-qwen4-35b-a3b-strata-balanced")!, rtx4080);
+        Assert.Equal(ModelFitLevel.GoodWithOffload, fit4080Balanced.Level);
+        Assert.Contains("SSD+RAM", fit4080Balanced.BadgeText);
+    }
 }
