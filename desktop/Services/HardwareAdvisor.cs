@@ -454,7 +454,8 @@ public static class HardwareAdvisor
         double modelSizeGB,
         bool isMoe,
         HardwareProfile hw,
-        ModelPlacementGroup placement)
+        ModelPlacementGroup placement,
+        bool isHybridSparseKv = false)
     {
         if (placement == ModelPlacementGroup.TooHeavy || modelSizeGB <= 0)
             return (0, "");
@@ -474,23 +475,27 @@ public static class HardwareAdvisor
             kvBudgetGB = Math.Max(0.35, (vram + ramUsable) - modelSizeGB - 1.5);
         }
 
-        // Approximate KV-cache footprint per 1K tokens under Q8_0 KV quantization (GQA models)
-        double gbPer1K = modelSizeGB switch
-        {
-            <= 5.0 => 0.036,
-            <= 10.5 => 0.055,
-            _ when isMoe => 0.068,
-            <= 22.0 => 0.105,
-            _ => 0.140
-        };
+        // Approximate KV-cache footprint per 1K tokens under Q8_0 KV quantization
+        // Hybrid linear/sparse attention models (Qwen 4 GatedDeltaNet+QSA, Nemotron-3 Mamba) use ~0.010-0.012 GB per 1K tokens
+        double gbPer1K = isHybridSparseKv
+            ? 0.012
+            : modelSizeGB switch
+            {
+                <= 5.0 => 0.036,
+                <= 10.5 => 0.055,
+                _ when isMoe => 0.068,
+                <= 22.0 => 0.105,
+                _ => 0.140
+            };
 
         double rawK = kvBudgetGB / gbPer1K;
         // Cap practical context for RAM-offloaded models so prompt prefill remains responsive
         double maxK = placement == ModelPlacementGroup.FullVram
-            ? (modelSizeGB <= 5.0 && hw.IsVulkanGpu ? 32.0 : 128.0)
-            : (isMoe ? 64.0 : 32.0);
+            ? (isHybridSparseKv ? 256.0 : (modelSizeGB <= 5.0 && hw.IsVulkanGpu ? 32.0 : 128.0))
+            : (isHybridSparseKv ? 128.0 : (isMoe ? 64.0 : 32.0));
         double effK = Math.Min(rawK, maxK);
 
+        if (effK >= 240) return (262144, "CTX ~256K");
         if (effK >= 120) return (131072, "CTX ~128K");
         if (effK >= 60) return (65536, "CTX ~64K");
         if (effK >= 30) return (32768, "CTX ~32K");
@@ -613,6 +618,12 @@ public static class HardwareAdvisor
             }
 
             double effectiveMemSize = model.RamWorkingSetGB > 0 ? model.RamWorkingSetGB : model.TotalSizeGB;
+            bool hasSsdShard = model.RamWorkingSetGB > 0 && model.TotalSizeGB > model.RamWorkingSetGB + 2.0;
+            bool isHybridSparseKv = model.Id.Contains("qwen4", StringComparison.OrdinalIgnoreCase)
+                || model.Id.Contains("nemotron3", StringComparison.OrdinalIgnoreCase);
+            string fullVramSizeNote = hasSsdShard
+                ? $"рабочий набор {effectiveMemSize:0.##} ГБ + {model.TotalSizeGB - effectiveMemSize:0.##} ГБ PLE на SSD"
+                : $"весит {model.TotalSizeGB:0.##} ГБ";
             double vramUsable = Math.Max(0, vram - 1.5);
             double ramUsable = Math.Max(0, ram - 10.0); // OS + apps reserve
             double totalPool = vramUsable + ramUsable;
@@ -631,16 +642,16 @@ public static class HardwareAdvisor
                 string speed = model.PreferredEngine == "strata"
                     ? $"~{lo}–{hi} tok/s (⚡ Strata)"
                     : (hw.IsVulkanGpu ? $"~{lo}–{hi} tok/s (Vulkan)" : $"~{lo}–{hi} tok/s (100% VRAM)");
-                var (ctxTok, ctxBadge) = EstimateRecommendedContext(effectiveMemSize, model.IsMoe, hw, ModelPlacementGroup.FullVram);
+                var (ctxTok, ctxBadge) = EstimateRecommendedContext(effectiveMemSize, model.IsMoe, hw, ModelPlacementGroup.FullVram, isHybridSparseKv);
 
                 return new(
                     ModelFitLevel.Ideal,
                     model.PreferredEngine == "strata" ? "■ ⚡ STRATA VRAM" : (hw.IsVulkanGpu ? "■ 100% VULKAN" : "■ 100% VRAM"),
                     model.PreferredEngine == "strata"
-                        ? $"Помещается в {vram:F0} ГБ VRAM с движком Strata ({effectiveMemSize:0.##} ГБ) — кэш экспертов + DFlash 2 / MTP дают максимальную скорость."
+                        ? $"Помещается в {vram:F0} ГБ VRAM с движком Strata ({fullVramSizeNote}) — кэш экспертов + DFlash 2 / MTP дают максимальную скорость."
                         : (hw.IsVulkanGpu
-                            ? $"Целиком помещается в {vram:F0} ГБ памяти Vulkan GPU (весит {model.TotalSizeGB:0.##} ГБ) — быстрый локальный отклик."
-                            : $"Целиком помещается в твои {vram:F0} ГБ VRAM (весит {model.TotalSizeGB:0.##} ГБ) — максимальная скорость и мгновенный отклик."),
+                            ? $"Целиком помещается в {vram:F0} ГБ памяти Vulkan GPU ({fullVramSizeNote}) — быстрый локальный отклик."
+                            : $"Целиком помещается в твои {vram:F0} ГБ VRAM ({fullVramSizeNote}) — максимальная скорость и мгновенный отклик."),
                     speed,
                     ModelPlacementGroup.FullVram,
                     ctxTok,
@@ -653,10 +664,9 @@ public static class HardwareAdvisor
             if (fitsVramPlusRam)
             {
                 double inRamGb = Math.Max(1.0, effectiveMemSize - Math.Max(2.0, vramUsable - 1.5));
-                var (ctxTok, ctxBadge) = EstimateRecommendedContext(effectiveMemSize, model.IsMoe, hw, ModelPlacementGroup.VramPlusRam);
+                var (ctxTok, ctxBadge) = EstimateRecommendedContext(effectiveMemSize, model.IsMoe, hw, ModelPlacementGroup.VramPlusRam, isHybridSparseKv);
                 if (model.PreferredEngine == "strata")
                 {
-                    bool hasSsdShard = model.RamWorkingSetGB > 0 && model.TotalSizeGB > model.RamWorkingSetGB + 2.0;
                     string speed = hasSsdShard
                         ? "~15–42 tok/s (⚡ Strata SSD+RAM)"
                         : (vram >= 12 ? "~30–55 tok/s (⚡ Strata)" : "~20–32 tok/s (⚡ Strata)");

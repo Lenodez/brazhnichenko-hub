@@ -172,7 +172,58 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 2B. Ready-to-paste Snippets for External Harnesses -->
+                <!-- 2B. 1-Click Open-Source Model Harness Connectors (pi, OpenCode, Aider, Continue, Goose) -->
+                <Border Style="{StaticResource CardBorder}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,1,1,1" Margin="0,0,0,12">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Content="Обновить" Style="{StaticResource DarkButton}" Padding="10,5" FontSize="12" VerticalAlignment="Center" Click="AgentsRefreshHarnessesBtn_Click" />
+                            <StackPanel>
+                                <TextBlock Text="Подключить запущенную модель к опенсорсному харнессу (1 клик)" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="Записывает выбранную модель и локальный API-порт напрямую в конфиг харнесса (существующие облачные провайдеры не затираются) и показывает инструкцию с рекомендациями по контексту и KV-кэшу под ваш ПК." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,12,0" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <StackPanel x:Name="EngineModelHarnessesPanel" x:FieldModifier="internal" />
+
+                        <!-- Post-connect Guide & Hardware Recommendations -->
+                        <Border x:Name="EngineHarnessGuidePanel"
+                                Visibility="Collapsed"
+                                Background="{DynamicResource Surface1Brush}"
+                                BorderBrush="{DynamicResource AccentBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="12,10"
+                                Margin="0,8,0,0"
+                                x:FieldModifier="internal">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource DarkButton}" Padding="7,2" FontSize="11" VerticalAlignment="Center" Click="EngineGuideCloseBtn_Click" />
+                                    <TextBlock x:Name="EngineHarnessGuideTitleText" Text="Готово — как запустить" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" x:FieldModifier="internal" />
+                                </DockPanel>
+
+                                <Border Style="{StaticResource WellBorder}" Margin="0,0,0,8">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="Копировать команду" Style="{StaticResource PrimaryButton}" Padding="9,3" FontSize="11" Margin="8,0,0,0" Click="EngineGuideCopyCmdBtn_Click" />
+                                        <TextBlock x:Name="EngineHarnessGuideCmdText" Text="pi --model brazhnichenko-hub/model" FontSize="12" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" x:FieldModifier="internal" />
+                                    </DockPanel>
+                                </Border>
+
+                                <TextBlock Text="ЧТО ДЕЛАТЬ ДАЛЬШЕ" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                <TextBlock x:Name="EngineHarnessGuideStepsText" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" x:FieldModifier="internal" />
+
+                                <TextBlock Text="РЕКОМЕНДАЦИИ ПО КОНТЕКСТУ И KV-КЭШУ ПОД ВАШ ПК" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                <TextBlock x:Name="EngineHarnessGuideAdviceText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10" x:FieldModifier="internal" />
+
+                                <WrapPanel>
+                                    <Button x:Name="EngineHarnessApplyCtxBtn" Content="Применить рекомендуемый контекст" Style="{StaticResource SuccessButton}" Padding="10,4" FontSize="11.5" Margin="0,0,8,0" Click="EngineGuideApplyCtxBtn_Click" x:FieldModifier="internal" />
+                                    <TextBlock x:Name="EngineHarnessGuideConfigPathText" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- 2C. Ready-to-paste Snippets for External Harnesses -->
                 <Border Style="{StaticResource CardBorder}">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,10">

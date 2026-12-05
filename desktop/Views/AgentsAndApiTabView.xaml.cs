@@ -35,4 +35,7 @@ public partial class AgentsAndApiTabView : System.Windows.Controls.UserControl
     private void EngineSnipCodexBtn_Click(object sender, RoutedEventArgs e) => Host?.SetEngineSnippetTarget("codex_cli");
     private void EngineSnipClineBtn_Click(object sender, RoutedEventArgs e) => Host?.SetEngineSnippetTarget("cline_opencode");
     private void EngineCopySnippetBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineCopySnippet_Click(sender, e);
+    private void EngineGuideCopyCmdBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineGuideCopyCmd_Click(sender, e);
+    private void EngineGuideApplyCtxBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineGuideApplyCtx_Click(sender, e);
+    private void EngineGuideCloseBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineGuideClose_Click(sender, e);
 }

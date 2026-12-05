@@ -14,6 +14,8 @@ public partial class MainWindow
     private string _agentsSubMode = "subagent";          // "subagent" | "engine"
     private string _agentsScriptMode = "markdown";       // "markdown" | "python"
     private string _engineSnippetTarget = "openai";      // "openai" | "claude_code" | "codex_cli" | "cline_opencode"
+    private string? _activeModelHarnessGuideId;
+    private int _activeModelHarnessRecCtx = 32768;
     private bool _suppressAgentsControlSync;
     private static readonly HttpClient EnginePingHttp = new() { Timeout = TimeSpan.FromSeconds(4) };
 
@@ -74,9 +76,12 @@ public partial class MainWindow
             : $"{mcpExe}  (будет создан при сборке/установке)";
 
         RenderHarnessCards(mcpExe);
+        RenderModelHarnessCards();
         SyncPureEngineCombos();
         RefreshAgentsDelegationPreview();
         RefreshEngineSnippetsPreview();
+        if (!string.IsNullOrWhiteSpace(_activeModelHarnessGuideId))
+            ShowModelHarnessGuide(_activeModelHarnessGuideId);
 
         int port = HubConfig.Current.QwenPort;
         AgentsAndApiTabView.EngineOpenAiUrlText.Text = $"http://127.0.0.1:{port}/v1";
@@ -244,6 +249,232 @@ public partial class MainWindow
         dock.Children.Add(leftStack);
         card.Child = dock;
         return card;
+    }
+
+    private void RenderModelHarnessCards()
+    {
+        if (AgentsAndApiTabView?.EngineModelHarnessesPanel is null) return;
+        var statuses = AgentHarnessService.GetModelHarnessStatuses();
+        AgentsAndApiTabView.EngineModelHarnessesPanel.Children.Clear();
+        foreach (var st in statuses)
+            AgentsAndApiTabView.EngineModelHarnessesPanel.Children.Add(BuildModelHarnessCard(st));
+    }
+
+    private Border BuildModelHarnessCard(ModelHarnessStatus st)
+    {
+        var h = st.Harness;
+        var surfaceBrush = (MediaBrush)FindResource("Surface2Brush");
+        var borderBrush = st.IsConnected
+            ? (MediaBrush)FindResource("SuccessBrush")
+            : (MediaBrush)FindResource("BorderDefaultBrush");
+        var textPrimary = (MediaBrush)FindResource("TextPrimaryBrush");
+        var textSecondary = (MediaBrush)FindResource("TextSecondaryBrush");
+        var textMuted = (MediaBrush)FindResource("TextMutedBrush");
+        var monoFont = (System.Windows.Media.FontFamily)FindResource("MonoFontFamily");
+
+        MediaBrush pillBg = st.IsConnected
+            ? (MediaBrush)FindResource("SuccessTintBrush")
+            : st.IsDetected
+                ? (MediaBrush)FindResource("AccentTintBrush")
+                : (MediaBrush)FindResource("Surface1Brush");
+        MediaBrush pillFg = st.IsConnected
+            ? (MediaBrush)FindResource("SuccessBrush")
+            : st.IsDetected
+                ? (MediaBrush)FindResource("AccentBrush")
+                : textMuted;
+
+        var card = new Border
+        {
+            Background = surfaceBrush,
+            BorderBrush = borderBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(12, 9, 12, 9),
+            Margin = new Thickness(0, 0, 0, 6)
+        };
+
+        var dock = new DockPanel { LastChildFill = true };
+
+        var rightStack = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0)
+        };
+        DockPanel.SetDock(rightStack, Dock.Right);
+
+        rightStack.Children.Add(new Border
+        {
+            Background = pillBg,
+            BorderBrush = pillFg,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(7, 3, 7, 3),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = st.StatusText,
+                FontSize = 10.5,
+                FontFamily = monoFont,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = pillFg
+            }
+        });
+
+        var connectBtn = new System.Windows.Controls.Button
+        {
+            Content = st.IsConnected ? "Обновить модель" : "Подключить модель",
+            Style = (Style)FindResource("PrimaryButton"),
+            Padding = new Thickness(10, 4, 10, 4),
+            FontSize = 11.5,
+            Margin = new Thickness(0, 0, 6, 0)
+        };
+        connectBtn.Click += (_, _) =>
+        {
+            try
+            {
+                var hw = GetActiveCatalogHardware();
+                string activeFile = _manager.GetActiveLlmFileName();
+                int recCtx = AgentHarnessService.ComputeRecommendedHarnessContext(hw, activeFile);
+                var (ok, msg) = AgentHarnessService.ConnectModelHarness(
+                    h.Id,
+                    HubConfig.Current.QwenPort,
+                    activeFile,
+                    recCtx);
+                StatusFooterText.Text = msg;
+                ShowToast(msg, ok ? "success" : "warn");
+                if (ok) ShowModelHarnessGuide(h.Id);
+                RenderModelHarnessCards();
+            }
+            catch (Exception ex)
+            {
+                StatusFooterText.Text = $"Ошибка подключения ({h.Name}): {ex.Message}";
+                ShowToast($"Ошибка ({h.Name}): {ex.Message}", "warn");
+            }
+        };
+        rightStack.Children.Add(connectBtn);
+
+        if (st.IsConnected)
+        {
+            var disconnectBtn = new System.Windows.Controls.Button
+            {
+                Content = "Отключить",
+                Style = (Style)FindResource("DangerButton"),
+                Padding = new Thickness(9, 4, 9, 4),
+                FontSize = 11.5,
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            disconnectBtn.Click += (_, _) =>
+            {
+                var (ok, msg) = AgentHarnessService.DisconnectModelHarness(h.Id);
+                StatusFooterText.Text = msg;
+                ShowToast(msg, ok ? "info" : "warn");
+                RenderModelHarnessCards();
+            };
+            rightStack.Children.Add(disconnectBtn);
+        }
+
+        var guideBtn = new System.Windows.Controls.Button
+        {
+            Content = "Инструкция",
+            Style = (Style)FindResource("DarkButton"),
+            Padding = new Thickness(9, 4, 9, 4),
+            FontSize = 11.5
+        };
+        guideBtn.Click += (_, _) => ShowModelHarnessGuide(h.Id);
+        rightStack.Children.Add(guideBtn);
+
+        dock.Children.Add(rightStack);
+
+        var leftStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        leftStack.Children.Add(new TextBlock
+        {
+            Text = h.Name,
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = textPrimary
+        });
+        leftStack.Children.Add(new TextBlock
+        {
+            Text = h.DescriptionRu,
+            FontSize = 11.5,
+            Foreground = textSecondary,
+            Margin = new Thickness(0, 2, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        leftStack.Children.Add(new TextBlock
+        {
+            Text = h.ConfigPath,
+            FontSize = 10.5,
+            FontFamily = monoFont,
+            Foreground = textMuted,
+            Margin = new Thickness(0, 2, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+
+        dock.Children.Add(leftStack);
+        card.Child = dock;
+        return card;
+    }
+
+    private void ShowModelHarnessGuide(string harnessId)
+    {
+        if (AgentsAndApiTabView?.EngineHarnessGuidePanel is null) return;
+        _activeModelHarnessGuideId = harnessId;
+        var hw = GetActiveCatalogHardware();
+        string activeFile = _manager.GetActiveLlmFileName();
+        bool running = AgentsAndApiTabView.EngineStopBtn.IsEnabled;
+        var guide = AgentHarnessService.BuildModelHarnessGuide(
+            harnessId,
+            HubConfig.Current.QwenPort,
+            activeFile,
+            hw,
+            running);
+
+        _activeModelHarnessRecCtx = guide.RecommendedContextTokens;
+        AgentsAndApiTabView.EngineHarnessGuideTitleText.Text = $"Подключение к {guide.HarnessName} — инструкция и советы";
+        AgentsAndApiTabView.EngineHarnessGuideCmdText.Text = guide.LaunchCommand;
+        AgentsAndApiTabView.EngineHarnessGuideStepsText.Text = guide.NextStepsRu;
+        AgentsAndApiTabView.EngineHarnessGuideAdviceText.Text = guide.HardwareAdviceRu;
+        AgentsAndApiTabView.EngineHarnessApplyCtxBtn.Content = $"Применить контекст {guide.RecommendedContextTokens / 1024}K в Хабе";
+        AgentsAndApiTabView.EngineHarnessGuideConfigPathText.Text = $"Конфиг: {guide.ConfigPath}";
+        AgentsAndApiTabView.EngineHarnessGuidePanel.Visibility = Visibility.Visible;
+    }
+
+    internal void EngineGuideCopyCmd_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Windows.Clipboard.SetText(AgentsAndApiTabView.EngineHarnessGuideCmdText.Text);
+            ShowToast("Команда запуска скопирована в буфер", "success");
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"Не удалось скопировать: {ex.Message}", "warn");
+        }
+    }
+
+    internal void EngineGuideApplyCtx_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            HubConfig.Current.LlmCtxSize = _activeModelHarnessRecCtx;
+            HubConfig.Save();
+            string msg = $"Контекст LLM установлен на {_activeModelHarnessRecCtx / 1024}K ({_activeModelHarnessRecCtx}) — перезапусти движок для применения.";
+            StatusFooterText.Text = msg;
+            ShowToast(msg, "success");
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"Не удалось сохранить контекст: {ex.Message}", "warn");
+        }
+    }
+
+    internal void EngineGuideClose_Click(object sender, RoutedEventArgs e)
+    {
+        _activeModelHarnessGuideId = null;
+        AgentsAndApiTabView.EngineHarnessGuidePanel.Visibility = Visibility.Collapsed;
     }
 
     private void SyncPureEngineCombos()

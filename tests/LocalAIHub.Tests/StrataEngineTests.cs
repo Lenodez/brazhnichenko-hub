@@ -193,6 +193,9 @@ public class StrataEngineTests
         var fitArcIq2 = HardwareAdvisor.EvaluateModel(ModelCatalog.FindById("llm-qwen4-35b-a3b-unsloth-iq2xxs")!, arc140v);
         Assert.Equal(ModelFitLevel.Ideal, fitArcIq2.Level);
         Assert.Equal(ModelPlacementGroup.FullVram, fitArcIq2.Placement);
+        Assert.Equal(262144, fitArcIq2.RecommendedCtxTokens);
+        Assert.Equal("CTX ~256K", fitArcIq2.RecommendedCtxHint);
+        Assert.Contains("PLE на SSD", fitArcIq2.ReasonRu);
 
         var fitArcIq3 = HardwareAdvisor.EvaluateModel(ModelCatalog.FindById("llm-qwen4-35b-a3b-unsloth-iq3xxs")!, arc140v);
         Assert.Equal(ModelFitLevel.GoodWithOffload, fitArcIq3.Level);

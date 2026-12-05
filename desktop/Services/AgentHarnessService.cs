@@ -24,6 +24,33 @@ public sealed record HarnessStatus(
     string StatusText
 );
 
+public sealed record ModelHarnessDescriptor(
+    string Id,
+    string Name,
+    string Format,        // "json_pi_models" | "json_opencode" | "yaml_aider" | "yaml_continue" | "yaml_goose"
+    string ConfigPath,
+    string DetectHintDir,
+    string DescriptionRu,
+    string InstallHint
+);
+
+public sealed record ModelHarnessStatus(
+    ModelHarnessDescriptor Harness,
+    bool IsDetected,
+    bool IsConnected,
+    string StatusText
+);
+
+public sealed record ModelHarnessGuide(
+    string HarnessId,
+    string HarnessName,
+    string ConfigPath,
+    string LaunchCommand,
+    int RecommendedContextTokens,
+    string NextStepsRu,
+    string HardwareAdviceRu
+);
+
 /// <summary>
 /// Manages two power-user agent workflows:
 /// 1) Local Coding Subagent: 1-click MCP integration into Top-5 coding harnesses
@@ -605,5 +632,495 @@ public static class AgentHarnessService
                 print(res.choices[0].message.content)
                 """
         };
+    }
+
+    // ==================== SCENARIO 2B: 1-CLICK MODEL PROVIDER CONNECTORS (pi, OpenCode, Aider, Continue, Goose) ====================
+
+    private const string ModelBlockStart = "# >>> brazhnichenko-hub-model-start";
+    private const string ModelBlockEnd = "# <<< brazhnichenko-hub-model-end";
+
+    public static IReadOnlyList<ModelHarnessDescriptor> GetSupportedModelHarnesses()
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return
+        [
+            new ModelHarnessDescriptor(
+                Id: "pi",
+                Name: "pi (Coding Agent)",
+                Format: "json_pi_models",
+                ConfigPath: Path.Combine(home, ".pi", "agent", "models.json"),
+                DetectHintDir: Path.Combine(home, ".pi"),
+                DescriptionRu: "Минималистичный опенсорсный CLI-агент (hot-reload через /model) — ~/.pi/agent/models.json",
+                InstallHint: "npm i -g @mariozechner/pi-coding-agent"
+            ),
+            new ModelHarnessDescriptor(
+                Id: "opencode",
+                Name: "OpenCode",
+                Format: "json_opencode",
+                ConfigPath: Path.Combine(home, ".config", "opencode", "opencode.json"),
+                DetectHintDir: Path.Combine(home, ".config", "opencode"),
+                DescriptionRu: "Популярный TUI кодовый агент (@ai-sdk/openai-compatible) — ~/.config/opencode/opencode.json",
+                InstallHint: "npm i -g opencode-ai"
+            ),
+            new ModelHarnessDescriptor(
+                Id: "aider",
+                Name: "Aider",
+                Format: "yaml_aider",
+                ConfigPath: Path.Combine(home, ".aider.conf.yml"),
+                DetectHintDir: Path.Combine(home, ".aider"),
+                DescriptionRu: "Классический git-native CLI-агент для рефакторинга и правок — ~/.aider.conf.yml",
+                InstallHint: "pip install aider-chat"
+            ),
+            new ModelHarnessDescriptor(
+                Id: "continue",
+                Name: "Continue (VS Code / JetBrains)",
+                Format: "yaml_continue",
+                ConfigPath: Path.Combine(home, ".continue", "config.yaml"),
+                DetectHintDir: Path.Combine(home, ".continue"),
+                DescriptionRu: "Опенсорсный AI-ассистент для VS Code и JetBrains — ~/.continue/config.yaml",
+                InstallHint: "Установи расширение Continue в VS Code / JetBrains"
+            ),
+            new ModelHarnessDescriptor(
+                Id: "goose",
+                Name: "Goose (Block)",
+                Format: "yaml_goose",
+                ConfigPath: Path.Combine(home, ".config", "goose", "config.yaml"),
+                DetectHintDir: Path.Combine(home, ".config", "goose"),
+                DescriptionRu: "Автономный локальный агент с инструментами от Block — ~/.config/goose/config.yaml",
+                InstallHint: "https://block.github.io/goose"
+            )
+        ];
+    }
+
+    public static IReadOnlyList<ModelHarnessStatus> GetModelHarnessStatuses()
+    {
+        var list = new List<ModelHarnessStatus>();
+        foreach (var h in GetSupportedModelHarnesses())
+        {
+            bool detected = File.Exists(h.ConfigPath) || Directory.Exists(h.DetectHintDir);
+            bool connected = IsModelHarnessConnected(h, h.ConfigPath);
+            string status = connected
+                ? "● ПОДКЛЮЧЕНО"
+                : detected
+                    ? "○ Найден · готов"
+                    : "○ Создаст конфиг";
+            list.Add(new ModelHarnessStatus(h, detected, connected, status));
+        }
+        return list;
+    }
+
+    public static bool IsModelHarnessConnected(ModelHarnessDescriptor h, string? configPathOverride = null)
+    {
+        string path = string.IsNullOrWhiteSpace(configPathOverride) ? h.ConfigPath : configPathOverride;
+        if (!File.Exists(path)) return false;
+        try
+        {
+            string raw = File.ReadAllText(path, Encoding.UTF8);
+            if (h.Format == "json_pi_models")
+            {
+                var root = JsonNode.Parse(raw) as JsonObject;
+                return root?["providers"] is JsonObject providers && providers.ContainsKey(ServerKeyJson);
+            }
+            if (h.Format == "json_opencode")
+            {
+                var root = JsonNode.Parse(raw) as JsonObject;
+                return root?["provider"] is JsonObject providers && providers.ContainsKey(ServerKeyJson);
+            }
+            return raw.Contains(ModelBlockStart, StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static int ComputeRecommendedHarnessContext(HardwareProfile? hw, string? activeModelFile)
+    {
+        int configured = HubConfig.Current.LlmCtxSize;
+        if (configured >= 8192) return configured;
+
+        double vram = hw?.DetectedVramGB ?? 12;
+        double ram = hw?.DetectedRamGB ?? 16;
+        string lower = (activeModelFile ?? "").ToLowerInvariant();
+        bool isQwen4 = lower.Contains("qwen4");
+        bool isMoe = isQwen4 || lower.Contains("a3b") || lower.Contains("a4b") || lower.Contains("moe") || lower.Contains("inkling") || lower.Contains("strata");
+
+        // Qwen4 uses GatedDeltaNet + Qwen Sparse Attention (~0.32 GB KV cache per 32K)
+        if (isQwen4)
+        {
+            if (vram >= 24 || (hw?.IsAppleSilicon == true && ram >= 32)) return 65536;
+            if (vram >= 12) return 32768;
+            return 16384;
+        }
+
+        if (vram >= 24 || (hw?.IsAppleSilicon == true && ram >= 48)) return 65536;
+        if (vram >= 16) return isMoe ? 32768 : 32768;
+        if (vram >= 12) return 24576;
+        return 16384;
+    }
+
+    public static (bool Ok, string Message) ConnectModelHarness(
+        string harnessId,
+        int port,
+        string activeModelFile,
+        int contextTokens = 32768,
+        string? overrideConfigPath = null)
+    {
+        var harness = GetSupportedModelHarnesses().FirstOrDefault(h => h.Id.Equals(harnessId, StringComparison.OrdinalIgnoreCase));
+        if (harness is null)
+            return (false, $"Неизвестный харнесс: {harnessId}");
+
+        string configPath = string.IsNullOrWhiteSpace(overrideConfigPath) ? harness.ConfigPath : overrideConfigPath;
+        string modelId = string.IsNullOrWhiteSpace(activeModelFile)
+            ? "local-model"
+            : Path.GetFileNameWithoutExtension(activeModelFile);
+        string friendlyName = string.IsNullOrWhiteSpace(activeModelFile)
+            ? "Brazhnichenko Hub Local"
+            : AiServiceManager.FriendlyLlmName(activeModelFile);
+        string baseUrl = $"http://127.0.0.1:{port}/v1";
+        string rootUrl = $"http://127.0.0.1:{port}";
+        int ctx = Math.Clamp(contextTokens > 0 ? contextTokens : 32768, 4096, 262144);
+        int maxOut = Math.Min(8192, ctx / 2);
+        bool isReasoning = modelId.Contains("qwen", StringComparison.OrdinalIgnoreCase)
+            || modelId.Contains("deepseek", StringComparison.OrdinalIgnoreCase)
+            || modelId.Contains("gpt-oss", StringComparison.OrdinalIgnoreCase)
+            || modelId.Contains("inkling", StringComparison.OrdinalIgnoreCase);
+
+        try
+        {
+            string? dir = Path.GetDirectoryName(configPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            if (harness.Format == "json_pi_models")
+            {
+                var root = ReadOrCreateJsonObject(configPath);
+                if (!root.ContainsKey("$schema"))
+                    root["$schema"] = "https://pi.dev/schemas/models.schema.json";
+                if (root["providers"] is not JsonObject providers)
+                {
+                    providers = new JsonObject();
+                    root["providers"] = providers;
+                }
+
+                providers[ServerKeyJson] = new JsonObject
+                {
+                    ["name"] = "Brazhnichenko Hub (Local)",
+                    ["baseUrl"] = baseUrl,
+                    ["api"] = "openai-completions",
+                    ["apiKey"] = "local-hub",
+                    ["models"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["id"] = modelId,
+                            ["name"] = friendlyName,
+                            ["contextWindow"] = ctx,
+                            ["maxTokens"] = maxOut,
+                            ["reasoning"] = isReasoning
+                        }
+                    }
+                };
+                WriteJsonAtomic(configPath, root);
+            }
+            else if (harness.Format == "json_opencode")
+            {
+                var root = ReadOrCreateJsonObject(configPath);
+                if (!root.ContainsKey("$schema"))
+                    root["$schema"] = "https://opencode.ai/config.json";
+                if (root["provider"] is not JsonObject providers)
+                {
+                    providers = new JsonObject();
+                    root["provider"] = providers;
+                }
+
+                providers[ServerKeyJson] = new JsonObject
+                {
+                    ["name"] = "Brazhnichenko Hub (Local)",
+                    ["npm"] = "@ai-sdk/openai-compatible",
+                    ["options"] = new JsonObject
+                    {
+                        ["baseURL"] = baseUrl,
+                        ["apiKey"] = "local-hub"
+                    },
+                    ["models"] = new JsonObject
+                    {
+                        [modelId] = new JsonObject
+                        {
+                            ["name"] = friendlyName,
+                            ["limit"] = new JsonObject
+                            {
+                                ["context"] = ctx,
+                                ["output"] = maxOut
+                            }
+                        }
+                    }
+                };
+                root["model"] = $"{ServerKeyJson}/{modelId}";
+                WriteJsonAtomic(configPath, root);
+            }
+            else if (harness.Format == "yaml_aider")
+            {
+                string existing = File.Exists(configPath) ? File.ReadAllText(configPath, Encoding.UTF8) : "";
+                string stripped = RemoveMarkedBlock(existing, ModelBlockStart, ModelBlockEnd);
+                string block = $"""
+                    {ModelBlockStart}
+                    model: openai/{modelId}
+                    openai-api-base: {baseUrl}
+                    openai-api-key: local-hub
+                    {ModelBlockEnd}
+                    """;
+                string updated = string.IsNullOrWhiteSpace(stripped)
+                    ? block + Environment.NewLine
+                    : stripped.TrimEnd() + Environment.NewLine + Environment.NewLine + block + Environment.NewLine;
+                WriteTextAtomic(configPath, updated);
+            }
+            else if (harness.Format == "yaml_continue")
+            {
+                string existing = File.Exists(configPath) ? File.ReadAllText(configPath, Encoding.UTF8) : "";
+                string stripped = RemoveMarkedBlock(existing, ModelBlockStart, ModelBlockEnd);
+                string safeName = friendlyName.Replace("\"", "'");
+                string modelEntry = $"""
+                    {ModelBlockStart}
+                      - name: "Brazhnichenko Hub ({safeName})"
+                        provider: openai
+                        model: "{modelId}"
+                        apiBase: "{baseUrl}"
+                        apiKey: "local-hub"
+                        roles:
+                          - chat
+                          - edit
+                          - apply
+                    {ModelBlockEnd}
+                    """;
+                string updated;
+                if (string.IsNullOrWhiteSpace(stripped))
+                {
+                    updated = $"""
+                        name: Brazhnichenko Hub Local
+                        version: 0.0.1
+                        schema: v1
+                        models:
+                        {modelEntry}
+                        """ + Environment.NewLine;
+                }
+                else if (Regex.IsMatch(stripped, @"(?m)^models:\s*$"))
+                {
+                    updated = Regex.Replace(stripped, @"(?m)^(models:\s*)$", $"$1{Environment.NewLine}{modelEntry}", RegexOptions.None) + Environment.NewLine;
+                }
+                else
+                {
+                    updated = stripped.TrimEnd() + Environment.NewLine + "models:" + Environment.NewLine + modelEntry + Environment.NewLine;
+                }
+                WriteTextAtomic(configPath, updated);
+            }
+            else if (harness.Format == "yaml_goose")
+            {
+                string existing = File.Exists(configPath) ? File.ReadAllText(configPath, Encoding.UTF8) : "";
+                string stripped = RemoveMarkedBlock(existing, ModelBlockStart, ModelBlockEnd);
+                // Avoid duplicate YAML keys if user previously configured another provider at top level
+                stripped = Regex.Replace(stripped, @"(?m)^(GOOSE_PROVIDER|GOOSE_MODEL|OPENAI_HOST|OPENAI_BASE_PATH|OPENAI_API_KEY|GOOSE_CONTEXT_LIMIT)\s*:.*(?:\r?\n)?", "");
+                string block = $"""
+                    {ModelBlockStart}
+                    GOOSE_PROVIDER: openai
+                    GOOSE_MODEL: {modelId}
+                    OPENAI_HOST: {rootUrl}
+                    OPENAI_BASE_PATH: v1/chat/completions
+                    OPENAI_API_KEY: local-hub
+                    GOOSE_CONTEXT_LIMIT: {ctx}
+                    {ModelBlockEnd}
+                    """;
+                string updated = string.IsNullOrWhiteSpace(stripped)
+                    ? block + Environment.NewLine
+                    : stripped.TrimEnd() + Environment.NewLine + Environment.NewLine + block + Environment.NewLine;
+                WriteTextAtomic(configPath, updated);
+            }
+
+            return (true, $"Модель {modelId} подключена к {harness.Name} ({configPath})");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Ошибка подключения {harness.Name}: {ex.Message}");
+        }
+    }
+
+    public static (bool Ok, string Message) DisconnectModelHarness(string harnessId, string? overrideConfigPath = null)
+    {
+        var harness = GetSupportedModelHarnesses().FirstOrDefault(h => h.Id.Equals(harnessId, StringComparison.OrdinalIgnoreCase));
+        if (harness is null)
+            return (false, $"Неизвестный харнесс: {harnessId}");
+
+        string configPath = string.IsNullOrWhiteSpace(overrideConfigPath) ? harness.ConfigPath : overrideConfigPath;
+        if (!File.Exists(configPath))
+            return (true, $"{harness.Name}: конфиг не найден, отключать нечего.");
+
+        try
+        {
+            if (harness.Format == "json_pi_models")
+            {
+                var root = ReadOrCreateJsonObject(configPath);
+                if (root["providers"] is JsonObject providers)
+                    providers.Remove(ServerKeyJson);
+                WriteJsonAtomic(configPath, root);
+            }
+            else if (harness.Format == "json_opencode")
+            {
+                var root = ReadOrCreateJsonObject(configPath);
+                if (root["provider"] is JsonObject providers)
+                    providers.Remove(ServerKeyJson);
+                if (root["model"]?.GetValue<string>() is string currentModel
+                    && currentModel.StartsWith(ServerKeyJson + "/", StringComparison.OrdinalIgnoreCase))
+                {
+                    root.Remove("model");
+                }
+                WriteJsonAtomic(configPath, root);
+            }
+            else
+            {
+                string existing = File.ReadAllText(configPath, Encoding.UTF8);
+                string cleaned = RemoveMarkedBlock(existing, ModelBlockStart, ModelBlockEnd);
+                WriteTextAtomic(configPath, string.IsNullOrWhiteSpace(cleaned) ? "" : cleaned.TrimEnd() + Environment.NewLine);
+            }
+
+            return (true, $"Провайдер Brazhnichenko Hub отключён из {harness.Name}");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Ошибка отключения {harness.Name}: {ex.Message}");
+        }
+    }
+
+    public static ModelHarnessGuide BuildModelHarnessGuide(
+        string harnessId,
+        int port,
+        string activeModelFile,
+        HardwareProfile? hw,
+        bool engineRunning)
+    {
+        var harness = GetSupportedModelHarnesses().FirstOrDefault(h => h.Id.Equals(harnessId, StringComparison.OrdinalIgnoreCase))
+            ?? GetSupportedModelHarnesses()[0];
+        string modelId = string.IsNullOrWhiteSpace(activeModelFile)
+            ? "local-model"
+            : Path.GetFileNameWithoutExtension(activeModelFile);
+        int recCtx = ComputeRecommendedHarnessContext(hw, activeModelFile);
+        string recCtxK = $"{recCtx / 1024}K";
+
+        string launchCmd = harness.Id switch
+        {
+            "pi" => $"pi --model {ServerKeyJson}/{modelId}",
+            "opencode" => "opencode",
+            "aider" => "aider",
+            "continue" => "Открой Continue в VS Code / JetBrains → выбери Brazhnichenko Hub",
+            "goose" => "goose session",
+            _ => $"curl http://127.0.0.1:{port}/v1/models"
+        };
+
+        string engineStep = engineRunning
+            ? $"1. Движок уже запущен на http://127.0.0.1:{port}/v1 — можно сразу работать."
+            : "1. Нажми «▶ Запустить движок» выше (или запускай Хаб флагом --engine-only).";
+
+        string nextSteps = harness.Id switch
+        {
+            "pi" => $"""
+                {engineStep}
+                2. Открой терминал в папке проекта и запусти: {launchCmd}
+                3. Внутри уже открытой сессии pi достаточно ввести /model — конфиг models.json подхватится без перезапуска.
+                   Если pi ещё не установлен: {harness.InstallHint}
+                """,
+            "opencode" => $"""
+                {engineStep}
+                2. Открой терминал в папке проекта и запусти: opencode
+                3. Модель {ServerKeyJson}/{modelId} уже прописана по умолчанию (переключить модель можно командой /models).
+                   Если OpenCode ещё не установлен: {harness.InstallHint}
+                """,
+            "aider" => $"""
+                {engineStep}
+                2. Открой терминал в git-репозитории и запусти: aider
+                3. Aider автоматически прочитает ~/.aider.conf.yml с твоей локальной моделью и API-адресом.
+                   Если Aider ещё не установлен: {harness.InstallHint}
+                """,
+            "continue" => $"""
+                {engineStep}
+                2. Открой VS Code или JetBrains → панель Continue (при необходимости нажми Reload config).
+                3. Выбери модель «Brazhnichenko Hub» в выпадающем списке для Chat / Edit / Apply.
+                """,
+            "goose" => $"""
+                {engineStep}
+                2. Открой терминал в папке проекта и запусти: goose session
+                3. Goose использует ~/.config/goose/config.yaml с твоим локальным сервером и лимитом контекста {recCtxK}.
+                """,
+            _ => engineStep
+        };
+
+        double vram = hw?.DetectedVramGB ?? 12;
+        double ram = hw?.DetectedRamGB ?? 16;
+        string gpuName = string.IsNullOrWhiteSpace(hw?.DetectedGpuName) ? "GPU" : hw.DetectedGpuName;
+        bool isQwen4 = modelId.Contains("qwen4", StringComparison.OrdinalIgnoreCase);
+
+        var advice = new StringBuilder();
+        advice.AppendLine($"• Конфигурация ПК: {gpuName} ({vram:F0} ГБ VRAM / {ram:F0} ГБ RAM)");
+        advice.AppendLine($"• Рекомендуемый контекст для кодового харнесса: {recCtxK} токенов (агенты тратят ~6K–12K на системный промпт и инструменты).");
+        if (isQwen4)
+        {
+            advice.AppendLine("• KV-кэш Qwen 4: гибрид GatedDeltaNet + QSA занимает всего ~0.32 ГБ на 32K контекста; таблица PLE (~10.7 ГБ) читается лениво с SSD (--lazy-mode auto).");
+        }
+        else
+        {
+            advice.AppendLine("• KV-кэш: в Хабе уже включено квантование --cache-type-k q8_0 --cache-type-v q8_0 (экономит ~50% VRAM на длинном контексте почти без потерь качества).");
+        }
+
+        if (hw?.IsVulkanGpu == true)
+        {
+            advice.AppendLine("• Совет для Intel Arc / AMD Vulkan: держи контекст 16K–32K и параллельность 1 (--parallel 1), чтобы не выходить за пределы выделяемой GPU-памяти.");
+        }
+        else if (vram <= 12)
+        {
+            advice.AppendLine("• Совет для 8–12 ГБ VRAM: ставь контекст 16K–24K и используй MoE-модели (Qwen 4 Compact / Inkling 2 Mini Strata / Qwen 3 8B) для быстрого отклика агента.");
+        }
+        else if (vram >= 24 || (hw?.IsAppleSilicon == true && ram >= 32))
+        {
+            advice.AppendLine("• Совет для 24+ ГБ памяти: можно смело ставить 64K контекст — агент сможет держать в памяти сразу несколько крупных файлов и диффов.");
+        }
+        else
+        {
+            advice.AppendLine("• Совет для 16 ГБ VRAM: оптимально 32K контекст + 1 слот (--parallel 1) — хватает для большинства задач в pi / OpenCode без свопа.");
+        }
+
+        return new ModelHarnessGuide(
+            HarnessId: harness.Id,
+            HarnessName: harness.Name,
+            ConfigPath: harness.ConfigPath,
+            LaunchCommand: launchCmd,
+            RecommendedContextTokens: recCtx,
+            NextStepsRu: nextSteps.Trim(),
+            HardwareAdviceRu: advice.ToString().Trim()
+        );
+    }
+
+    private static string RemoveMarkedBlock(string text, string startMarker, string endMarker)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        string pattern = Regex.Escape(startMarker) + @"[\s\S]*?" + Regex.Escape(endMarker) + @"\r?\n?";
+        return Regex.Replace(text, pattern, "").Trim();
+    }
+
+    private static JsonObject ReadOrCreateJsonObject(string path)
+    {
+        if (!File.Exists(path)) return new JsonObject();
+        string raw = File.ReadAllText(path, Encoding.UTF8);
+        if (string.IsNullOrWhiteSpace(raw)) return new JsonObject();
+        return JsonNode.Parse(raw) as JsonObject ?? new JsonObject();
+    }
+
+    private static void WriteJsonAtomic(string path, JsonObject root)
+    {
+        string json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + Environment.NewLine;
+        WriteTextAtomic(path, json);
+    }
+
+    private static void WriteTextAtomic(string path, string content)
+    {
+        string tmp = path + ".tmp";
+        File.WriteAllText(tmp, content, new UTF8Encoding(false));
+        File.Move(tmp, path, overwrite: true);
     }
 }

@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.9</h1>
+  <h1>Brazhnichenko Hub v5.10</h1>
   <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
@@ -15,8 +15,10 @@
 
 ---
 
-## Что нового в `v5.9` (Qwen 4 35B-A3B для ⚡ Strata и `llama.cpp` / Vulkan + защита HF в MCP)
+## Что нового в `v5.10` (1-клик подключение локальной модели к опенсорсным харнессам + честный KV-кэш Qwen 4)
 
+- **1-клик подключение запущенной модели к опенсорсным кодовым харнессам (`v5.10.0`, closes #2):** во вкладке **«Агенты и API → Чисто движок»** добавлены карточки прямого подключения локальной модели в **`pi`** (`~/.pi/agent/models.json`), **`OpenCode`** (`~/.config/opencode/opencode.json`), **`Aider`** (`~/.aider.conf.yml`), **`Continue`** (`~/.continue/config.yaml`) и **`Goose`** (`~/.config/goose/config.yaml`) без затирания существующих облачных провайдеров. После подключения показывается готовая команда запуска, пошаговая инструкция и персональные рекомендации по контексту и KV-кэшу под ваш ПК с кнопкой **«Применить контекст»** в 1 клик.
+- **Точный расчёт контекста и SSD-подпись для Qwen 4 / Nemotron-3 (`v5.10.0`):** `HardwareAdvisor` учитывает сверхмалый KV-кэш гибридной архитектуры GatedDeltaNet + QSA (`~0.012 ГБ / 1K`, добавлена ступень **`CTX ~256K`**) и честно отображает рабочий набор RAM/VRAM отдельно от PLE-таблицы на SSD.
 - **Qwen 4 35B-A3B MoE + Vision + 1M контекст в 1 клик (`v5.9.0`, Windows + macOS + Linux):**
   - Добавлены **3 нативных пака ⚡ Strata** (`Compact`, `Balanced`, `Ultra` из `strata-engine/Qwen4-35B-A3B-Strata` с таблицей `PLE-Q4` на SSD, `MTP` и `Vision`, совместимы со Strata v0.2.26+).
   - Добавлены **3 динамических GGUF-пака `llama.cpp` / Vulkan** (`UD-IQ2_XXS`, `UD-IQ3_XXS`, `UD-IQ4_XS` из `unsloth/Qwen4-35B-A3B-GGUF` с `mmproj-F16.gguf`) — запускаются в том числе на ноутбуках с **Intel Arc 140V (16 ГБ)** через Vulkan.
@@ -48,9 +50,9 @@
 
 ---
 
-## Скачать готовые сборки (`v5.9.0`)
+## Скачать готовые сборки (`v5.10.0`)
 
-Перейдите в [**Releases → Latest (`v5.9.0`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
+Перейдите в [**Releases → Latest (`v5.10.0`)**](https://github.com/Lenodez/brazhnichenko-hub/releases/latest) и выберите пакет под свою платформу:
 
 | Платформа | Артефакт в Releases | Описание |
 |---|---|---|

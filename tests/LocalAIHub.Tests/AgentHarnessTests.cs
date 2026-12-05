@@ -181,4 +181,100 @@ public sealed class AgentHarnessTests : IDisposable
         Assert.Contains(expectedToken, snippet);
         Assert.Contains("Inkling-2-Mini", snippet);
     }
+
+    [Fact]
+    public void ConnectAndDisconnectModelHarness_PiAndOpenCode_PreserveExistingProviders()
+    {
+        // 1. pi (~/.pi/agent/models.json)
+        string piPath = Path.Combine(_tempDir, "pi_models.json");
+        File.WriteAllText(piPath, """
+            {
+              "providers": {
+                "existing-cloud": {
+                  "baseUrl": "https://api.example.com/v1",
+                  "api": "openai-completions"
+                }
+              }
+            }
+            """);
+
+        var piDesc = AgentHarnessService.GetSupportedModelHarnesses().Single(h => h.Id == "pi");
+        Assert.False(AgentHarnessService.IsModelHarnessConnected(piDesc, piPath));
+
+        var (piOk, _) = AgentHarnessService.ConnectModelHarness("pi", 18080, "Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", 32768, piPath);
+        Assert.True(piOk);
+        Assert.True(AgentHarnessService.IsModelHarnessConnected(piDesc, piPath));
+
+        var piRoot = JsonNode.Parse(File.ReadAllText(piPath))!.AsObject();
+        var piProviders = piRoot["providers"]!.AsObject();
+        Assert.True(piProviders.ContainsKey("existing-cloud"));
+        Assert.Equal("http://127.0.0.1:18080/v1", piProviders["brazhnichenko-hub"]!["baseUrl"]!.GetValue<string>());
+        Assert.Equal("openai-completions", piProviders["brazhnichenko-hub"]!["api"]!.GetValue<string>());
+
+        Assert.True(AgentHarnessService.DisconnectModelHarness("pi", piPath).Ok);
+        Assert.False(AgentHarnessService.IsModelHarnessConnected(piDesc, piPath));
+        Assert.True(JsonNode.Parse(File.ReadAllText(piPath))!["providers"]!.AsObject().ContainsKey("existing-cloud"));
+
+        // 2. OpenCode (~/.config/opencode/opencode.json)
+        string ocPath = Path.Combine(_tempDir, "opencode.json");
+        File.WriteAllText(ocPath, """
+            {
+              "provider": {
+                "anthropic": { "name": "Anthropic" }
+              }
+            }
+            """);
+
+        var ocDesc = AgentHarnessService.GetSupportedModelHarnesses().Single(h => h.Id == "opencode");
+        var (ocOk, _) = AgentHarnessService.ConnectModelHarness("opencode", 18080, "Qwen4-35B-A3B-Balanced.strata", 65536, ocPath);
+        Assert.True(ocOk);
+        Assert.True(AgentHarnessService.IsModelHarnessConnected(ocDesc, ocPath));
+
+        var ocRoot = JsonNode.Parse(File.ReadAllText(ocPath))!.AsObject();
+        Assert.True(ocRoot["provider"]!.AsObject().ContainsKey("anthropic"));
+        Assert.Equal("@ai-sdk/openai-compatible", ocRoot["provider"]!["brazhnichenko-hub"]!["npm"]!.GetValue<string>());
+        Assert.Equal("brazhnichenko-hub/Qwen4-35B-A3B-Balanced", ocRoot["model"]!.GetValue<string>());
+
+        Assert.True(AgentHarnessService.DisconnectModelHarness("opencode", ocPath).Ok);
+        Assert.False(AgentHarnessService.IsModelHarnessConnected(ocDesc, ocPath));
+        Assert.Null(JsonNode.Parse(File.ReadAllText(ocPath))!.AsObject()["model"]);
+    }
+
+    [Theory]
+    [InlineData("aider", "openai-api-base: http://127.0.0.1:18080/v1")]
+    [InlineData("continue", "apiBase: \"http://127.0.0.1:18080/v1\"")]
+    [InlineData("goose", "OPENAI_HOST: http://127.0.0.1:18080")]
+    public void ConnectAndDisconnectModelHarness_YamlHarnesses_RoundTripCleanly(string harnessId, string expectedLine)
+    {
+        string cfgPath = Path.Combine(_tempDir, $"{harnessId}.yaml");
+        var desc = AgentHarnessService.GetSupportedModelHarnesses().Single(h => h.Id == harnessId);
+
+        var (ok, _) = AgentHarnessService.ConnectModelHarness(harnessId, 18080, "Qwen4-35B-A3B-Compact.strata", 32768, cfgPath);
+        Assert.True(ok);
+        Assert.True(AgentHarnessService.IsModelHarnessConnected(desc, cfgPath));
+
+        string content = File.ReadAllText(cfgPath);
+        Assert.Contains(expectedLine, content);
+        Assert.Contains("Qwen4-35B-A3B-Compact", content);
+
+        Assert.True(AgentHarnessService.DisconnectModelHarness(harnessId, cfgPath).Ok);
+        Assert.False(AgentHarnessService.IsModelHarnessConnected(desc, cfgPath));
+    }
+
+    [Fact]
+    public void BuildModelHarnessGuide_AdaptsContextAndCacheAdviceToHardware()
+    {
+        var arc140v = HardwareAdvisor.BuildProfile("Intel(R) Arc(TM) 140V GPU (16GB)", 16, 32, 200);
+        var guideArc = AgentHarnessService.BuildModelHarnessGuide("pi", 18080, "Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", arc140v, engineRunning: false);
+        Assert.Contains("pi --model brazhnichenko-hub/", guideArc.LaunchCommand);
+        Assert.Contains("Vulkan", guideArc.HardwareAdviceRu);
+        Assert.Contains("Qwen 4", guideArc.HardwareAdviceRu);
+        Assert.Contains("Запустить движок", guideArc.NextStepsRu);
+
+        var rtx4090 = HardwareAdvisor.BuildProfile("NVIDIA GeForce RTX 4090", 24, 64, 500);
+        var guide4090 = AgentHarnessService.BuildModelHarnessGuide("opencode", 18080, "Qwen4-35B-A3B-Balanced.strata", rtx4090, engineRunning: true);
+        Assert.Equal("opencode", guide4090.LaunchCommand);
+        Assert.True(guide4090.RecommendedContextTokens >= 32768);
+        Assert.Contains("24+ ГБ", guide4090.HardwareAdviceRu);
+    }
 }
