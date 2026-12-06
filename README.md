@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.10</h1>
+  <h1>Brazhnichenko Hub v5.11</h1>
   <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
@@ -15,8 +15,12 @@
 
 ---
 
-## Что нового в `v5.10` (1-клик подключение локальной модели к опенсорсным харнессам + проверка версии Strata для Qwen 4)
+## Что нового в `v5.11` (Live-телеметрия инференса для всех клиентов + Qwen 4 Strata)
 
+- **Live-телеметрия скорости инференса для любых клиентов (`v5.11.0`, Windows + macOS + Linux):**
+  - В верхнюю rack-mount панель телеметрии добавлен 4-й модуль **`LLM SPEED`** со спарклайном `tok/s` в реальном времени, а во вкладке **«Агенты и API → Чисто движок + OpenCode / pi / Aider»** — карточка **«Live-телеметрия инференса»** с `Decode tok/s`, `Prefill tok/s`, `KV-кэш reuse %`, `MTP / Draft accept %`, счётчиком сессии и списком последних 5 запросов.
+  - Работает напрямую через `GET /metrics` запущенного движка (**⚡ Strata** JSON и **`llama.cpp`** Prometheus) с **0% оверхеда на инференс** — показывает реальную скорость вне зависимости от того, какой клиент шлёт запросы (**OpenCode**, **`pi`**, **Aider**, **Claude Code**, **Continue**, **Goose**, встроенный чат, `Alt+Space` или MCP).
+  - Интегрирована с автовыгрузкой по простою (внешняя активность OpenCode / агентов не даёт выгрузить модель) и продублирована в CrossPlatform Web UI (`GET /api/llm/telemetry`).
 - **Автодокачка токенизатора Qwen 4 для ⚡ Strata (`v5.10.2`):** при запуске `.strata`-моделей Qwen 4 через `--model-path` Strata работает в режиме `own=True` и ищет 4 файла Hugging Face токенизатора (~13.3 МБ) локально в `models/tokenizer/`. Теперь они включены в каталог всех 3 паков Qwen 4 Strata и автоматически докачиваются перед стартом движка (с очисткой недостроенного `launch/*.json`, если `vocab.json` отсутствовал).
 - **Проверка версии ⚡ Strata Engine и автоочистка кэша Qwen 4 (`v5.10.1`):** перед запуском `.strata`-моделей Qwen 4 проверяется наличие модуля `qwen4_family.py` и минимальная версия `strata-control ≥ 0.1.75.0` (Strata v0.2.26+). При устаревшей Strata вместо загадочной ошибки `код 6 / missing key intermediate_size` показывается понятная подсказка обновить движок в 1 клик, а устаревший кэш `sq-20-32k.json` и папки `inkling-2-mini-custom-qwen4-*` автоматически очищаются перед стартом. Вкладка **«Система → Конфигурация»** теперь отображает точную версию Strata и статус совместимости с Qwen 4; кнопка подрежима переименована в **«Чисто движок + OpenCode / pi / Aider»**.
 - **1-клик подключение запущенной модели к опенсорсным кодовым харнессам (`v5.10.0`, closes #2):** во вкладке **«Агенты и API → Чисто движок + OpenCode / pi / Aider»** добавлены карточки прямого подключения локальной модели в **`pi`** (`~/.pi/agent/models.json`), **`OpenCode`** (`~/.config/opencode/opencode.json`), **`Aider`** (`~/.aider.conf.yml`), **`Continue`** (`~/.continue/config.yaml`) и **`Goose`** (`~/.config/goose/config.yaml`) без затирания существующих облачных провайдеров. После подключения показывается готовая команда запуска, пошаговая инструкция и персональные рекомендации по контексту и KV-кэшу под ваш ПК с кнопкой **«Применить контекст»** в 1 клик.

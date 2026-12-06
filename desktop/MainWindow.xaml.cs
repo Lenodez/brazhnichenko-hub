@@ -861,6 +861,11 @@ public partial class MainWindow : Window
             var m = metricsTask.Result;
             var statuses = statusesTask.Result;
 
+            InferenceTelemetrySnapshot infSnap = statuses.GetValueOrDefault("qwen")
+                ? await _inferenceTelemetry.QueryAsync(HubConfig.Current.QwenPort, _manager.GetActiveLlmFileName())
+                : InferenceTelemetrySnapshot.Offline;
+            UpdateInferenceTelemetryUi(infSnap);
+
             if (m.Gpu is not null)
             {
                 double usedG = m.Gpu.VramUsedMiB / 1024.0;

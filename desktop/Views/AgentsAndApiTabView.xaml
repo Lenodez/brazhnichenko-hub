@@ -172,6 +172,68 @@
                     </StackPanel>
                 </Border>
 
+                <!-- 2A-2. Live Inference Telemetry (all clients: OpenCode, pi, Aider, Chat, MCP) -->
+                <Border x:Name="EngineTelemetryCard" Style="{StaticResource CardBorder}" Margin="0,0,0,12" x:FieldModifier="internal">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <Border x:Name="EngineTelPhaseBadge" DockPanel.Dock="Right" Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="9,3" VerticalAlignment="Center" x:FieldModifier="internal">
+                                <TextBlock x:Name="EngineTelPhaseText" Text="○ ОСТАНОВЛЕН" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" x:FieldModifier="internal" />
+                            </Border>
+                            <StackPanel>
+                                <TextBlock Text="Live-телеметрия инференса (все клиенты)" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock x:Name="EngineTelSubtitleText" Text="Показывает скорость генерации, prefill, KV-кэш и MTP прямо с движка — независимо от того, кто шлёт запросы (OpenCode, pi, Aider, Claude Code, Чат)." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,12,0" x:FieldModifier="internal" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <UniformGrid Columns="5" Margin="0,0,0,8">
+                            <Border Style="{StaticResource WellBorder}" Margin="0,0,6,0" Padding="10,7">
+                                <StackPanel>
+                                    <TextBlock Text="DECODE" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock x:Name="EngineTelDecodeText" Text="— tok/s" FontSize="15" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" x:FieldModifier="internal" />
+                                    <TextBlock x:Name="EngineTelDecodeSubText" Text="нет данных" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource WellBorder}" Margin="0,0,6,0" Padding="10,7">
+                                <StackPanel>
+                                    <TextBlock Text="PREFILL" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock x:Name="EngineTelPrefillText" Text="— tok/s" FontSize="15" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" x:FieldModifier="internal" />
+                                    <TextBlock x:Name="EngineTelPrefillSubText" Text="чтение промпта" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource WellBorder}" Margin="0,0,6,0" Padding="10,7">
+                                <StackPanel>
+                                    <TextBlock Text="KV-КЭШ" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock x:Name="EngineTelKvText" Text="—" FontSize="15" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" x:FieldModifier="internal" />
+                                    <TextBlock x:Name="EngineTelKvSubText" Text="reuse / занято" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource WellBorder}" Margin="0,0,6,0" Padding="10,7">
+                                <StackPanel>
+                                    <TextBlock Text="MTP / DRAFT" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock x:Name="EngineTelMtpText" Text="—" FontSize="15" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" x:FieldModifier="internal" />
+                                    <TextBlock x:Name="EngineTelMtpSubText" Text="принято драфтов" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource WellBorder}" Padding="10,7">
+                                <StackPanel>
+                                    <TextBlock Text="СЕССИЯ" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock x:Name="EngineTelSessionText" Text="0 req" FontSize="15" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" x:FieldModifier="internal" />
+                                    <TextBlock x:Name="EngineTelSessionSubText" Text="0 tok" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" x:FieldModifier="internal" />
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <StackPanel x:Name="EngineTelRecentSection" Visibility="Collapsed" x:FieldModifier="internal">
+                            <TextBlock Text="ПОСЛЕДНИЕ ЗАПРОСЫ К ДВИЖКУ" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,4" />
+                            <StackPanel x:Name="EngineTelRecentPanel" x:FieldModifier="internal" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
                 <!-- 2B. 1-Click Open-Source Model Harness Connectors (pi, OpenCode, Aider, Continue, Goose) -->
                 <Border Style="{StaticResource CardBorder}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,1,1,1" Margin="0,0,0,12">
                     <StackPanel>

@@ -187,9 +187,29 @@ async function pollStatus() {
     renderSparkline('ramSpark', st.history.ramPct, '#A1A1AA');
 
     const llmUp = !!st.services.qwen;
+    const inf = st.inference || null;
     const qPill = document.getElementById('llmQuickStatus');
-    qPill.textContent = llmUp ? '● LLM :18080' : '○ LLM ВЫКЛ';
-    qPill.className = 'pill mono ' + (llmUp ? 'success' : '');
+    if (llmUp && inf && inf.online) {
+      const tps = inf.isGenerating && inf.liveTokPerSec > 0.05 ? inf.liveTokPerSec : inf.meanTokPerSec;
+      if (inf.isGenerating) {
+        qPill.textContent = tps > 0.05 ? `⚡ ${tps.toFixed(1)} tok/s · ${inf.phase}` : `⚡ ${inf.phase}…`;
+        qPill.className = 'pill mono signal';
+      } else {
+        qPill.textContent = tps > 0.05 ? `● LLM :18080 · ${tps.toFixed(1)} tok/s` : '● LLM :18080';
+        qPill.className = 'pill mono success';
+      }
+      const parts = [];
+      if (inf.prefillTokPerSec > 0.05) parts.push(`Prefill: ${inf.prefillTokPerSec.toFixed(1)} tok/s`);
+      if (inf.kvReusePercent != null) parts.push(`KV reuse: ${inf.kvReusePercent.toFixed(1)}%`);
+      else if (inf.kvCacheUsagePercent != null) parts.push(`KV: ${inf.kvCacheUsagePercent.toFixed(1)}%`);
+      if (inf.draftAcceptPercent != null) parts.push(`MTP: ${inf.draftAcceptPercent.toFixed(1)}%`);
+      if (inf.totalRequests > 0) parts.push(`Запросов: ${inf.totalRequests}`);
+      qPill.title = parts.join(' · ') || 'Live-телеметрия локальной LLM (все клиенты)';
+    } else {
+      qPill.textContent = llmUp ? '● LLM :18080' : '○ LLM ВЫКЛ';
+      qPill.className = 'pill mono ' + (llmUp ? 'success' : '');
+      qPill.title = '';
+    }
 
     const lPill = document.getElementById('llmStatusPill');
     lPill.textContent = llmUp ? '● :18080' : '○ СТОП';

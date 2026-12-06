@@ -33,6 +33,7 @@ public static class Program
     private static readonly TelemetryHistoryBuffer VramHistory = new(30);
     private static readonly TelemetryHistoryBuffer TempHistory = new(30);
     private static readonly TelemetryHistoryBuffer RamHistory = new(30);
+    private static readonly InferenceTelemetryService InferenceTel = new();
     private static double _lastTokPerSec;
     private static readonly HttpClient StreamHttp = new() { Timeout = TimeSpan.FromMinutes(10) };
 
@@ -207,6 +208,11 @@ public static class Program
             string activeLlm = Svc.GetActiveLlmFileName();
             string? mmproj = Svc.FindMatchingMmprojForModel(activeLlm);
             string? hfToken = HubConfig.GetHuggingFaceToken();
+            var inference = statuses.GetValueOrDefault("qwen")
+                ? await InferenceTel.QueryAsync(HubConfig.Current.QwenPort, activeLlm)
+                : InferenceTelemetrySnapshot.Offline;
+            if (inference.Online && (inference.LiveTokPerSec > 0.05 || inference.MeanTokPerSec > 0.05))
+                _lastTokPerSec = inference.IsGenerating && inference.LiveTokPerSec > 0.05 ? inference.LiveTokPerSec : inference.MeanTokPerSec;
 
             double diskTotalGB = 0;
             try
@@ -234,6 +240,7 @@ public static class Program
                     lastTokPerSec = _lastTokPerSec
                 },
                 services = statuses,
+                inference,
                 runtime = rt,
                 voice = voiceSt,
                 hfConnected = !string.IsNullOrWhiteSpace(hfToken),
@@ -249,6 +256,12 @@ public static class Program
                     configDir = HubConfig.ConfigDir
                 }
             });
+        });
+
+        app.MapGet("/api/llm/telemetry", async () =>
+        {
+            var snap = await InferenceTel.QueryAsync(HubConfig.Current.QwenPort, Svc.GetActiveLlmFileName());
+            return Results.Ok(snap);
         });
 
         // ==================== APPLE SILICON M1-M6 & NVIDIA WIKI + SIMULATOR ====================

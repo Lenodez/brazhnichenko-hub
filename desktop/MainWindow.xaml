@@ -89,7 +89,7 @@
         <!-- ROW 1: COMPACT RACK-MOUNT HARDWARE TELEMETRY STRIP               -->
         <!-- ================================================================ -->
         <Border Grid.Row="1" Background="{DynamicResource TelemetryBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
-            <UniformGrid Columns="3">
+            <UniformGrid Columns="4">
                 <!-- GPU Module -->
                 <Border x:Name="GpuTelemetryCard" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="14,6" ToolTip="Живая телеметрия GPU (VRAM % и температура °C)">
                     <Grid>
@@ -148,7 +148,7 @@
                 </Border>
 
                 <!-- Storage Module -->
-                <Border Padding="14,6">
+                <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="14,6">
                     <StackPanel VerticalAlignment="Center">
                         <DockPanel Margin="0,0,0,4">
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
@@ -160,6 +160,34 @@
                         </DockPanel>
                         <ProgressBar x:Name="DiskBar" Height="3" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource TrackBgBrush}" Foreground="{DynamicResource TextMutedBrush}" BorderThickness="0" />
                     </StackPanel>
+                </Border>
+
+                <!-- LLM Live Inference Speed Module (works for ALL clients: OpenCode, pi, Aider, Chat, MCP) -->
+                <Border x:Name="LlmSpeedTelemetryCard" Padding="14,6" ToolTip="Живая скорость инференса локальной LLM для всех клиентов (OpenCode, pi, Aider, Чат, MCP)">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="58" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <DockPanel Margin="0,0,0,4">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0">
+                                    <TextBlock x:Name="LlmSpeedText" Text="— tok/s" FontSize="11.5" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text=" · " FontSize="11" Foreground="{DynamicResource TextDisabledBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="LlmSpeedExtraText" Text="стоп" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock x:Name="LlmSpeedLabelText" Text="LLM SPEED" FontSize="11.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <ProgressBar x:Name="LlmSpeedBar" Height="3" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource TrackBgBrush}" Foreground="{DynamicResource SuccessBrush}" BorderThickness="0" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="3" Margin="8,0,0,0" Height="22" ClipToBounds="True">
+                            <Viewbox Stretch="Fill" Margin="1">
+                                <Canvas Width="64" Height="26">
+                                    <Polyline x:Name="LlmSpeedSparkline" Stroke="{DynamicResource SuccessBrush}" StrokeThickness="1.7" StrokeLineJoin="Round" />
+                                </Canvas>
+                            </Viewbox>
+                        </Border>
+                    </Grid>
                 </Border>
             </UniformGrid>
         </Border>
