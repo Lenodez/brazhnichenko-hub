@@ -847,6 +847,26 @@ public static class AgentHarnessService
                     root["provider"] = providers;
                 }
 
+                var modelObj = new JsonObject
+                {
+                    ["name"] = friendlyName,
+                    ["limit"] = new JsonObject
+                    {
+                        ["context"] = ctx,
+                        ["output"] = maxOut
+                    }
+                };
+                if (HubConfig.Current.StrataAntiLoop)
+                {
+                    double temp = Math.Round(Math.Clamp(HubConfig.Current.LlmTemperature > 0.01 ? HubConfig.Current.LlmTemperature : 0.7, 0.1, 1.2), 2);
+                    modelObj["options"] = new JsonObject
+                    {
+                        ["temperature"] = temp,
+                        ["presencePenalty"] = 0.6,
+                        ["frequencyPenalty"] = 0.1
+                    };
+                }
+
                 providers[ServerKeyJson] = new JsonObject
                 {
                     ["name"] = "Brazhnichenko Hub (Local)",
@@ -858,15 +878,7 @@ public static class AgentHarnessService
                     },
                     ["models"] = new JsonObject
                     {
-                        [modelId] = new JsonObject
-                        {
-                            ["name"] = friendlyName,
-                            ["limit"] = new JsonObject
-                            {
-                                ["context"] = ctx,
-                                ["output"] = maxOut
-                            }
-                        }
+                        [modelId] = modelObj
                     }
                 };
                 root["model"] = $"{ServerKeyJson}/{modelId}";

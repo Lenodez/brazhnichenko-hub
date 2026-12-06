@@ -333,6 +333,20 @@ public class StrataEngineTests
             Assert.Null(AiServiceManager.ResolveQwen4StrataPleArg(fakeModelPath));
             File.Delete(Path.Combine(tempRoot, "Qwen4-35B-A3B-PLE-Q4.gguf"));
             Assert.Equal("q8", AiServiceManager.ResolveQwen4StrataPleArg(fakeModelPath));
+
+            // Verify Effort + Anti-Loop mapping and run-defaults.json writer
+            Assert.Equal(("high", 3072), AiServiceManager.ResolveStrataEffortAndBudget("medium", 0, antiLoop: true));
+            Assert.Equal(("low", 1536), AiServiceManager.ResolveStrataEffortAndBudget("low", 0, antiLoop: true));
+            Assert.Equal(("off", 0), AiServiceManager.ResolveStrataEffortAndBudget("off", 4096, antiLoop: true));
+            Assert.Equal(("high", 6144), AiServiceManager.ResolveStrataEffortAndBudget("high", 0, antiLoop: true));
+            Assert.Equal(("xhigh", 0), AiServiceManager.ResolveStrataEffortAndBudget("xhigh", 0, antiLoop: true));
+
+            string defaultsPath = Path.Combine(tempRoot, "run-defaults.json");
+            AiServiceManager.WriteStrataRunDefaults(3072, antiLoop: true, temperature: 0.7, overridePath: defaultsPath);
+            var defJson = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(defaultsPath))!.AsObject();
+            Assert.Equal(3072, defJson["reasoning_budget_tokens"]!.GetValue<int>());
+            Assert.Equal(0.7, defJson["sampling"]!["temperature"]!.GetValue<double>());
+            Assert.Equal(20, defJson["sampling"]!["top_k"]!.GetValue<int>());
         }
         finally
         {

@@ -66,6 +66,9 @@ public sealed class HubConfigData
     public bool FirstRunCompleted { get; set; } = false;
     public bool ShowFirstStartGuideOnLaunch { get; set; } = true;
     public bool EngineOpenWebUiOnStart { get; set; } = false; // Pure Engine / headless mode: don't pop browser WebUI unless opted in
+    public string StrataEffort { get; set; } = "medium"; // off | low | medium | high | xhigh
+    public bool StrataAntiLoop { get; set; } = true; // Soft anti-loop penalties + thinking budget cap for coding agents
+    public bool StrataQwen4Loop { get; set; } = false; // Optional Qwen4 2-pass Looped Transformer adapter (147 MB)
     public string UiTheme { get; set; } = "industrial"; // industrial | warm_craft | daylight_paper | cinema_studio
 }
 

@@ -288,5 +288,9 @@ public sealed class AgentHarnessTests : IDisposable
         var limitObj = JsonNode.Parse(File.ReadAllText(oc1m))!["provider"]!["brazhnichenko-hub"]!["models"]!["Qwen4-35B-A3B-Compact"]!["limit"]!;
         Assert.Equal(1_048_576, limitObj["context"]!.GetValue<int>());
         Assert.Equal(32768, limitObj["output"]!.GetValue<int>());
+        var optsObj = JsonNode.Parse(File.ReadAllText(oc1m))!["provider"]!["brazhnichenko-hub"]!["models"]!["Qwen4-35B-A3B-Compact"]!["options"]!;
+        Assert.NotNull(optsObj);
+        Assert.Equal(0.6, optsObj["presencePenalty"]!.GetValue<double>());
+        Assert.Equal(0.1, optsObj["frequencyPenalty"]!.GetValue<double>());
     }
 }

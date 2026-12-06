@@ -1061,6 +1061,113 @@ public sealed class AiServiceManager
         return null;
     }
 
+    public const string Qwen4LoopAdapterFile = "Qwen4-35B-A3B-Loop.safetensors";
+    public const long Qwen4LoopAdapterExpectedBytes = 147_355_424;
+
+    /// <summary>
+    /// Maps Hub effort presets (off | low | medium | high | xhigh) to Strata's native CLI --effort
+    /// and a safe reasoning_budget_tokens cap so Qwen 4 does not enter infinite "Hmm. Hmm." thinking loops.
+    /// </summary>
+    public static (string CliEffort, int ReasoningBudgetTokens) ResolveStrataEffortAndBudget(
+        string? effortSetting,
+        int configuredReasoningBudget,
+        bool antiLoop)
+    {
+        string mode = (effortSetting ?? "medium").Trim().ToLowerInvariant();
+        return mode switch
+        {
+            "off" => ("off", 0),
+            "low" => ("low", antiLoop ? 1536 : (configuredReasoningBudget > 0 ? configuredReasoningBudget : 0)),
+            "medium" => ("high", configuredReasoningBudget > 0 ? Math.Min(configuredReasoningBudget, 3072) : 3072),
+            "xhigh" => ("xhigh", configuredReasoningBudget > 0 ? configuredReasoningBudget : 0),
+            _ => ("high", configuredReasoningBudget > 0 ? configuredReasoningBudget : (antiLoop ? 6144 : 0))
+        };
+    }
+
+    public static string GetStrataRunDefaultsPath()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "Strata", "run-defaults.json");
+        }
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return Path.Combine(home, ".config", "strata", "run-defaults.json");
+    }
+
+    /// <summary>
+    /// Writes Strata's official user-wide run-defaults.json so every strata launch inherits
+    /// the configured thinking budget and anti-loop coding sampling defaults.
+    /// </summary>
+    public static void WriteStrataRunDefaults(
+        int reasoningBudgetTokens,
+        bool antiLoop,
+        double temperature = 0.7,
+        string? overridePath = null)
+    {
+        string path = string.IsNullOrWhiteSpace(overridePath) ? GetStrataRunDefaultsPath() : overridePath;
+        try
+        {
+            System.Text.Json.Nodes.JsonObject root;
+            if (File.Exists(path))
+            {
+                root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) as System.Text.Json.Nodes.JsonObject
+                    ?? new System.Text.Json.Nodes.JsonObject();
+            }
+            else
+            {
+                root = new System.Text.Json.Nodes.JsonObject();
+            }
+
+            if (reasoningBudgetTokens > 0)
+                root["reasoning_budget_tokens"] = reasoningBudgetTokens;
+            else
+                root.Remove("reasoning_budget_tokens");
+
+            if (antiLoop)
+            {
+                var sampling = root["sampling"] as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+                double clampedTemp = Math.Clamp(temperature > 0.01 ? temperature : 0.7, 0.1, 1.2);
+                sampling["temperature"] = Math.Round(clampedTemp, 2);
+                sampling["top_p"] = 0.95;
+                sampling["top_k"] = 20;
+                root["sampling"] = sampling;
+            }
+            else
+            {
+                root.Remove("sampling");
+            }
+
+            HubConfig.AtomicWriteText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { }
+    }
+
+    public static async Task EnsureQwen4LoopAdapterAsync(
+        string modelPath,
+        Action<string>? onProgress = null,
+        CancellationToken ct = default)
+    {
+        string? modelDir = Path.GetDirectoryName(modelPath);
+        if (string.IsNullOrWhiteSpace(modelDir)) return;
+        string dest = Path.Combine(modelDir, Qwen4LoopAdapterFile);
+        if (File.Exists(dest) && new FileInfo(dest).Length >= Qwen4LoopAdapterExpectedBytes - 1024)
+            return;
+
+        onProgress?.Invoke("Докачка адаптера Qwen 4 Loop 2x (147 МБ, разово)...");
+        var hf = new HuggingFaceClient();
+        await hf.DownloadSingleFileAsync(
+            "Qwen 4 Loop 2x",
+            Qwen4StrataRepoId,
+            Qwen4LoopAdapterFile,
+            dest,
+            1,
+            1,
+            onProgress: null,
+            ct: ct);
+    }
+
     public static async Task EnsureQwen4StrataTokenizerAsync(
         string modelPath,
         Action<string>? onProgress = null,
@@ -1250,6 +1357,34 @@ public sealed class AiServiceManager
                 args.Add("--ple");
                 args.Add(pleArg);
             }
+
+            var (cliEffort, budgetTokens) = ResolveStrataEffortAndBudget(
+                cfg.StrataEffort,
+                cfg.LlmReasoningBudget,
+                cfg.StrataAntiLoop);
+            args.Add("--effort");
+            args.Add(cliEffort);
+
+            WriteStrataRunDefaults(budgetTokens, cfg.StrataAntiLoop, cfg.LlmTemperature);
+
+            if (cfg.StrataQwen4Loop)
+            {
+                await EnsureQwen4LoopAdapterAsync(modelPath, onProgress);
+                args.Add("--loop");
+                args.Add("on");
+            }
+            else
+            {
+                args.Add("--loop");
+                args.Add("off");
+            }
+        }
+        else if (cfg.StrataAntiLoop)
+        {
+            WriteStrataRunDefaults(
+                cfg.LlmReasoningBudget > 0 ? cfg.LlmReasoningBudget : 0,
+                antiLoop: true,
+                temperature: cfg.LlmTemperature);
         }
         if (cfg.LlmCtxSize > 0)
         {

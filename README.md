@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.11</h1>
+  <h1>Brazhnichenko Hub v5.12</h1>
   <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
@@ -15,8 +15,11 @@
 
 ---
 
-## Что нового в `v5.11` (Live-телеметрия инференса для всех клиентов + Qwen 4 Strata)
+## Что нового в `v5.12` (Анти-луп, Medium Effort и Loop 2x для ⚡ Strata Qwen 4 + Live-телеметрия)
 
+- **Анти-луп, выбор `Effort` (`Medium` по умолчанию) и `Loop 2x` для ⚡ Strata Qwen 4 (`v5.12.0`):**
+  - В карточке **«Агенты и API → Чисто движок»** добавлены переключатель **`EFFORT (STRATA)`** (`Medium` = `--effort high` + лимит 3072 токенов `<think>`, `Low` = 1.5K, `Off`, `High` = 6K, `X-High`), чекбокс **«Анти-луп (penalty + лимит `<think>`)»** (вкл по умолчанию) и опциональный **`Loop 2x (Qwen 4 · 147 МБ)`** с автодокачкой `Qwen4-35B-A3B-Loop.safetensors`.
+  - Автоматически записывает официальный `run-defaults.json` Strata (`reasoning_budget_tokens` + `sampling`: `temperature 0.7`, `top_p 0.95`, `top_k 20`) и прокидывает в `opencode.json` анти-луп опции (`presencePenalty: 0.6`, `frequencyPenalty: 0.1`, `temperature: 0.7`) без отключения MTP-драфтера — убирает петли `Hmm. Hmm. OK.` на `Qwen 4 Compact` в кодовых агентах.
 - **Исправлена кодировка UTF-8 в логах и статус-строке Strata / `llama.cpp` (`v5.11.4`):** добавлены `StandardOutputEncoding = Encoding.UTF8` и `StandardErrorEncoding = Encoding.UTF8` при перехвате вывода процессов (убирает кракозябры вроде `вЂ¦` вместо `…` в строке состояния Windows).
 - **Выбор контекста до 1M и автосинхронизация с OpenCode / `pi` (`v5.11.3`):** в карточке **«Агенты и API → Чисто движок»** добавлен выпадающий список **`КОНТЕКСТ (KV · OPENCODE)`** (`Авто`, `32K`, `64K`, `128K`, `256K`, `512K`, `1M`) с оценкой объёма KV-кэша. При запуске движка или смене контекста реальный `max_context` (до **1M** для Strata Qwen 4 с эластичным `kvgrow`) автоматически записывается в подключённые харнессы (`OpenCode`, `pi`, `Continue`, `Aider`, `Goose`), а `output` повышен до `32768` на контекстах `≥ 128K`.
 - **Автоподбор `--ple q4 / q8` для Qwen 4 Strata (`v5.11.2`):** при запуске `Qwen4-35B-A3B-Compact.strata` на ПК с 32+ ГБ ОЗУ Strata по умолчанию пыталась искать `PLE-Q8_0.gguf` (21.8 ГБ) вместо скачанного `PLE-Q4.gguf`. Теперь Хаб автоматически передаёт `--ple q4` (или `--ple q8`) в зависимости от того, какая PLE-таблица реально лежит на диске.

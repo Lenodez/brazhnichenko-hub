@@ -150,14 +150,30 @@
                             </StackPanel>
                         </Grid>
 
-                        <WrapPanel Margin="0,0,0,12">
+                        <WrapPanel Margin="0,0,0,8">
                             <Button x:Name="EngineStartBtn" Content="▶ Запустить движок" Style="{StaticResource SuccessButton}" Padding="14,7" FontSize="12.5" Margin="0,0,8,4" Click="EngineStartBtn_Click" x:FieldModifier="internal" />
                             <Button x:Name="EngineStopBtn" Content="■ Остановить" Style="{StaticResource DangerButton}" Padding="12,7" FontSize="12.5" Margin="0,0,8,4" Click="EngineStopBtn_Click" x:FieldModifier="internal" />
                             <Button x:Name="EnginePingBtn" Content="Проверить /v1/models" Style="{StaticResource DarkButton}" Padding="12,7" FontSize="12.5" Margin="0,0,8,4" Click="EnginePingBtn_Click" x:FieldModifier="internal" />
                             <Button x:Name="EngineOpenWebUiBtn" Content="WebUI ↗" Style="{StaticResource DarkButton}" Padding="10,7" FontSize="12.5" Margin="0,0,8,4" Click="EngineOpenWebUiBtn_Click" ToolTip="Открыть встроенный веб-интерфейс движка (Strata / llama.cpp) в браузере" x:FieldModifier="internal" />
                             <Button x:Name="EngineMinimizeTrayBtn" Content="Свернуть движок в трей" Style="{StaticResource PrimaryButton}" Padding="12,7" FontSize="12.5" Margin="0,0,12,4" Click="EngineMinimizeTrayBtn_Click" x:FieldModifier="internal" />
-                            <CheckBox x:Name="EngineOpenBrowserCheck" Content="Открывать WebUI в браузере при запуске" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,0,4" Checked="EngineOpenBrowserCheck_Changed" Unchecked="EngineOpenBrowserCheck_Changed" x:FieldModifier="internal" />
+                            <CheckBox x:Name="EngineOpenBrowserCheck" Content="Открывать WebUI в браузере" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,0,4" Checked="EngineOpenBrowserCheck_Changed" Unchecked="EngineOpenBrowserCheck_Changed" x:FieldModifier="internal" />
                         </WrapPanel>
+
+                        <!-- Strata Qwen 4 Anti-Loop & Thinking Controls -->
+                        <Border Style="{StaticResource WellBorder}" Padding="10,7" Margin="0,0,0,10">
+                            <WrapPanel VerticalAlignment="Center">
+                                <TextBlock Text="EFFORT (STRATA):" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,2" />
+                                <ComboBox x:Name="EngineEffortCombo" FontSize="11.5" Padding="7,3" Margin="0,0,14,2" MinWidth="175" SelectionChanged="EngineEffortCombo_SelectionChanged" ToolTip="Уровень размышлений Qwen 4 в Strata. Medium = high + лимит 3072 токенов &lt;think&gt;, оптимально для OpenCode без петель." x:FieldModifier="internal">
+                                    <ComboBoxItem Content="Medium (рек. · лимит 3K)" Tag="medium" />
+                                    <ComboBoxItem Content="Low (быстро · лимит 1.5K)" Tag="low" />
+                                    <ComboBoxItem Content="Off (без &lt;think&gt;)" Tag="off" />
+                                    <ComboBoxItem Content="High (глубоко · 6K)" Tag="high" />
+                                    <ComboBoxItem Content="X-High (макс. без лимита)" Tag="xhigh" />
+                                </ComboBox>
+                                <CheckBox x:Name="EngineAntiLoopCheck" Content="Анти-луп (penalty + лимит &lt;think&gt;)" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" Checked="EngineAntiLoopCheck_Changed" Unchecked="EngineAntiLoopCheck_Changed" ToolTip="Прокидывает presence_penalty 0.6, frequency_penalty 0.1 и temperature 0.7 в OpenCode и run-defaults.json Strata — убирает петли «Hmm. Hmm. OK.» без отключения MTP." x:FieldModifier="internal" />
+                                <CheckBox x:Name="EngineQwen4LoopCheck" Content="Loop 2x (Qwen 4 · 147 МБ)" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,0,2" Checked="EngineQwen4LoopCheck_Changed" Unchecked="EngineQwen4LoopCheck_Changed" ToolTip="Официальный адаптер Looped Transformer для Qwen 4 .strata (докачается 147 МБ): прогоняет токен дважды — меньше лишних размышлений и выше точность на Compact, но отключает MTP-драфтер." x:FieldModifier="internal" />
+                            </WrapPanel>
+                        </Border>
 
                         <!-- Endpoints Quick Copy Strip -->
                         <Border Style="{StaticResource WellBorder}">

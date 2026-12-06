@@ -92,6 +92,8 @@ public partial class MainWindow
         try
         {
             AgentsAndApiTabView.EngineOpenBrowserCheck.IsChecked = HubConfig.Current.EngineOpenWebUiOnStart;
+            AgentsAndApiTabView.EngineAntiLoopCheck.IsChecked = HubConfig.Current.StrataAntiLoop;
+            AgentsAndApiTabView.EngineQwen4LoopCheck.IsChecked = HubConfig.Current.StrataQwen4Loop;
         }
         finally
         {
@@ -566,6 +568,23 @@ public partial class MainWindow
                 if (!matchedCtx)
                     AgentsAndApiTabView.EngineContextCombo.SelectedIndex = 0;
             }
+
+            if (AgentsAndApiTabView.EngineEffortCombo is not null)
+            {
+                string effortTag = (HubConfig.Current.StrataEffort ?? "medium").Trim().ToLowerInvariant();
+                bool matchedEffort = false;
+                foreach (ComboBoxItem item in AgentsAndApiTabView.EngineEffortCombo.Items)
+                {
+                    if (string.Equals(item.Tag?.ToString(), effortTag, StringComparison.OrdinalIgnoreCase))
+                    {
+                        AgentsAndApiTabView.EngineEffortCombo.SelectedItem = item;
+                        matchedEffort = true;
+                        break;
+                    }
+                }
+                if (!matchedEffort)
+                    AgentsAndApiTabView.EngineEffortCombo.SelectedIndex = 0;
+            }
         }
         finally
         {
@@ -831,6 +850,57 @@ public partial class MainWindow
         if (_suppressAgentsControlSync) return;
         HubConfig.Current.EngineOpenWebUiOnStart = AgentsAndApiTabView.EngineOpenBrowserCheck.IsChecked == true;
         HubConfig.Save();
+    }
+
+    internal void EngineEffortCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressAgentsControlSync) return;
+        if (AgentsAndApiTabView.EngineEffortCombo?.SelectedItem is not ComboBoxItem item) return;
+        string effort = item.Tag?.ToString() ?? "medium";
+        HubConfig.Current.StrataEffort = effort;
+        HubConfig.Save();
+
+        var (cliEff, budget) = AiServiceManager.ResolveStrataEffortAndBudget(
+            effort, HubConfig.Current.LlmReasoningBudget, HubConfig.Current.StrataAntiLoop);
+        AiServiceManager.WriteStrataRunDefaults(budget, HubConfig.Current.StrataAntiLoop, HubConfig.Current.LlmTemperature);
+
+        string budgetText = budget > 0 ? $"лимит <think> {budget}" : "без лимита";
+        string msg = $"Strata Effort: {effort} (--effort {cliEff}, {budgetText}). Перезапусти движок для применения.";
+        StatusFooterText.Text = msg;
+        ShowToast(msg, "success");
+    }
+
+    internal void EngineAntiLoopCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressAgentsControlSync) return;
+        bool on = AgentsAndApiTabView.EngineAntiLoopCheck.IsChecked == true;
+        HubConfig.Current.StrataAntiLoop = on;
+        HubConfig.Save();
+
+        var (_, budget) = AiServiceManager.ResolveStrataEffortAndBudget(
+            HubConfig.Current.StrataEffort, HubConfig.Current.LlmReasoningBudget, on);
+        AiServiceManager.WriteStrataRunDefaults(budget, on, HubConfig.Current.LlmTemperature);
+        var synced = SyncConnectedModelHarnessesContext();
+        string syncSuffix = synced.Count > 0 ? $" · обновлён {string.Join(", ", synced)}" : "";
+        string msg = on
+            ? $"Анти-луп включён (penalty + лимит <think>){syncSuffix}. Перезапусти движок/сессию."
+            : $"Анти-луп выключен{syncSuffix}.";
+        StatusFooterText.Text = msg;
+        ShowToast(msg, on ? "success" : "info");
+    }
+
+    internal void EngineQwen4LoopCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressAgentsControlSync) return;
+        bool on = AgentsAndApiTabView.EngineQwen4LoopCheck.IsChecked == true;
+        HubConfig.Current.StrataQwen4Loop = on;
+        HubConfig.Save();
+
+        string msg = on
+            ? "Qwen 4 Loop 2x включён (при старте докачается адаптер 147 МБ; MTP будет выкл). Перезапусти движок."
+            : "Qwen 4 Loop 2x выключен (MTP снова активен). Перезапусти движок.";
+        StatusFooterText.Text = msg;
+        ShowToast(msg, "info");
     }
 
     internal async void EngineStopBtn_Click(object sender, RoutedEventArgs e)
