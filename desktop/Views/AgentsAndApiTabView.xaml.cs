@@ -26,6 +26,8 @@ public partial class AgentsAndApiTabView : System.Windows.Controls.UserControl
     private void EngineStartBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineStartBtn_Click(sender, e);
     private void EngineStopBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineStopBtn_Click(sender, e);
     private void EnginePingBtn_Click(object sender, RoutedEventArgs e) => Host?.EnginePingBtn_Click(sender, e);
+    private void EngineOpenWebUiBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineOpenWebUiBtn_Click(sender, e);
+    private void EngineOpenBrowserCheck_Changed(object sender, RoutedEventArgs e) => Host?.EngineOpenBrowserCheck_Changed(sender, e);
     private void EngineMinimizeTrayBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineMinimizeTrayBtn_Click(sender, e);
     private void EngineCopyOpenAiUrlBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineCopyEndpoint_Click("openai");
     private void EngineCopyAnthropicUrlBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineCopyEndpoint_Click("anthropic");

@@ -1043,7 +1043,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task RunServiceActionAsync(string serviceId, string action)
+    private async Task RunServiceActionAsync(string serviceId, string action, bool? openBrowserOverride = null)
     {
         var svc = _manager.GetService(serviceId);
 
@@ -1097,7 +1097,8 @@ public partial class MainWindow : Window
             else
             {
                 await _manager.SwitchAndStartAsync(serviceId, msg => Dispatcher.Invoke(() => StatusFooterText.Text = msg));
-                if (serviceId != "claude")
+                bool shouldOpenBrowser = openBrowserOverride ?? (serviceId != "claude");
+                if (shouldOpenBrowser)
                 {
                     AiServiceManager.OpenExternal(svc.Url);
                 }

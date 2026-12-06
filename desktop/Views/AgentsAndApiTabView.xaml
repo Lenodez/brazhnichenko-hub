@@ -139,7 +139,9 @@
                             <Button x:Name="EngineStartBtn" Content="▶ Запустить движок" Style="{StaticResource SuccessButton}" Padding="14,7" FontSize="12.5" Margin="0,0,8,4" Click="EngineStartBtn_Click" x:FieldModifier="internal" />
                             <Button x:Name="EngineStopBtn" Content="■ Остановить" Style="{StaticResource DangerButton}" Padding="12,7" FontSize="12.5" Margin="0,0,8,4" Click="EngineStopBtn_Click" x:FieldModifier="internal" />
                             <Button x:Name="EnginePingBtn" Content="Проверить /v1/models" Style="{StaticResource DarkButton}" Padding="12,7" FontSize="12.5" Margin="0,0,8,4" Click="EnginePingBtn_Click" x:FieldModifier="internal" />
-                            <Button x:Name="EngineMinimizeTrayBtn" Content="Свернуть движок в трей" Style="{StaticResource PrimaryButton}" Padding="12,7" FontSize="12.5" Margin="0,0,0,4" Click="EngineMinimizeTrayBtn_Click" x:FieldModifier="internal" />
+                            <Button x:Name="EngineOpenWebUiBtn" Content="WebUI ↗" Style="{StaticResource DarkButton}" Padding="10,7" FontSize="12.5" Margin="0,0,8,4" Click="EngineOpenWebUiBtn_Click" ToolTip="Открыть встроенный веб-интерфейс движка (Strata / llama.cpp) в браузере" x:FieldModifier="internal" />
+                            <Button x:Name="EngineMinimizeTrayBtn" Content="Свернуть движок в трей" Style="{StaticResource PrimaryButton}" Padding="12,7" FontSize="12.5" Margin="0,0,12,4" Click="EngineMinimizeTrayBtn_Click" x:FieldModifier="internal" />
+                            <CheckBox x:Name="EngineOpenBrowserCheck" Content="Открывать WebUI в браузере при запуске" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,0,4" Checked="EngineOpenBrowserCheck_Changed" Unchecked="EngineOpenBrowserCheck_Changed" x:FieldModifier="internal" />
                         </WrapPanel>
 
                         <!-- Endpoints Quick Copy Strip -->

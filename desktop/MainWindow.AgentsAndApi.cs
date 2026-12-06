@@ -87,6 +87,16 @@ public partial class MainWindow
         AgentsAndApiTabView.EngineOpenAiUrlText.Text = $"http://127.0.0.1:{port}/v1";
         AgentsAndApiTabView.EngineAnthropicUrlText.Text = $"http://127.0.0.1:{port}";
         AgentsAndApiTabView.EngineCliFlagText.Text = "LocalAIHub.exe --engine-only";
+
+        _suppressAgentsControlSync = true;
+        try
+        {
+            AgentsAndApiTabView.EngineOpenBrowserCheck.IsChecked = HubConfig.Current.EngineOpenWebUiOnStart;
+        }
+        finally
+        {
+            _suppressAgentsControlSync = false;
+        }
     }
 
     private void RenderHarnessCards(string mcpExe)
@@ -719,9 +729,22 @@ public partial class MainWindow
 
     internal async void EngineStartBtn_Click(object sender, RoutedEventArgs e)
     {
-        await RunServiceActionAsync("qwen", "switch");
+        await RunServiceActionAsync("qwen", "switch", openBrowserOverride: HubConfig.Current.EngineOpenWebUiOnStart);
         RefreshAgentsDelegationPreview();
         RefreshEngineSnippetsPreview();
+    }
+
+    internal void EngineOpenWebUiBtn_Click(object sender, RoutedEventArgs e)
+    {
+        int port = HubConfig.Current.QwenPort;
+        AiServiceManager.OpenExternal($"http://127.0.0.1:{port}");
+    }
+
+    internal void EngineOpenBrowserCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressAgentsControlSync) return;
+        HubConfig.Current.EngineOpenWebUiOnStart = AgentsAndApiTabView.EngineOpenBrowserCheck.IsChecked == true;
+        HubConfig.Save();
     }
 
     internal async void EngineStopBtn_Click(object sender, RoutedEventArgs e)
@@ -759,7 +782,7 @@ public partial class MainWindow
         var qwen = _manager.GetService("qwen");
         if (!await _manager.IsRunningAsync(qwen))
         {
-            await RunServiceActionAsync("qwen", "switch");
+            await RunServiceActionAsync("qwen", "switch", openBrowserOverride: false);
             if (!await _manager.IsRunningAsync(qwen))
                 return;
         }
@@ -832,7 +855,7 @@ public partial class MainWindow
         }
         catch { }
 
-        await RunServiceActionAsync("qwen", "switch");
+        await RunServiceActionAsync("qwen", "switch", openBrowserOverride: false);
 
         if (await _manager.IsRunningAsync(_manager.GetService("qwen")))
         {
