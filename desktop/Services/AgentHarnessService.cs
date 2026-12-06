@@ -856,16 +856,8 @@ public static class AgentHarnessService
                         ["output"] = maxOut
                     }
                 };
-                if (HubConfig.Current.StrataAntiLoop)
-                {
-                    double temp = Math.Round(Math.Clamp(HubConfig.Current.LlmTemperature > 0.01 ? HubConfig.Current.LlmTemperature : 0.7, 0.1, 1.2), 2);
-                    modelObj["options"] = new JsonObject
-                    {
-                        ["temperature"] = temp,
-                        ["presencePenalty"] = 0.6,
-                        ["frequencyPenalty"] = 0.1
-                    };
-                }
+                // Let the local server (Strata / llama.cpp DRY) control anti-loop & official model-card sampling
+                // without stacking client-side presence/frequency penalties that cause synonym-soup on Qwen 4 Thinking.
 
                 providers[ServerKeyJson] = new JsonObject
                 {

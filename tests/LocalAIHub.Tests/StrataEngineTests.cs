@@ -345,10 +345,11 @@ public class StrataEngineTests
             AiServiceManager.WriteStrataRunDefaults(3072, antiLoop: true, temperature: 1.0, overridePath: defaultsPath);
             var defJson = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(defaultsPath))!.AsObject();
             Assert.Equal(3072, defJson["reasoning_budget_tokens"]!.GetValue<int>());
-            Assert.Equal(0.7, defJson["sampling"]!["temperature"]!.GetValue<double>());
+            Assert.Equal(1.0, defJson["sampling"]!["temperature"]!.GetValue<double>());
             Assert.Equal(20, defJson["sampling"]!["top_k"]!.GetValue<int>());
 
-            // Verify server-side anti-loop launch config patcher (reasoning_loop_recovery + penalties + context)
+            // Verify server-side anti-loop launch config patcher:
+            // Thinking mode uses reasoning_loop_recovery="recover" + official Qwen 4 sampling (NO repetition_penalty!)
             string baseLaunchJson = """
                 {
                   "exe": "component:strata-q4-lite/strata-q4-lite",
@@ -363,11 +364,20 @@ public class StrataEngineTests
             var patched = System.Text.Json.Nodes.JsonNode.Parse(patchedText)!.AsObject();
             Assert.Equal("recover", patched["reasoning_loop_recovery"]!.GetValue<string>());
             Assert.Equal(3072, patched["reasoning_budget_tokens"]!.GetValue<int>());
-            Assert.Equal(0.7, patched["sampling"]!["temperature"]!.GetValue<double>());
-            Assert.Equal(0.8, patched["sampling"]!["presence_penalty"]!.GetValue<double>());
-            Assert.Equal(1.08, patched["sampling"]!["repetition_penalty"]!.GetValue<double>());
-            Assert.Equal(256, patched["sampling"]!["penalty_last_n"]!.GetValue<int>());
+            Assert.Equal(1.0, patched["sampling"]!["temperature"]!.GetValue<double>());
+            Assert.Equal(0.95, patched["sampling"]!["top_p"]!.GetValue<double>());
+            Assert.Null(patched["sampling"]!["repetition_penalty"]);
+            Assert.Null(patched["sampling"]!["presence_penalty"]);
             Assert.Equal("262144", patched["args"]![3]!.GetValue<string>());
+
+            // Non-thinking mode (effort=off) uses official Qwen 4 instruct sampling (temp 0.7, top_p 0.8, presence_penalty 1.5)
+            string patchedOffText = AiServiceManager.BuildPatchedStrataLaunchConfig(
+                baseLaunchJson, port: 18080, ctxSize: 131072, cliEffort: "off",
+                reasoningBudgetTokens: 0, antiLoop: true);
+            var patchedOff = System.Text.Json.Nodes.JsonNode.Parse(patchedOffText)!.AsObject();
+            Assert.Equal(0.7, patchedOff["sampling"]!["temperature"]!.GetValue<double>());
+            Assert.Equal(0.8, patchedOff["sampling"]!["top_p"]!.GetValue<double>());
+            Assert.Equal(1.5, patchedOff["sampling"]!["presence_penalty"]!.GetValue<double>());
         }
         finally
         {

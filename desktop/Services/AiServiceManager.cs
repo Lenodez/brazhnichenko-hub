@@ -1128,9 +1128,9 @@ public sealed class AiServiceManager
             if (antiLoop)
             {
                 var sampling = root["sampling"] as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
-                double clampedTemp = Math.Clamp(temperature > 0.01 ? Math.Min(temperature, 0.7) : 0.65, 0.1, 0.7);
-                sampling["temperature"] = Math.Round(clampedTemp, 2);
-                sampling["top_p"] = 0.95;
+                bool isNonThinking = reasoningBudgetTokens == 0 && temperature <= 0.75;
+                sampling["temperature"] = isNonThinking ? 0.7 : 1.0;
+                sampling["top_p"] = isNonThinking ? 0.8 : 0.95;
                 sampling["top_k"] = 20;
                 root["sampling"] = sampling;
             }
@@ -1269,17 +1269,30 @@ public sealed class AiServiceManager
 
         if (antiLoop)
         {
+            // Never apply repetition_penalty > 1.0 or heavy presence_penalty in Qwen 4 Thinking mode
+            // (it causes synonym-soup degeneration). Use Strata's native phrase-level loop recovery
+            // ("reasoning_loop_recovery": "recover") + official Qwen 4 model-card sampling instead.
             root["reasoning_loop_recovery"] = "recover";
-            double clampedTemp = Math.Round(Math.Clamp(temperature > 0.01 ? Math.Min(temperature, 0.7) : 0.65, 0.1, 0.7), 2);
-            root["sampling"] = new System.Text.Json.Nodes.JsonObject
+            bool nonThinking = string.Equals(cliEffort, "off", StringComparison.OrdinalIgnoreCase);
+            if (nonThinking)
             {
-                ["temperature"] = clampedTemp,
-                ["top_p"] = 0.95,
-                ["top_k"] = 20,
-                ["presence_penalty"] = 0.8,
-                ["repetition_penalty"] = 1.08,
-                ["penalty_last_n"] = 256
-            };
+                root["sampling"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["temperature"] = 0.7,
+                    ["top_p"] = 0.8,
+                    ["top_k"] = 20,
+                    ["presence_penalty"] = 1.5
+                };
+            }
+            else
+            {
+                root["sampling"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["temperature"] = 1.0,
+                    ["top_p"] = 0.95,
+                    ["top_k"] = 20
+                };
+            }
         }
         else
         {
