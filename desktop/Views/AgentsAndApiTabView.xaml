@@ -15,7 +15,7 @@
                 </Border>
                 <WrapPanel>
                     <Button x:Name="AgentsModeSubagentBtn" Content="Кодовый субагент (MCP + Скрипт)" Style="{StaticResource PrimaryButton}" Padding="12,5" Margin="0,0,6,2" Click="AgentsModeSubagentBtn_Click" x:FieldModifier="internal" />
-                    <Button x:Name="AgentsModeEngineBtn" Content="Чисто движок (API для харнесса)" Style="{StaticResource DarkButton}" Padding="12,5" Margin="0,0,0,2" Click="AgentsModeEngineBtn_Click" x:FieldModifier="internal" />
+                    <Button x:Name="AgentsModeEngineBtn" Content="Чисто движок + OpenCode / pi / Aider" Style="{StaticResource DarkButton}" Padding="12,5" Margin="0,0,0,2" Click="AgentsModeEngineBtn_Click" x:FieldModifier="internal" />
                 </WrapPanel>
             </DockPanel>
         </Border>

@@ -16,7 +16,9 @@ public sealed record RuntimeStatusInfo(
     string ComfyRootDir,
     string ComfyPythonPath,
     bool StrataInstalled = false,
-    string StrataExePath = ""
+    string StrataExePath = "",
+    string? StrataVersion = null,
+    bool StrataSupportsQwen4 = false
 );
 
 public sealed record StrataHardwareSupport(
@@ -65,6 +67,10 @@ public sealed class RuntimeInstaller
     public const string ComfyReleasesUrl = "https://github.com/Comfy-Org/ComfyUI/releases/latest";
     public const string StrataReleasesUrl = "https://github.com/Niko1221/Strata/releases/latest";
     public const string StrataFeedBaseUrl = "https://github.com/Niko1221/Strata/releases/latest/download";
+    /// <summary>
+    /// Minimum strata-control bundle version (shipped inside Strata v0.2.26+) that includes Qwen 4 family support.
+    /// </summary>
+    public const string MinStrataControlVersionForQwen4 = "0.1.75.0";
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan ApiTimeout = TimeSpan.FromSeconds(15);
@@ -171,6 +177,100 @@ public sealed class RuntimeInstaller
         return string.IsNullOrEmpty(script) ? exe : script;
     }
 
+    public static string? FindStrataRootDir()
+    {
+        var (exe, script) = FindStrataEntrypoint();
+        if (string.IsNullOrEmpty(exe)) return null;
+        if (!string.IsNullOrEmpty(script))
+            return Path.GetDirectoryName(script);
+
+        string? exeDir = Path.GetDirectoryName(exe);
+        if (string.IsNullOrEmpty(exeDir)) return null;
+        if (Path.GetFileName(exeDir).Equals("bin", StringComparison.OrdinalIgnoreCase))
+            return Directory.GetParent(exeDir)?.FullName ?? exeDir;
+        return exeDir;
+    }
+
+    public static string? GetInstalledStrataVersion(string? overrideStrataDir = null)
+    {
+        string? root = overrideStrataDir ?? FindStrataRootDir();
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+            return null;
+
+        try
+        {
+            string versionFile = Path.Combine(root, "VERSION");
+            if (File.Exists(versionFile))
+            {
+                string raw = File.ReadAllText(versionFile).Trim();
+                if (!string.IsNullOrWhiteSpace(raw))
+                    return raw.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)[0].Trim();
+            }
+
+            string bundleFile = Path.Combine(root, "BUNDLE.json");
+            if (File.Exists(bundleFile))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(bundleFile));
+                if (doc.RootElement.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String)
+                {
+                    string? s = v.GetString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(s)) return s;
+                }
+            }
+        }
+        catch { }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Compares dotted numeric versions (e.g. "0.1.70" vs "0.1.75.0", ignoring leading 'v' and prerelease suffixes).
+    /// </summary>
+    public static int CompareVersionStrings(string? a, string? b)
+    {
+        static int[] ParseParts(string? s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return [];
+            string clean = s.Trim();
+            if (clean.StartsWith('v') || clean.StartsWith('V'))
+                clean = clean[1..];
+            int suffixIdx = clean.IndexOfAny(['-', '+', ' ']);
+            if (suffixIdx >= 0) clean = clean[..suffixIdx];
+            string[] raw = clean.Split('.', StringSplitOptions.RemoveEmptyEntries);
+            var nums = new int[raw.Length];
+            for (int i = 0; i < raw.Length; i++)
+                nums[i] = int.TryParse(raw[i], out int n) ? n : 0;
+            return nums;
+        }
+
+        int[] pa = ParseParts(a);
+        int[] pb = ParseParts(b);
+        int len = Math.Max(pa.Length, pb.Length);
+        for (int i = 0; i < len; i++)
+        {
+            int va = i < pa.Length ? pa[i] : 0;
+            int vb = i < pb.Length ? pb[i] : 0;
+            if (va != vb) return va.CompareTo(vb);
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// Returns true if the installed Strata control bundle supports the Qwen 4 family (qwen4_family.py or strata-control >= 0.1.75.0).
+    /// </summary>
+    public static bool SupportsStrataQwen4(string? overrideStrataDir = null)
+    {
+        string? root = overrideStrataDir ?? FindStrataRootDir();
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+            return false;
+
+        if (File.Exists(Path.Combine(root, "strata_control", "qwen4_family.py")))
+            return true;
+
+        string? ver = GetInstalledStrataVersion(root);
+        return !string.IsNullOrWhiteSpace(ver) && CompareVersionStrings(ver, MinStrataControlVersionForQwen4) >= 0;
+    }
+
     public static StrataHardwareSupport EvaluateStrataHardwareSupport(
         HardwareProfile? hw,
         bool? isWindowsOverride = null,
@@ -255,7 +355,9 @@ public sealed class RuntimeInstaller
         HubConfig.ComfyRootDir,
         HubConfig.VenvPythonPath,
         IsStrataInstalled(),
-        FindStrataExePath()
+        FindStrataExePath(),
+        GetInstalledStrataVersion(),
+        SupportsStrataQwen4()
     );
 
     public static bool PreferCuda13(HardwareProfile? hw)

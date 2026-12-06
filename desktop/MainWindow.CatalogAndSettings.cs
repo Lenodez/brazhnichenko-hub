@@ -1161,10 +1161,21 @@ public partial class MainWindow
             }
             else if (st.StrataInstalled)
             {
-                RuntimeStrataStatusText.Text = $"● Установлен ({strataSupport.BackendLabel}): {st.StrataExePath}";
-                RuntimeStrataStatusText.Foreground = BrushFromHex("#34D399");
-                InstallStrataBtn.Content = "Обновить Strata";
-                InstallStrataBtn.Style = (Style)FindResource("DarkButton");
+                string verLabel = !string.IsNullOrWhiteSpace(st.StrataVersion) ? $"v{st.StrataVersion}" : "установлен";
+                if (st.StrataSupportsQwen4)
+                {
+                    RuntimeStrataStatusText.Text = $"● Установлен {verLabel} · Qwen 4 ✓ ({strataSupport.BackendLabel}): {st.StrataExePath}";
+                    RuntimeStrataStatusText.Foreground = BrushFromHex("#34D399");
+                    InstallStrataBtn.Content = "Обновить Strata";
+                    InstallStrataBtn.Style = (Style)FindResource("DarkButton");
+                }
+                else
+                {
+                    RuntimeStrataStatusText.Text = $"▲ Установлен {verLabel} · ⚠ нужно обновить для Qwen 4 ({strataSupport.BackendLabel})";
+                    RuntimeStrataStatusText.Foreground = BrushFromHex("#F59E0B");
+                    InstallStrataBtn.Content = "Обновить ⚡ Strata (для Qwen 4)";
+                    InstallStrataBtn.Style = (Style)FindResource("PrimaryButton");
+                }
                 InstallStrataBtn.IsEnabled = !_catalogDownloading;
             }
             else

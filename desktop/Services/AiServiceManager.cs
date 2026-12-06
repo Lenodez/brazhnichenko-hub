@@ -1014,6 +1014,92 @@ public sealed class AiServiceManager
         }
     }
 
+    /// <summary>
+    /// Removes stale Strata launch configs and pack directories created by pre-0.1.75 strata-control builds
+    /// that misclassified Qwen 4 .strata files as Inkling-2-Mini (inkling2_loop).
+    /// </summary>
+    public static int CleanupMisclassifiedQwen4StrataCache(
+        string? launchDirOverride = null,
+        string? packsDirOverride = null)
+    {
+        int removed = 0;
+
+        string launchDir = launchDirOverride ?? (OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Strata", "launch")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "strata", "launch"));
+
+        if (Directory.Exists(launchDir))
+        {
+            try
+            {
+                foreach (string jsonPath in Directory.EnumerateFiles(launchDir, "*.json", SearchOption.TopDirectoryOnly))
+                {
+                    try
+                    {
+                        string text = File.ReadAllText(jsonPath);
+                        if (!text.Contains("qwen4", StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        bool isMisclassified = false;
+                        using (var doc = JsonDocument.Parse(text))
+                        {
+                            var root = doc.RootElement;
+                            string arch = root.TryGetProperty("arch", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() ?? "" : "";
+                            string baseFam = root.TryGetProperty("base_family", out var bf) && bf.ValueKind == JsonValueKind.String ? bf.GetString() ?? "" : "";
+                            string customSrc = root.TryGetProperty("custom_source", out var cs) && cs.ValueKind == JsonValueKind.String ? cs.GetString() ?? "" : "";
+
+                            bool mentionsQwen4 = customSrc.Contains("qwen4", StringComparison.OrdinalIgnoreCase)
+                                || text.Contains("qwen4", StringComparison.OrdinalIgnoreCase);
+                            bool pointsToInkling = arch.Equals("inkling2_loop", StringComparison.OrdinalIgnoreCase)
+                                || baseFam.Equals("inkling-2-mini", StringComparison.OrdinalIgnoreCase)
+                                || text.Contains("strata-inkling", StringComparison.OrdinalIgnoreCase);
+
+                            isMisclassified = mentionsQwen4 && pointsToInkling;
+                        }
+
+                        if (!isMisclassified) continue;
+
+                        File.Delete(jsonPath);
+                        removed++;
+
+                        string stem = Path.GetFileNameWithoutExtension(jsonPath);
+                        string logPath = Path.Combine(launchDir, $"{stem}.engine.log");
+                        if (File.Exists(logPath))
+                        {
+                            try { File.Delete(logPath); } catch { }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        string packsDir = packsDirOverride ?? Path.Combine(HubConfig.StrataDataDir, "packs");
+        if (Directory.Exists(packsDir))
+        {
+            try
+            {
+                foreach (string dir in Directory.EnumerateDirectories(packsDir))
+                {
+                    string name = Path.GetFileName(dir);
+                    if (name.StartsWith("inkling-2-mini-custom-qwen4", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            Directory.Delete(dir, recursive: true);
+                            removed++;
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        return removed;
+    }
+
     private async Task StartStrataServerAsync(
         ServiceDefinition svc,
         string activeFile,
@@ -1028,6 +1114,22 @@ public sealed class AiServiceManager
         var (exe, script) = RuntimeInstaller.FindStrataEntrypoint();
         if (string.IsNullOrEmpty(exe))
             throw new FileNotFoundException($"Движок Strata Engine не установлен в {HubConfig.StrataRuntimeDir}. Установи Strata (~68 МБ) во вкладке «Система → Локальные движки».");
+
+        if (activeFile.Contains("qwen4", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!RuntimeInstaller.SupportsStrataQwen4())
+            {
+                string installedVer = RuntimeInstaller.GetInstalledStrataVersion() ?? "неизвестна";
+                throw new InvalidOperationException(
+                    $"Установленная версия Strata Engine (strata-control {installedVer}) не поддерживает архитектуру Qwen 4 " +
+                    $"(требуется strata-control ≥ {RuntimeInstaller.MinStrataControlVersionForQwen4} / Strata v0.2.26+).\n\n" +
+                    $"Открой «Система → Конфигурация → ⚡ Strata Engine → Обновить Strata» (1 клик, ~68 МБ), затем запусти модель снова.");
+            }
+
+            int cleaned = CleanupMisclassifiedQwen4StrataCache();
+            if (cleaned > 0)
+                onProgress?.Invoke($"Очищен устаревший кэш Strata ({cleaned}) перед запуском Qwen 4...");
+        }
 
         _lastStartedLlmEngine = "strata";
         Directory.CreateDirectory(HubConfig.StrataDataDir);

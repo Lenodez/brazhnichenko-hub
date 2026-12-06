@@ -210,4 +210,85 @@ public class StrataEngineTests
         Assert.Equal(ModelFitLevel.GoodWithOffload, fit4080Balanced.Level);
         Assert.Contains("SSD+RAM", fit4080Balanced.BadgeText);
     }
+
+    [Fact]
+    public void StrataVersionCheckAndQwen4Support_DetectsOldAndNewBundles()
+    {
+        Assert.True(RuntimeInstaller.CompareVersionStrings("0.1.70", "0.1.75.0") < 0);
+        Assert.True(RuntimeInstaller.CompareVersionStrings("0.1.75.0", "0.1.75.0") == 0);
+        Assert.True(RuntimeInstaller.CompareVersionStrings("0.1.75.2", "0.1.75.0") > 0);
+        Assert.True(RuntimeInstaller.CompareVersionStrings("0.2.28", "0.1.75.2") > 0);
+        Assert.True(RuntimeInstaller.CompareVersionStrings("v0.1.75.2", "0.1.75.2") == 0);
+
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"strata-ver-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            // Old 0.1.70 without qwen4_family.py -> unsupported
+            File.WriteAllText(Path.Combine(tempRoot, "VERSION"), "0.1.70\n");
+            Assert.Equal("0.1.70", RuntimeInstaller.GetInstalledStrataVersion(tempRoot));
+            Assert.False(RuntimeInstaller.SupportsStrataQwen4(tempRoot));
+
+            // Upgraded 0.1.75.2 -> supported
+            File.WriteAllText(Path.Combine(tempRoot, "VERSION"), "0.1.75.2\n");
+            Assert.Equal("0.1.75.2", RuntimeInstaller.GetInstalledStrataVersion(tempRoot));
+            Assert.True(RuntimeInstaller.SupportsStrataQwen4(tempRoot));
+
+            // Presence of qwen4_family.py also signals support even without VERSION
+            File.Delete(Path.Combine(tempRoot, "VERSION"));
+            Directory.CreateDirectory(Path.Combine(tempRoot, "strata_control"));
+            File.WriteAllText(Path.Combine(tempRoot, "strata_control", "qwen4_family.py"), "# qwen4 family");
+            Assert.True(RuntimeInstaller.SupportsStrataQwen4(tempRoot));
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void CleanupMisclassifiedQwen4StrataCache_RemovesOnlyStaleInklingCaches()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"strata-cache-test-{Guid.NewGuid():N}");
+        string launchDir = Path.Combine(tempRoot, "launch");
+        string packsDir = Path.Combine(tempRoot, "packs");
+        Directory.CreateDirectory(launchDir);
+        Directory.CreateDirectory(packsDir);
+        try
+        {
+            // Misclassified Qwen 4 launch config created by strata-control 0.1.70
+            string staleJson = Path.Combine(launchDir, "sq-20-32k.json");
+            string staleLog = Path.Combine(launchDir, "sq-20-32k.engine.log");
+            File.WriteAllText(staleJson, """{"arch":"inkling2_loop","base_family":"inkling-2-mini","custom_source":"D:\\LocalLLM\\models\\Qwen4-35B-A3B-Balanced.strata"}""");
+            File.WriteAllText(staleLog, "ERR open: manifest parse error");
+
+            // Valid Inkling launch config -> must be preserved
+            string validInkling = Path.Combine(launchDir, "sq-15-32k.json");
+            File.WriteAllText(validInkling, """{"arch":"inkling2_loop","base_family":"inkling-2-mini","custom_source":"D:\\LocalLLM\\models\\Inkling-2-Mini-SQ-15.strata"}""");
+
+            // Valid Qwen 4 launch config -> must be preserved
+            string validQwen4 = Path.Combine(launchDir, "qwen4-35b-32k.json");
+            File.WriteAllText(validQwen4, """{"arch":"qwen4_moe","base_family":"qwen4-35b-a3b","custom_source":"D:\\LocalLLM\\models\\Qwen4-35B-A3B-Balanced.strata"}""");
+
+            // Misclassified pack dir vs valid pack dir
+            string stalePack = Path.Combine(packsDir, "inkling-2-mini-custom-qwen4-35b-a3b-balanced");
+            string validPack = Path.Combine(packsDir, "qwen4-35b-a3b-balanced");
+            Directory.CreateDirectory(stalePack);
+            Directory.CreateDirectory(validPack);
+
+            int cleaned = AiServiceManager.CleanupMisclassifiedQwen4StrataCache(launchDir, packsDir);
+            Assert.Equal(2, cleaned);
+            Assert.False(File.Exists(staleJson));
+            Assert.False(File.Exists(staleLog));
+            Assert.False(Directory.Exists(stalePack));
+
+            Assert.True(File.Exists(validInkling));
+            Assert.True(File.Exists(validQwen4));
+            Assert.True(Directory.Exists(validPack));
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
 }
