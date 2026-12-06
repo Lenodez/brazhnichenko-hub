@@ -1014,9 +1014,71 @@ public sealed class AiServiceManager
         }
     }
 
+    public const string Qwen4StrataRepoId = "strata-engine/Qwen4-35B-A3B-Strata";
+
+    /// <summary>
+    /// Official pinned Hugging Face tokenizer files required beside Qwen4-35B-A3B .strata models
+    /// when Strata launches via --model-path (own=True mode skips network tokenizer fetches).
+    /// </summary>
+    public static readonly (string FileName, long ExpectedBytes, string ExpectedSha256)[] Qwen4StrataTokenizerFiles =
+    [
+        ("tokenizer.json", 13_305_274, "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e"),
+        ("tokenizer_config.json", 8_645, "316eca8075beddb07a7b31357de252d0a208b9e550d44ec723459e46c8dafda9"),
+        ("chat_template.jinja", 11_897, "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0"),
+        ("generation_config.json", 201, "fd7aeda4b1c5c23c80381ab32a06bde66a1da9a0266a3ae75eff7395c83a09fc")
+    ];
+
+    public static bool HasCompleteQwen4StrataTokenizer(string modelPath)
+    {
+        string? modelDir = Path.GetDirectoryName(modelPath);
+        if (string.IsNullOrWhiteSpace(modelDir)) return false;
+        string tokDir = Path.Combine(modelDir, "tokenizer");
+        foreach (var (name, expectedBytes, _) in Qwen4StrataTokenizerFiles)
+        {
+            string p = Path.Combine(tokDir, name);
+            if (!File.Exists(p) || new FileInfo(p).Length != expectedBytes)
+                return false;
+        }
+        return true;
+    }
+
+    public static async Task EnsureQwen4StrataTokenizerAsync(
+        string modelPath,
+        Action<string>? onProgress = null,
+        CancellationToken ct = default)
+    {
+        if (HasCompleteQwen4StrataTokenizer(modelPath)) return;
+
+        string? modelDir = Path.GetDirectoryName(modelPath);
+        if (string.IsNullOrWhiteSpace(modelDir)) return;
+        string tokDir = Path.Combine(modelDir, "tokenizer");
+        Directory.CreateDirectory(tokDir);
+
+        onProgress?.Invoke("Докачка токенизатора Qwen 4 для Strata (~13.3 МБ, разово)...");
+        var hf = new HuggingFaceClient();
+        for (int i = 0; i < Qwen4StrataTokenizerFiles.Length; i++)
+        {
+            var (name, expectedBytes, _) = Qwen4StrataTokenizerFiles[i];
+            string dest = Path.Combine(tokDir, name);
+            if (File.Exists(dest) && new FileInfo(dest).Length == expectedBytes)
+                continue;
+
+            await hf.DownloadSingleFileAsync(
+                "Qwen 4 Tokenizer",
+                Qwen4StrataRepoId,
+                $"tokenizer/{name}",
+                dest,
+                i + 1,
+                Qwen4StrataTokenizerFiles.Length,
+                onProgress: null,
+                ct: ct);
+        }
+    }
+
     /// <summary>
     /// Removes stale Strata launch configs and pack directories created by pre-0.1.75 strata-control builds
-    /// that misclassified Qwen 4 .strata files as Inkling-2-Mini (inkling2_loop).
+    /// that misclassified Qwen 4 .strata files as Inkling-2-Mini (inkling2_loop), as well as incomplete
+    /// Qwen 4 launch configs pointing to a tokenizer directory missing vocab.json.
     /// </summary>
     public static int CleanupMisclassifiedQwen4StrataCache(
         string? launchDirOverride = null,
@@ -1040,24 +1102,28 @@ public sealed class AiServiceManager
                         if (!text.Contains("qwen4", StringComparison.OrdinalIgnoreCase))
                             continue;
 
-                        bool isMisclassified = false;
+                        bool shouldRemove = false;
                         using (var doc = JsonDocument.Parse(text))
                         {
                             var root = doc.RootElement;
                             string arch = root.TryGetProperty("arch", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() ?? "" : "";
                             string baseFam = root.TryGetProperty("base_family", out var bf) && bf.ValueKind == JsonValueKind.String ? bf.GetString() ?? "" : "";
                             string customSrc = root.TryGetProperty("custom_source", out var cs) && cs.ValueKind == JsonValueKind.String ? cs.GetString() ?? "" : "";
+                            string tokDir = root.TryGetProperty("tokenizer", out var tk) && tk.ValueKind == JsonValueKind.String ? tk.GetString() ?? "" : "";
 
                             bool mentionsQwen4 = customSrc.Contains("qwen4", StringComparison.OrdinalIgnoreCase)
                                 || text.Contains("qwen4", StringComparison.OrdinalIgnoreCase);
                             bool pointsToInkling = arch.Equals("inkling2_loop", StringComparison.OrdinalIgnoreCase)
                                 || baseFam.Equals("inkling-2-mini", StringComparison.OrdinalIgnoreCase)
                                 || text.Contains("strata-inkling", StringComparison.OrdinalIgnoreCase);
+                            bool missingTokenizerVocab = mentionsQwen4
+                                && !string.IsNullOrWhiteSpace(tokDir)
+                                && !File.Exists(Path.Combine(tokDir, "vocab.json"));
 
-                            isMisclassified = mentionsQwen4 && pointsToInkling;
+                            shouldRemove = (mentionsQwen4 && pointsToInkling) || missingTokenizerVocab;
                         }
 
-                        if (!isMisclassified) continue;
+                        if (!shouldRemove) continue;
 
                         File.Delete(jsonPath);
                         removed++;
@@ -1125,6 +1191,9 @@ public sealed class AiServiceManager
                     $"(требуется strata-control ≥ {RuntimeInstaller.MinStrataControlVersionForQwen4} / Strata v0.2.26+).\n\n" +
                     $"Открой «Система → Конфигурация → ⚡ Strata Engine → Обновить Strata» (1 клик, ~68 МБ), затем запусти модель снова.");
             }
+
+            if (IsStrataOnlyFile(activeFile))
+                await EnsureQwen4StrataTokenizerAsync(modelPath, onProgress);
 
             int cleaned = CleanupMisclassifiedQwen4StrataCache();
             if (cleaned > 0)

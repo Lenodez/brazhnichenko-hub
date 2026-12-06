@@ -361,7 +361,11 @@ public static class ModelCatalog
                 new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Compact.strata", "llm_models", "Qwen4-35B-A3B-Compact.strata", 10.70),
                 new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-PLE-Q4.gguf", "llm_models", "Qwen4-35B-A3B-PLE-Q4.gguf", 10.73),
                 new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-MTP.strata", "llm_models", "Qwen4-35B-A3B-MTP.strata", 0.35),
-                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Vision.strata", "llm_models", "Qwen4-35B-A3B-Vision.strata", 0.83)
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Vision.strata", "llm_models", "Qwen4-35B-A3B-Vision.strata", 0.83),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/tokenizer.json", "llm_models", "tokenizer/tokenizer.json", 0.013),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/tokenizer_config.json", "llm_models", "tokenizer/tokenizer_config.json", 0.001),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/chat_template.jinja", "llm_models", "tokenizer/chat_template.jinja", 0.001),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/generation_config.json", "llm_models", "tokenizer/generation_config.json", 0.001)
             ],
             IsMoe: true,
             HasVision: true,
@@ -381,7 +385,11 @@ public static class ModelCatalog
                 new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Balanced.strata", "llm_models", "Qwen4-35B-A3B-Balanced.strata", 21.08),
                 new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-PLE-Q4.gguf", "llm_models", "Qwen4-35B-A3B-PLE-Q4.gguf", 10.73),
                 new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-MTP.strata", "llm_models", "Qwen4-35B-A3B-MTP.strata", 0.35),
-                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Vision.strata", "llm_models", "Qwen4-35B-A3B-Vision.strata", 0.83)
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Vision.strata", "llm_models", "Qwen4-35B-A3B-Vision.strata", 0.83),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/tokenizer.json", "llm_models", "tokenizer/tokenizer.json", 0.013),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/tokenizer_config.json", "llm_models", "tokenizer/tokenizer_config.json", 0.001),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/chat_template.jinja", "llm_models", "tokenizer/chat_template.jinja", 0.001),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/generation_config.json", "llm_models", "tokenizer/generation_config.json", 0.001)
             ],
             IsMoe: true,
             HasVision: true,
@@ -401,7 +409,11 @@ public static class ModelCatalog
                 new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Ultra.strata", "llm_models", "Qwen4-35B-A3B-Ultra.strata", 26.15),
                 new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-PLE-Q4.gguf", "llm_models", "Qwen4-35B-A3B-PLE-Q4.gguf", 10.73),
                 new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-MTP.strata", "llm_models", "Qwen4-35B-A3B-MTP.strata", 0.35),
-                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Vision.strata", "llm_models", "Qwen4-35B-A3B-Vision.strata", 0.83)
+                new("strata-engine/Qwen4-35B-A3B-Strata", "Qwen4-35B-A3B-Vision.strata", "llm_models", "Qwen4-35B-A3B-Vision.strata", 0.83),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/tokenizer.json", "llm_models", "tokenizer/tokenizer.json", 0.013),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/tokenizer_config.json", "llm_models", "tokenizer/tokenizer_config.json", 0.001),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/chat_template.jinja", "llm_models", "tokenizer/chat_template.jinja", 0.001),
+                new("strata-engine/Qwen4-35B-A3B-Strata", "tokenizer/generation_config.json", "llm_models", "tokenizer/generation_config.json", 0.001)
             ],
             IsMoe: true,
             HasVision: true,
@@ -702,6 +714,13 @@ public static class ModelCatalog
         return Path.Combine(baseDir, f.RelativeDest.Replace('/', Path.DirectorySeparatorChar));
     }
 
+    private static bool IsCatalogFilePresent(CatalogFileSpec f, string fullPath)
+    {
+        if (!File.Exists(fullPath)) return false;
+        long minBytes = f.SizeGB < 0.005 ? 64 : 1024 * 1024;
+        return new FileInfo(fullPath).Length >= minBytes;
+    }
+
     public static (bool allInstalled, int presentCount, int totalCount, double missingGB) CheckInstallState(CatalogModelSpec spec)
     {
         int present = 0;
@@ -709,7 +728,7 @@ public static class ModelCatalog
         foreach (var f in spec.Files)
         {
             string full = ResolveLocalPath(f);
-            if (File.Exists(full) && new FileInfo(full).Length > 1024 * 1024)
+            if (IsCatalogFilePresent(f, full))
                 present++;
             else
                 missing += f.SizeGB;

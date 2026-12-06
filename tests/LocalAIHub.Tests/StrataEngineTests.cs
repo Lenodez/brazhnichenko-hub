@@ -266,9 +266,26 @@ public class StrataEngineTests
             string validInkling = Path.Combine(launchDir, "sq-15-32k.json");
             File.WriteAllText(validInkling, """{"arch":"inkling2_loop","base_family":"inkling-2-mini","custom_source":"D:\\LocalLLM\\models\\Inkling-2-Mini-SQ-15.strata"}""");
 
-            // Valid Qwen 4 launch config -> must be preserved
+            // Valid Qwen 4 launch config WITH existing vocab.json -> must be preserved
+            string validTokDir = Path.Combine(packsDir, "qwen4-35b-a3b-balanced", "tokenizer");
+            Directory.CreateDirectory(validTokDir);
+            File.WriteAllText(Path.Combine(validTokDir, "vocab.json"), "{}");
             string validQwen4 = Path.Combine(launchDir, "qwen4-35b-32k.json");
-            File.WriteAllText(validQwen4, """{"arch":"qwen4_moe","base_family":"qwen4-35b-a3b","custom_source":"D:\\LocalLLM\\models\\Qwen4-35B-A3B-Balanced.strata"}""");
+            File.WriteAllText(validQwen4, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                arch = "qwen4exp_q4_lite",
+                model_name = "qwen4-35b-a3b-balanced",
+                tokenizer = validTokDir
+            }));
+
+            // Broken Qwen 4 launch config pointing to a missing vocab.json -> must be removed so Strata rebuilds it
+            string brokenQwen4 = Path.Combine(launchDir, "balanced-128k.json");
+            File.WriteAllText(brokenQwen4, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                arch = "qwen4exp_q4_lite",
+                model_name = "qwen4-35b-a3b-balanced",
+                tokenizer = Path.Combine(packsDir, "missing-pack", "tokenizer")
+            }));
 
             // Misclassified pack dir vs valid pack dir
             string stalePack = Path.Combine(packsDir, "inkling-2-mini-custom-qwen4-35b-a3b-balanced");
@@ -277,14 +294,36 @@ public class StrataEngineTests
             Directory.CreateDirectory(validPack);
 
             int cleaned = AiServiceManager.CleanupMisclassifiedQwen4StrataCache(launchDir, packsDir);
-            Assert.Equal(2, cleaned);
+            Assert.Equal(3, cleaned);
             Assert.False(File.Exists(staleJson));
             Assert.False(File.Exists(staleLog));
+            Assert.False(File.Exists(brokenQwen4));
             Assert.False(Directory.Exists(stalePack));
 
             Assert.True(File.Exists(validInkling));
             Assert.True(File.Exists(validQwen4));
             Assert.True(Directory.Exists(validPack));
+
+            // Verify all 3 Qwen 4 Strata catalog specs bundle the 4 tokenizer files and HasCompleteQwen4StrataTokenizer checks them
+            foreach (string id in new[] { "llm-qwen4-35b-a3b-strata-compact", "llm-qwen4-35b-a3b-strata-balanced", "llm-qwen4-35b-a3b-strata-ultra" })
+            {
+                var spec = ModelCatalog.FindById(id)!;
+                Assert.Contains(spec.Files, f => f.RelativeDest == "tokenizer/tokenizer.json");
+                Assert.Contains(spec.Files, f => f.RelativeDest == "tokenizer/chat_template.jinja");
+                Assert.Contains(spec.Files, f => f.RelativeDest == "tokenizer/tokenizer_config.json");
+                Assert.Contains(spec.Files, f => f.RelativeDest == "tokenizer/generation_config.json");
+            }
+
+            string fakeModelPath = Path.Combine(tempRoot, "Qwen4-35B-A3B-Balanced.strata");
+            Assert.False(AiServiceManager.HasCompleteQwen4StrataTokenizer(fakeModelPath));
+            string fakeTokDir = Path.Combine(tempRoot, "tokenizer");
+            Directory.CreateDirectory(fakeTokDir);
+            foreach (var (name, expectedBytes, _) in AiServiceManager.Qwen4StrataTokenizerFiles)
+            {
+                using var fs = File.Create(Path.Combine(fakeTokDir, name));
+                fs.SetLength(expectedBytes);
+            }
+            Assert.True(AiServiceManager.HasCompleteQwen4StrataTokenizer(fakeModelPath));
         }
         finally
         {
