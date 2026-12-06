@@ -324,6 +324,15 @@ public class StrataEngineTests
                 fs.SetLength(expectedBytes);
             }
             Assert.True(AiServiceManager.HasCompleteQwen4StrataTokenizer(fakeModelPath));
+
+            // Verify ResolveQwen4StrataPleArg pins --ple q4 when only PLE-Q4 exists (fixes Compact on 32GB RAM)
+            Assert.Null(AiServiceManager.ResolveQwen4StrataPleArg(fakeModelPath));
+            File.WriteAllText(Path.Combine(tempRoot, "Qwen4-35B-A3B-PLE-Q4.gguf"), "q4");
+            Assert.Equal("q4", AiServiceManager.ResolveQwen4StrataPleArg(fakeModelPath));
+            File.WriteAllText(Path.Combine(tempRoot, "Qwen4-35B-A3B-PLE-Q8_0.gguf"), "q8");
+            Assert.Null(AiServiceManager.ResolveQwen4StrataPleArg(fakeModelPath));
+            File.Delete(Path.Combine(tempRoot, "Qwen4-35B-A3B-PLE-Q4.gguf"));
+            Assert.Equal("q8", AiServiceManager.ResolveQwen4StrataPleArg(fakeModelPath));
         }
         finally
         {

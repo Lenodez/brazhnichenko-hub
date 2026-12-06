@@ -1042,6 +1042,23 @@ public sealed class AiServiceManager
         return true;
     }
 
+    /// <summary>
+    /// Selects "--ple q4" or "--ple q8" for Qwen 4 .strata launches based on which PLE table GGUF
+    /// is actually present beside the model, preventing Strata from requesting a missing Q8 table on 32+ GB RAM PCs.
+    /// </summary>
+    public static string? ResolveQwen4StrataPleArg(string modelPath)
+    {
+        string? modelDir = Path.GetDirectoryName(modelPath);
+        if (string.IsNullOrWhiteSpace(modelDir) || !Directory.Exists(modelDir)) return null;
+
+        bool hasQ4 = File.Exists(Path.Combine(modelDir, "Qwen4-35B-A3B-PLE-Q4.gguf"));
+        bool hasQ8 = File.Exists(Path.Combine(modelDir, "Qwen4-35B-A3B-PLE-Q8_0.gguf"));
+
+        if (hasQ4 && !hasQ8) return "q4";
+        if (hasQ8 && !hasQ4) return "q8";
+        return null;
+    }
+
     public static async Task EnsureQwen4StrataTokenizerAsync(
         string modelPath,
         Action<string>? onProgress = null,
@@ -1223,6 +1240,15 @@ public sealed class AiServiceManager
         args.Add("--restart");
         args.Add("--yes");
         args.Add("--no-tui");
+        if (activeFile.Contains("qwen4", StringComparison.OrdinalIgnoreCase) && IsStrataOnlyFile(activeFile))
+        {
+            string? pleArg = ResolveQwen4StrataPleArg(modelPath);
+            if (!string.IsNullOrEmpty(pleArg))
+            {
+                args.Add("--ple");
+                args.Add(pleArg);
+            }
+        }
         if (cfg.LlmCtxSize > 0)
         {
             args.Add("--context");
