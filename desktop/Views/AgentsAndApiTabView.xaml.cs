@@ -23,6 +23,7 @@ public partial class AgentsAndApiTabView : System.Windows.Controls.UserControl
 
     private void EngineModelCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => Host?.EngineModelCombo_SelectionChanged(sender, e);
     private void EngineBackendCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => Host?.EngineBackendCombo_SelectionChanged(sender, e);
+    private void EngineContextCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => Host?.EngineContextCombo_SelectionChanged(sender, e);
     private void EngineStartBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineStartBtn_Click(sender, e);
     private void EngineStopBtn_Click(object sender, RoutedEventArgs e) => Host?.EngineStopBtn_Click(sender, e);
     private void EnginePingBtn_Click(object sender, RoutedEventArgs e) => Host?.EnginePingBtn_Click(sender, e);

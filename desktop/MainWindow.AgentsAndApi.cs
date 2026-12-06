@@ -346,7 +346,7 @@ public partial class MainWindow
             {
                 var hw = GetActiveCatalogHardware();
                 string activeFile = _manager.GetActiveLlmFileName();
-                int recCtx = AgentHarnessService.ComputeRecommendedHarnessContext(hw, activeFile);
+                int recCtx = AgentHarnessService.ComputeRecommendedHarnessContext(hw, activeFile, GetLiveEngineMaxContext());
                 var (ok, msg) = AgentHarnessService.ConnectModelHarness(
                     h.Id,
                     HubConfig.Current.QwenPort,
@@ -428,6 +428,34 @@ public partial class MainWindow
         return card;
     }
 
+    private int? GetLiveEngineMaxContext() =>
+        _lastInferenceSnapshot.Online && _lastInferenceSnapshot.MaxContext >= 8192
+            ? _lastInferenceSnapshot.MaxContext
+            : null;
+
+    private List<string> SyncConnectedModelHarnessesContext(int? overrideContextTokens = null)
+    {
+        var updatedNames = new List<string>();
+        try
+        {
+            var hw = GetActiveCatalogHardware();
+            string activeFile = _manager.GetActiveLlmFileName();
+            int targetCtx = overrideContextTokens is >= 8192
+                ? overrideContextTokens.Value
+                : AgentHarnessService.ComputeRecommendedHarnessContext(hw, activeFile, GetLiveEngineMaxContext());
+            int port = HubConfig.Current.QwenPort;
+
+            foreach (var st in AgentHarnessService.GetModelHarnessStatuses())
+            {
+                if (!st.IsConnected) continue;
+                var (ok, _) = AgentHarnessService.ConnectModelHarness(st.Harness.Id, port, activeFile, targetCtx);
+                if (ok) updatedNames.Add(st.Harness.Name);
+            }
+        }
+        catch { }
+        return updatedNames;
+    }
+
     private void ShowModelHarnessGuide(string harnessId)
     {
         if (AgentsAndApiTabView?.EngineHarnessGuidePanel is null) return;
@@ -440,14 +468,16 @@ public partial class MainWindow
             HubConfig.Current.QwenPort,
             activeFile,
             hw,
-            running);
+            running,
+            GetLiveEngineMaxContext());
 
         _activeModelHarnessRecCtx = guide.RecommendedContextTokens;
+        string recLabel = guide.RecommendedContextTokens >= 1_048_576 ? "1M" : $"{guide.RecommendedContextTokens / 1024}K";
         AgentsAndApiTabView.EngineHarnessGuideTitleText.Text = $"Подключение к {guide.HarnessName} — инструкция и советы";
         AgentsAndApiTabView.EngineHarnessGuideCmdText.Text = guide.LaunchCommand;
         AgentsAndApiTabView.EngineHarnessGuideStepsText.Text = guide.NextStepsRu;
         AgentsAndApiTabView.EngineHarnessGuideAdviceText.Text = guide.HardwareAdviceRu;
-        AgentsAndApiTabView.EngineHarnessApplyCtxBtn.Content = $"Применить контекст {guide.RecommendedContextTokens / 1024}K в Хабе";
+        AgentsAndApiTabView.EngineHarnessApplyCtxBtn.Content = $"Применить контекст {recLabel} в Хабе";
         AgentsAndApiTabView.EngineHarnessGuideConfigPathText.Text = $"Конфиг: {guide.ConfigPath}";
         AgentsAndApiTabView.EngineHarnessGuidePanel.Visibility = Visibility.Visible;
     }
@@ -471,7 +501,12 @@ public partial class MainWindow
         {
             HubConfig.Current.LlmCtxSize = _activeModelHarnessRecCtx;
             HubConfig.Save();
-            string msg = $"Контекст LLM установлен на {_activeModelHarnessRecCtx / 1024}K ({_activeModelHarnessRecCtx}) — перезапусти движок для применения.";
+            if (CfgLlmCtxBox is not null) CfgLlmCtxBox.Text = _activeModelHarnessRecCtx.ToString();
+            SyncPureEngineCombos();
+            var synced = SyncConnectedModelHarnessesContext(_activeModelHarnessRecCtx);
+            string ctxLabel = _activeModelHarnessRecCtx >= 1_048_576 ? "1M" : $"{_activeModelHarnessRecCtx / 1024}K";
+            string syncSuffix = synced.Count > 0 ? $" (обновлён конфиг: {string.Join(", ", synced)})" : "";
+            string msg = $"Контекст LLM установлен на {ctxLabel} ({_activeModelHarnessRecCtx}){syncSuffix} — перезапусти движок для применения.";
             StatusFooterText.Text = msg;
             ShowToast(msg, "success");
         }
@@ -514,6 +549,23 @@ public partial class MainWindow
             }
             if (AgentsAndApiTabView.EngineBackendCombo.SelectedIndex < 0)
                 AgentsAndApiTabView.EngineBackendCombo.SelectedIndex = 0;
+
+            if (AgentsAndApiTabView.EngineContextCombo is not null)
+            {
+                string ctxTag = HubConfig.Current.LlmCtxSize.ToString();
+                bool matchedCtx = false;
+                foreach (ComboBoxItem item in AgentsAndApiTabView.EngineContextCombo.Items)
+                {
+                    if (string.Equals(item.Tag?.ToString(), ctxTag, StringComparison.Ordinal))
+                    {
+                        AgentsAndApiTabView.EngineContextCombo.SelectedItem = item;
+                        matchedCtx = true;
+                        break;
+                    }
+                }
+                if (!matchedCtx)
+                    AgentsAndApiTabView.EngineContextCombo.SelectedIndex = 0;
+            }
         }
         finally
         {
@@ -727,9 +779,43 @@ public partial class MainWindow
         StatusFooterText.Text = $"Режим движка сохранён: {mode}";
     }
 
+    internal void EngineContextCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressAgentsControlSync) return;
+        if (AgentsAndApiTabView.EngineContextCombo?.SelectedItem is not ComboBoxItem item) return;
+        if (!int.TryParse(item.Tag?.ToString(), out int ctx)) ctx = 0;
+
+        HubConfig.Current.LlmCtxSize = ctx;
+        HubConfig.Save();
+        if (CfgLlmCtxBox is not null) CfgLlmCtxBox.Text = ctx.ToString();
+
+        var synced = SyncConnectedModelHarnessesContext(ctx > 0 ? ctx : null);
+        string ctxLabel = ctx <= 0
+            ? "Авто (по движку)"
+            : (ctx >= 1_048_576 ? "1M" : $"{ctx / 1024}K");
+        string syncSuffix = synced.Count > 0 ? $" · обновлён конфиг {string.Join(", ", synced)}" : "";
+        string msg = $"Контекст: {ctxLabel}{syncSuffix}. Перезапусти движок для применения.";
+        StatusFooterText.Text = msg;
+        ShowToast(msg, "success");
+
+        if (!string.IsNullOrWhiteSpace(_activeModelHarnessGuideId))
+            ShowModelHarnessGuide(_activeModelHarnessGuideId);
+    }
+
     internal async void EngineStartBtn_Click(object sender, RoutedEventArgs e)
     {
         await RunServiceActionAsync("qwen", "switch", openBrowserOverride: HubConfig.Current.EngineOpenWebUiOnStart);
+        var snap = await _inferenceTelemetry.QueryAsync(HubConfig.Current.QwenPort, _manager.GetActiveLlmFileName());
+        UpdateInferenceTelemetryUi(snap);
+        if (snap.Online && snap.MaxContext >= 8192)
+        {
+            var synced = SyncConnectedModelHarnessesContext(snap.MaxContext);
+            if (synced.Count > 0)
+            {
+                string ctxLabel = snap.MaxContext >= 1_048_576 ? "1M" : $"{snap.MaxContext / 1024}K";
+                StatusFooterText.Text = $"Движок запущен ({ctxLabel} контекст) · синхронизировано с {string.Join(", ", synced)}";
+            }
+        }
         RefreshAgentsDelegationPreview();
         RefreshEngineSnippetsPreview();
     }

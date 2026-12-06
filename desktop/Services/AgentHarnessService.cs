@@ -734,21 +734,35 @@ public static class AgentHarnessService
         }
     }
 
-    public static int ComputeRecommendedHarnessContext(HardwareProfile? hw, string? activeModelFile)
+    public static int ComputeRecommendedHarnessContext(
+        HardwareProfile? hw,
+        string? activeModelFile,
+        int? liveEngineMaxContext = null)
     {
         int configured = HubConfig.Current.LlmCtxSize;
-        if (configured >= 8192) return configured;
+        if (configured >= 8192) return Math.Clamp(configured, 8192, 1_048_576);
+
+        if (liveEngineMaxContext is >= 8192)
+            return Math.Clamp(liveEngineMaxContext.Value, 8192, 1_048_576);
 
         double vram = hw?.DetectedVramGB ?? 12;
         double ram = hw?.DetectedRamGB ?? 16;
         string lower = (activeModelFile ?? "").ToLowerInvariant();
         bool isQwen4 = lower.Contains("qwen4");
+        bool isStrataFile = lower.EndsWith(".strata");
         bool isMoe = isQwen4 || lower.Contains("a3b") || lower.Contains("a4b") || lower.Contains("moe") || lower.Contains("inkling") || lower.Contains("strata");
 
-        // Qwen4 uses GatedDeltaNet + Qwen Sparse Attention (~0.32 GB KV cache per 32K)
+        // Qwen4 uses GatedDeltaNet + Qwen Sparse Attention (~10.5 MB / 1K KV in int8; Strata grows KV elastically up to 1M)
         if (isQwen4)
         {
-            if (vram >= 24 || (hw?.IsAppleSilicon == true && ram >= 32)) return 65536;
+            if (isStrataFile)
+            {
+                if (vram >= 24 || (hw?.IsAppleSilicon == true && ram >= 32)) return 262144;
+                if (vram >= 12) return 131072;
+                return 65536;
+            }
+            if (vram >= 24 || (hw?.IsAppleSilicon == true && ram >= 32)) return 131072;
+            if (vram >= 16) return 65536;
             if (vram >= 12) return 32768;
             return 16384;
         }
@@ -779,8 +793,8 @@ public static class AgentHarnessService
             : AiServiceManager.FriendlyLlmName(activeModelFile);
         string baseUrl = $"http://127.0.0.1:{port}/v1";
         string rootUrl = $"http://127.0.0.1:{port}";
-        int ctx = Math.Clamp(contextTokens > 0 ? contextTokens : 32768, 4096, 262144);
-        int maxOut = Math.Min(8192, ctx / 2);
+        int ctx = Math.Clamp(contextTokens > 0 ? contextTokens : 32768, 4096, 1_048_576);
+        int maxOut = ctx >= 131072 ? 32768 : (ctx >= 65536 ? 16384 : Math.Min(8192, ctx / 2));
         bool isReasoning = modelId.Contains("qwen", StringComparison.OrdinalIgnoreCase)
             || modelId.Contains("deepseek", StringComparison.OrdinalIgnoreCase)
             || modelId.Contains("gpt-oss", StringComparison.OrdinalIgnoreCase)
@@ -994,15 +1008,16 @@ public static class AgentHarnessService
         int port,
         string activeModelFile,
         HardwareProfile? hw,
-        bool engineRunning)
+        bool engineRunning,
+        int? liveEngineMaxContext = null)
     {
         var harness = GetSupportedModelHarnesses().FirstOrDefault(h => h.Id.Equals(harnessId, StringComparison.OrdinalIgnoreCase))
             ?? GetSupportedModelHarnesses()[0];
         string modelId = string.IsNullOrWhiteSpace(activeModelFile)
             ? "local-model"
             : Path.GetFileNameWithoutExtension(activeModelFile);
-        int recCtx = ComputeRecommendedHarnessContext(hw, activeModelFile);
-        string recCtxK = $"{recCtx / 1024}K";
+        int recCtx = ComputeRecommendedHarnessContext(hw, activeModelFile, liveEngineMaxContext);
+        string recCtxK = recCtx >= 1_048_576 ? "1M" : $"{recCtx / 1024}K";
 
         string launchCmd = harness.Id switch
         {
@@ -1061,7 +1076,7 @@ public static class AgentHarnessService
         advice.AppendLine($"• Рекомендуемый контекст для кодового харнесса: {recCtxK} токенов (агенты тратят ~6K–12K на системный промпт и инструменты).");
         if (isQwen4)
         {
-            advice.AppendLine("• KV-кэш Qwen 4: гибрид GatedDeltaNet + QSA занимает всего ~0.32 ГБ на 32K контекста; таблица PLE (~10.7 ГБ) читается лениво с SSD (--lazy-mode auto).");
+            advice.AppendLine("• KV-кэш Qwen 4: гибрид GatedDeltaNet + QSA занимает всего ~10.5 МБ/1K в int8 (128K ≈ 1.35 ГБ, 256K ≈ 2.7 ГБ, 512K ≈ 5.4 ГБ, 1M ≈ 10.7 ГБ). В Strata KV-кэш растёт эластично (kvgrow), а при нехватке VRAM эксперты уходят в ОЗУ/SSD; таблица PLE (~10.7 ГБ) читается с SSD.");
         }
         else
         {

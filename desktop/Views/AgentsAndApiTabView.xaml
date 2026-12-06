@@ -116,8 +116,10 @@
                         <Grid Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="2*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="1.15*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="1.15*" />
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0">
@@ -131,6 +133,19 @@
                                     <ComboBoxItem Content="Авто (Strata для MoE / llama.cpp)" Tag="auto" />
                                     <ComboBoxItem Content="⚡ Strata MoE Engine" Tag="strata" />
                                     <ComboBoxItem Content="llama.cpp (CUDA / Vulkan / Metal)" Tag="llama" />
+                                </ComboBox>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="КОНТЕКСТ (KV · OPENCODE)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="EngineContextCombo" FontSize="12.5" Padding="8,6" SelectionChanged="EngineContextCombo_SelectionChanged" ToolTip="Размер контекста для запуска движка и лимит контекста в OpenCode / pi / Continue. Strata выделяет KV эластично (128K ≈ 1.35 ГБ, 256K ≈ 2.7 ГБ, 512K ≈ 5.4 ГБ)." x:FieldModifier="internal">
+                                    <ComboBoxItem Content="Авто (по движку · 128K Strata)" Tag="0" />
+                                    <ComboBoxItem Content="32K (32 768)" Tag="32768" />
+                                    <ComboBoxItem Content="64K (65 536)" Tag="65536" />
+                                    <ComboBoxItem Content="128K (131 072 · ~1.35 ГБ KV)" Tag="131072" />
+                                    <ComboBoxItem Content="256K (262 144 · ~2.7 ГБ KV)" Tag="262144" />
+                                    <ComboBoxItem Content="512K (524 288 · ~5.4 ГБ KV)" Tag="524288" />
+                                    <ComboBoxItem Content="1M (1 048 576 · Strata Qwen 4)" Tag="1048576" />
                                 </ComboBox>
                             </StackPanel>
                         </Grid>

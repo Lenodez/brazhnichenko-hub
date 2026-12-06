@@ -274,7 +274,19 @@ public sealed class AgentHarnessTests : IDisposable
         var rtx4090 = HardwareAdvisor.BuildProfile("NVIDIA GeForce RTX 4090", 24, 64, 500);
         var guide4090 = AgentHarnessService.BuildModelHarnessGuide("opencode", 18080, "Qwen4-35B-A3B-Balanced.strata", rtx4090, engineRunning: true);
         Assert.Equal("opencode", guide4090.LaunchCommand);
-        Assert.True(guide4090.RecommendedContextTokens >= 32768);
+        Assert.True(guide4090.RecommendedContextTokens >= 131072);
         Assert.Contains("24+ ГБ", guide4090.HardwareAdviceRu);
+
+        // Live engine max_context takes precedence when LlmCtxSize == 0, and ConnectModelHarness supports up to 1M
+        var rtx4080 = HardwareAdvisor.BuildProfile("NVIDIA GeForce RTX 4080", 16, 32, 200);
+        Assert.Equal(524288, AgentHarnessService.ComputeRecommendedHarnessContext(rtx4080, "Qwen4-35B-A3B-Compact.strata", liveEngineMaxContext: 524288));
+        Assert.Equal(131072, AgentHarnessService.ComputeRecommendedHarnessContext(rtx4080, "Qwen4-35B-A3B-Compact.strata", liveEngineMaxContext: null));
+
+        string oc1m = Path.Combine(_tempDir, "opencode_1m.json");
+        var (ok1m, _) = AgentHarnessService.ConnectModelHarness("opencode", 18080, "Qwen4-35B-A3B-Compact.strata", 1_048_576, oc1m);
+        Assert.True(ok1m);
+        var limitObj = JsonNode.Parse(File.ReadAllText(oc1m))!["provider"]!["brazhnichenko-hub"]!["models"]!["Qwen4-35B-A3B-Compact"]!["limit"]!;
+        Assert.Equal(1_048_576, limitObj["context"]!.GetValue<int>());
+        Assert.Equal(32768, limitObj["output"]!.GetValue<int>());
     }
 }
