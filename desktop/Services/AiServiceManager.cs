@@ -244,7 +244,9 @@ public sealed class AiServiceManager
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
-                RedirectStandardError = true
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
             };
             if (!string.IsNullOrEmpty(script)) psi.ArgumentList.Add(script);
             psi.ArgumentList.Add("launch");
@@ -1264,7 +1266,9 @@ public sealed class AiServiceManager
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
         };
         foreach (string a in args) psi.ArgumentList.Add(a);
         ApplyStrataEnv(psi);
@@ -1457,7 +1461,9 @@ public sealed class AiServiceManager
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
-                RedirectStandardError = true
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
             };
             foreach (string a in args) psi.ArgumentList.Add(a);
             if (env is not null)
