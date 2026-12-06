@@ -1128,7 +1128,7 @@ public sealed class AiServiceManager
             if (antiLoop)
             {
                 var sampling = root["sampling"] as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
-                double clampedTemp = Math.Clamp(temperature > 0.01 ? temperature : 0.7, 0.1, 1.2);
+                double clampedTemp = Math.Clamp(temperature > 0.01 ? Math.Min(temperature, 0.7) : 0.65, 0.1, 0.7);
                 sampling["temperature"] = Math.Round(clampedTemp, 2);
                 sampling["top_p"] = 0.95;
                 sampling["top_k"] = 20;
@@ -1142,6 +1142,152 @@ public sealed class AiServiceManager
             HubConfig.AtomicWriteText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { }
+    }
+
+    public static string GetStrataLaunchDir() =>
+        OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Strata", "launch")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "strata", "launch");
+
+    /// <summary>
+    /// Finds an already-prepared Strata launch config JSON matching the requested model file
+    /// (with a valid tokenizer/vocab.json) so we can launch serve.server directly with full
+    /// server-side anti-loop recovery and repetition/presence penalties.
+    /// </summary>
+    public static string? FindPreparedStrataLaunchConfig(
+        string modelPath,
+        bool wantQwen4Loop,
+        string? launchDirOverride = null)
+    {
+        string launchDir = string.IsNullOrWhiteSpace(launchDirOverride) ? GetStrataLaunchDir() : launchDirOverride;
+        if (!Directory.Exists(launchDir) || string.IsNullOrWhiteSpace(modelPath)) return null;
+
+        string targetFile = Path.GetFileName(modelPath);
+        string? best = null;
+        DateTime bestWrite = DateTime.MinValue;
+
+        try
+        {
+            foreach (string jsonPath in Directory.EnumerateFiles(launchDir, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                if (jsonPath.EndsWith(".choices.json", StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    string text = File.ReadAllText(jsonPath);
+                    if (!text.Contains(targetFile, StringComparison.OrdinalIgnoreCase)) continue;
+
+                    using var doc = JsonDocument.Parse(text);
+                    var root = doc.RootElement;
+                    if (!root.TryGetProperty("exe", out _)) continue;
+                    if (!root.TryGetProperty("args", out var argsEl) || argsEl.ValueKind != JsonValueKind.Array) continue;
+
+                    bool modelMatched = false;
+                    bool hasLoopAdapter = false;
+                    var argList = argsEl.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() ?? "" : "").ToList();
+                    for (int i = 0; i < argList.Count; i++)
+                    {
+                        if ((argList[i] == "--model" || argList[i] == "--native") && i + 1 < argList.Count
+                            && Path.GetFileName(argList[i + 1]).Equals(targetFile, StringComparison.OrdinalIgnoreCase))
+                        {
+                            modelMatched = true;
+                        }
+                        if (argList[i] == "--loop-adapter")
+                            hasLoopAdapter = true;
+                    }
+                    if (!modelMatched || hasLoopAdapter != wantQwen4Loop) continue;
+
+                    string tokDir = root.TryGetProperty("tokenizer", out var tk) && tk.ValueKind == JsonValueKind.String ? tk.GetString() ?? "" : "";
+                    if (string.IsNullOrWhiteSpace(tokDir) || !File.Exists(Path.Combine(tokDir, "vocab.json")))
+                        continue;
+
+                    DateTime wt = File.GetLastWriteTimeUtc(jsonPath);
+                    if (wt > bestWrite)
+                    {
+                        bestWrite = wt;
+                        best = jsonPath;
+                    }
+                }
+                catch { }
+            }
+        }
+        catch { }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Creates a patched copy of a Strata launch config JSON with server-side anti-loop recovery
+    /// ("reasoning_loop_recovery": "recover"), presence/repetition penalties, thinking budget,
+    /// effort level, port and optional context override.
+    /// </summary>
+    public static string BuildPatchedStrataLaunchConfig(
+        string sourceJsonText,
+        int port,
+        int ctxSize,
+        string cliEffort,
+        int reasoningBudgetTokens,
+        bool antiLoop,
+        double temperature = 0.65)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(sourceJsonText) as System.Text.Json.Nodes.JsonObject
+            ?? throw new InvalidOperationException("Некорректный JSON-конфиг запуска Strata.");
+
+        root["host"] = "127.0.0.1";
+        root["port"] = port;
+        root["open_browser"] = false;
+
+        if (!string.IsNullOrWhiteSpace(cliEffort))
+        {
+            string eff = cliEffort.Trim().ToLowerInvariant();
+            string sw = eff == "off" ? "off" : "on";
+            root["effort"] = eff;
+            root["thinking"] = sw;
+            root["ui_thinking_written"] = sw;
+        }
+
+        if (ctxSize >= 8192)
+        {
+            foreach (string arrKey in new[] { "args", "args_written", "args_derived" })
+            {
+                if (root[arrKey] is not System.Text.Json.Nodes.JsonArray arr) continue;
+                for (int i = 0; i < arr.Count - 1; i++)
+                {
+                    string? tok = arr[i]?.GetValue<string>();
+                    if (tok is "--max-ctx" or "--max-context")
+                    {
+                        arr[i + 1] = ctxSize.ToString(CultureInfo.InvariantCulture);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (reasoningBudgetTokens > 0)
+            root["reasoning_budget_tokens"] = reasoningBudgetTokens;
+        else
+            root.Remove("reasoning_budget_tokens");
+
+        if (antiLoop)
+        {
+            root["reasoning_loop_recovery"] = "recover";
+            double clampedTemp = Math.Round(Math.Clamp(temperature > 0.01 ? Math.Min(temperature, 0.7) : 0.65, 0.1, 0.7), 2);
+            root["sampling"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["temperature"] = clampedTemp,
+                ["top_p"] = 0.95,
+                ["top_k"] = 20,
+                ["presence_penalty"] = 0.8,
+                ["repetition_penalty"] = 1.08,
+                ["penalty_last_n"] = 256
+            };
+        }
+        else
+        {
+            root.Remove("reasoning_loop_recovery");
+            root.Remove("sampling");
+        }
+
+        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
     public static async Task EnsureQwen4LoopAdapterAsync(
@@ -1334,6 +1480,56 @@ public sealed class AiServiceManager
         string errLogPath = Path.Combine(logsDir, "strata.err.log");
 
         var cfg = HubConfig.Current;
+        bool isQwen4Strata = activeFile.Contains("qwen4", StringComparison.OrdinalIgnoreCase) && IsStrataOnlyFile(activeFile);
+        var (cliEffort, budgetTokens) = ResolveStrataEffortAndBudget(
+            cfg.StrataEffort,
+            cfg.LlmReasoningBudget,
+            cfg.StrataAntiLoop);
+
+        // Fast & full-control path: when Strata already prepared a launch config for this model and Anti-Loop is enabled,
+        // launch serve.server directly with a patched config so server-side reasoning_loop_recovery="recover" and
+        // presence_penalty / repetition_penalty / penalty_last_n work for EVERY client (OpenCode, pi, Aider, Chat).
+        if (cfg.StrataAntiLoop && !string.IsNullOrEmpty(script))
+        {
+            string? preparedCfg = FindPreparedStrataLaunchConfig(modelPath, wantQwen4Loop: isQwen4Strata && cfg.StrataQwen4Loop);
+            if (!string.IsNullOrWhiteSpace(preparedCfg))
+            {
+                string patchedJson = BuildPatchedStrataLaunchConfig(
+                    File.ReadAllText(preparedCfg),
+                    cfg.QwenPort,
+                    cfg.LlmCtxSize,
+                    isQwen4Strata ? cliEffort : "",
+                    budgetTokens,
+                    antiLoop: true,
+                    temperature: cfg.LlmTemperature);
+
+                string activeCfgPath = Path.Combine(HubConfig.ConfigDir, "strata-active-launch.json");
+                HubConfig.AtomicWriteText(activeCfgPath, patchedJson);
+
+                string strataRootDir = Path.GetDirectoryName(script)!;
+                var serveEnv = new Dictionary<string, string>
+                {
+                    ["PYTHONUTF8"] = "1",
+                    ["PYTHONNOUSERSITE"] = "1",
+                    ["PYTHONHOME"] = "",
+                    ["PYTHONPATH"] = strataRootDir,
+                    ["STRATA_DATA_DIR"] = HubConfig.StrataDataDir
+                };
+
+                onProgress?.Invoke($"Запуск ⚡ Strata ({FriendlyLlmName(activeFile)} · анти-луп + recover)…");
+                SpawnDetachedWithLogs(
+                    exe,
+                    ["-m", "serve.server", "--engine", "strata", "--config", activeCfgPath, "--host", "127.0.0.1", "--port", cfg.QwenPort.ToString(), "--no-api-key"],
+                    strataRootDir,
+                    outLogPath,
+                    errLogPath,
+                    serveEnv);
+
+                await WaitForHealthAsync(svc, TimeSpan.FromMinutes(3), onProgress);
+                return;
+            }
+        }
+
         var args = new List<string>();
         if (!string.IsNullOrEmpty(script)) args.Add(script);
         args.Add("launch");
@@ -1349,7 +1545,7 @@ public sealed class AiServiceManager
         args.Add("--restart");
         args.Add("--yes");
         args.Add("--no-tui");
-        if (activeFile.Contains("qwen4", StringComparison.OrdinalIgnoreCase) && IsStrataOnlyFile(activeFile))
+        if (isQwen4Strata)
         {
             string? pleArg = ResolveQwen4StrataPleArg(modelPath);
             if (!string.IsNullOrEmpty(pleArg))
@@ -1358,10 +1554,6 @@ public sealed class AiServiceManager
                 args.Add(pleArg);
             }
 
-            var (cliEffort, budgetTokens) = ResolveStrataEffortAndBudget(
-                cfg.StrataEffort,
-                cfg.LlmReasoningBudget,
-                cfg.StrataAntiLoop);
             args.Add("--effort");
             args.Add(cliEffort);
 

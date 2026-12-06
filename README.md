@@ -17,6 +17,7 @@
 
 ## Что нового в `v5.12` (Анти-луп, Medium Effort и Loop 2x для ⚡ Strata Qwen 4 + Live-телеметрия)
 
+- **Настоящий серверный анти-луп Strata (`v5.12.1`):** при включённом чекбоксе «Анти-луп» и наличии подготовленного launch-конфига Хаб запускает `serve.server` напрямую с пропатченным `strata-active-launch.json`, гарантированно активируя на стороне сервера встроенный **`reasoning_loop_recovery: "recover"`** (сам прерывает петли `Hmm. Hmm.` в `<think>` и переводит в ответ), **`presence_penalty: 0.8`**, **`repetition_penalty: 1.08`**, **`penalty_last_n: 256`** и жёсткий потолок **`temperature <= 0.7`** для всех клиентов (включая OpenCode) с сохранением MTP.
 - **Анти-луп, выбор `Effort` (`Medium` по умолчанию) и `Loop 2x` для ⚡ Strata Qwen 4 (`v5.12.0`):**
   - В карточке **«Агенты и API → Чисто движок»** добавлены переключатель **`EFFORT (STRATA)`** (`Medium` = `--effort high` + лимит 3072 токенов `<think>`, `Low` = 1.5K, `Off`, `High` = 6K, `X-High`), чекбокс **«Анти-луп (penalty + лимит `<think>`)»** (вкл по умолчанию) и опциональный **`Loop 2x (Qwen 4 · 147 МБ)`** с автодокачкой `Qwen4-35B-A3B-Loop.safetensors`.
   - Автоматически записывает официальный `run-defaults.json` Strata (`reasoning_budget_tokens` + `sampling`: `temperature 0.7`, `top_p 0.95`, `top_k 20`) и прокидывает в `opencode.json` анти-луп опции (`presencePenalty: 0.6`, `frequencyPenalty: 0.1`, `temperature: 0.7`) без отключения MTP-драфтера — убирает петли `Hmm. Hmm. OK.` на `Qwen 4 Compact` в кодовых агентах.

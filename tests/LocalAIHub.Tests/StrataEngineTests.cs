@@ -342,11 +342,32 @@ public class StrataEngineTests
             Assert.Equal(("xhigh", 0), AiServiceManager.ResolveStrataEffortAndBudget("xhigh", 0, antiLoop: true));
 
             string defaultsPath = Path.Combine(tempRoot, "run-defaults.json");
-            AiServiceManager.WriteStrataRunDefaults(3072, antiLoop: true, temperature: 0.7, overridePath: defaultsPath);
+            AiServiceManager.WriteStrataRunDefaults(3072, antiLoop: true, temperature: 1.0, overridePath: defaultsPath);
             var defJson = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(defaultsPath))!.AsObject();
             Assert.Equal(3072, defJson["reasoning_budget_tokens"]!.GetValue<int>());
             Assert.Equal(0.7, defJson["sampling"]!["temperature"]!.GetValue<double>());
             Assert.Equal(20, defJson["sampling"]!["top_k"]!.GetValue<int>());
+
+            // Verify server-side anti-loop launch config patcher (reasoning_loop_recovery + penalties + context)
+            string baseLaunchJson = """
+                {
+                  "exe": "component:strata-q4-lite/strata-q4-lite",
+                  "args": ["--model", "D:\\LocalLLM\\models\\Qwen4-35B-A3B-Compact.strata", "--max-ctx", "131072", "--kv", "int8"],
+                  "port": 18080,
+                  "effort": "high"
+                }
+                """;
+            string patchedText = AiServiceManager.BuildPatchedStrataLaunchConfig(
+                baseLaunchJson, port: 18080, ctxSize: 262144, cliEffort: "high",
+                reasoningBudgetTokens: 3072, antiLoop: true, temperature: 1.0);
+            var patched = System.Text.Json.Nodes.JsonNode.Parse(patchedText)!.AsObject();
+            Assert.Equal("recover", patched["reasoning_loop_recovery"]!.GetValue<string>());
+            Assert.Equal(3072, patched["reasoning_budget_tokens"]!.GetValue<int>());
+            Assert.Equal(0.7, patched["sampling"]!["temperature"]!.GetValue<double>());
+            Assert.Equal(0.8, patched["sampling"]!["presence_penalty"]!.GetValue<double>());
+            Assert.Equal(1.08, patched["sampling"]!["repetition_penalty"]!.GetValue<double>());
+            Assert.Equal(256, patched["sampling"]!["penalty_last_n"]!.GetValue<int>());
+            Assert.Equal("262144", patched["args"]![3]!.GetValue<string>());
         }
         finally
         {
