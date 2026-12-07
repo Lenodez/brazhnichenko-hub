@@ -52,6 +52,7 @@ public sealed class RalphQueueJob
     public int FixCycles { get; set; }
     public int TasksCompleted { get; set; }
     public int TasksTotal { get; set; }
+    public bool WorkspacePrepared { get; set; }
     public string CurrentSubtask { get; set; } = "";
     public string? Error { get; set; }
     public string? ReviewVerdict { get; set; }
@@ -807,6 +808,52 @@ public sealed class RalphPipelineService
         return string.Join("\n\n", parts);
     }
 
+    /// <summary>
+    /// Prepares `.pipeline/` once per new job so stale SPEC.md / TASKS.md / PROGRESS.md / REVIEW.md
+    /// left in `main` from an earlier merged feature never shadow a new feature's tasks.
+    /// Does nothing on subsequent resumes once `job.WorkspacePrepared` is true.
+    /// </summary>
+    public static bool PreparePipelineWorkspaceFiles(string pipeDir, RalphQueueJob job)
+    {
+        if (job.WorkspacePrepared)
+            return false;
+
+        Directory.CreateDirectory(pipeDir);
+
+        // Always clear stale progress & review from any previous merged feature in main
+        foreach (string stale in new[] { "PROGRESS.md", "REVIEW.md" })
+        {
+            string p = Path.Combine(pipeDir, stale);
+            if (File.Exists(p)) File.Delete(p);
+        }
+
+        if (job.HybridFromSpec)
+        {
+            if (!string.IsNullOrWhiteSpace(job.ExternalSpecDir) && Directory.Exists(job.ExternalSpecDir))
+            {
+                foreach (string fn in new[] { "SPEC.md", "TASKS.md" })
+                {
+                    string src = Path.Combine(job.ExternalSpecDir, fn);
+                    string dst = Path.Combine(pipeDir, fn);
+                    if (File.Exists(src))
+                        File.Copy(src, dst, overwrite: true);
+                }
+            }
+        }
+        else if (job.Stage == "stage1_pm")
+        {
+            // Clean slate for Stage 1 PM so old feature specs in main are replaced cleanly
+            foreach (string stale in new[] { "SPEC.md", "TASKS.md" })
+            {
+                string p = Path.Combine(pipeDir, stale);
+                if (File.Exists(p)) File.Delete(p);
+            }
+        }
+
+        job.WorkspacePrepared = true;
+        return true;
+    }
+
     public static string BuildStage1PmPrompt(string workDir, string featureSlug, string goal, string repoTree)
     {
         string prefix = BuildSharedKvPrefix(workDir);
@@ -1322,17 +1369,17 @@ public sealed class RalphPipelineService
             string progressPath = Path.Combine(pipeDir, "PROGRESS.md");
             string reviewPath = Path.Combine(pipeDir, "REVIEW.md");
 
-            // Hybrid mode import
-            if (job.HybridFromSpec && !string.IsNullOrWhiteSpace(job.ExternalSpecDir) && Directory.Exists(job.ExternalSpecDir))
+            // Prepare .pipeline/ once for this job (clears stale files from previous features merged into main
+            // and overwrites SPEC.md / TASKS.md with the new feature's external spec on Hybrid jobs).
+            if (!job.WorkspacePrepared)
             {
-                foreach (string fn in new[] { "SPEC.md", "TASKS.md" })
+                PreparePipelineWorkspaceFiles(pipeDir, job);
+                job = Mutate(j => j.WorkspacePrepared = true)!;
+                if (job.HybridFromSpec && !string.IsNullOrWhiteSpace(job.ExternalSpecDir))
                 {
-                    string src = Path.Combine(job.ExternalSpecDir, fn);
-                    string dst = Path.Combine(pipeDir, fn);
-                    if (File.Exists(src) && !File.Exists(dst))
-                        File.Copy(src, dst, overwrite: false);
+                    await GitCommitAllAsync(workDir, $"spec({job.FeatureSlug}): import external SPEC.md and TASKS.md");
+                    Log("Импортировал новые SPEC.md и TASKS.md (старые артефакты предыдущей фичи очищены).");
                 }
-                await GitCommitAllAsync(workDir, $"spec({job.FeatureSlug}): import external SPEC.md and TASKS.md");
             }
             else if (job.Stage != "stage1_pm")
             {

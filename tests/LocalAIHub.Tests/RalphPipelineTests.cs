@@ -273,4 +273,48 @@ public sealed class RalphPipelineTests : IDisposable
         Assert.Contains("DO NOT invent artificial fuzz/corruption tests", qaPrompt);
         Assert.Contains("DO NOT force unnecessary extra test files", qaPrompt);
     }
+
+    [Fact]
+    public void PreparePipelineWorkspaceFiles_OverwritesStaleMergedPipelineFilesOnSecondFeature_ButPreservesOnResume()
+    {
+        string pipeDir = Path.Combine(_tempDir, "wt-feature2", ".pipeline");
+        Directory.CreateDirectory(pipeDir);
+        // Simulate stale .pipeline/ left in main from Feature 1 (all tasks [x])
+        File.WriteAllText(Path.Combine(pipeDir, "SPEC.md"), "# Old Feature 1 Spec");
+        File.WriteAllText(Path.Combine(pipeDir, "TASKS.md"), "- [x] T1: Old done task\n");
+        File.WriteAllText(Path.Combine(pipeDir, "PROGRESS.md"), "## Old progress\n");
+        File.WriteAllText(Path.Combine(pipeDir, "REVIEW.md"), "STATUS: APPROVED\n");
+
+        // External staged spec for Feature 2
+        string extSpec = Path.Combine(_tempDir, "ext-feature2");
+        Directory.CreateDirectory(extSpec);
+        File.WriteAllText(Path.Combine(extSpec, "SPEC.md"), "# New Feature 2 SVG Sprites Spec");
+        File.WriteAllText(Path.Combine(extSpec, "TASKS.md"), "- [ ] T1: Wire SVG sprites\n- [ ] T2: Add sprite tests\n");
+
+        var job = new RalphQueueJob
+        {
+            FeatureSlug = "parrot-sprites",
+            HybridFromSpec = true,
+            ExternalSpecDir = extSpec,
+            Stage = "stage2_dev",
+            WorkspacePrepared = false
+        };
+
+        // First run prepares workspace: overwrites SPEC/TASKS and removes stale PROGRESS/REVIEW
+        Assert.True(RalphPipelineService.PreparePipelineWorkspaceFiles(pipeDir, job));
+        Assert.True(job.WorkspacePrepared);
+        Assert.Contains("Feature 2 SVG Sprites", File.ReadAllText(Path.Combine(pipeDir, "SPEC.md")));
+        var parsed = RalphPipelineService.ParseTasksMarkdown(File.ReadAllText(Path.Combine(pipeDir, "TASKS.md")));
+        Assert.Equal(2, parsed.Count);
+        Assert.All(parsed, t => Assert.False(t.Done));
+        Assert.False(File.Exists(Path.Combine(pipeDir, "PROGRESS.md")));
+        Assert.False(File.Exists(Path.Combine(pipeDir, "REVIEW.md")));
+
+        // Mark T1 done, then simulate resume -> PreparePipelineWorkspaceFiles must NOT overwrite progress!
+        RalphPipelineService.MarkTaskDone(Path.Combine(pipeDir, "TASKS.md"), "T1");
+        Assert.False(RalphPipelineService.PreparePipelineWorkspaceFiles(pipeDir, job));
+        var afterResume = RalphPipelineService.ParseTasksMarkdown(File.ReadAllText(Path.Combine(pipeDir, "TASKS.md")));
+        Assert.True(afterResume[0].Done);
+        Assert.False(afterResume[1].Done);
+    }
 }
