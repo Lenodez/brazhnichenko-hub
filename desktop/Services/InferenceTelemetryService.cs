@@ -86,6 +86,9 @@ public sealed class InferenceTelemetryService
     private double? _lastLlamaPredictedTotal;
     private DateTime _lastLlamaSampleUtc;
     private int _lastLlamaPort;
+    private int _cachedLlamaNCtx;
+    private int _cachedLlamaNCtxPort;
+    private DateTime _cachedLlamaNCtxUtc;
 
     public async Task<InferenceTelemetrySnapshot> QueryAsync(
         int port,
@@ -120,7 +123,8 @@ public sealed class InferenceTelemetryService
                 double? prevTokens = _lastLlamaPort == port ? _lastLlamaPredictedTotal : null;
                 double? elapsedSec = prevTokens.HasValue ? (nowUtc - _lastLlamaSampleUtc).TotalSeconds : null;
 
-                var snap = ParseLlamaPrometheusMetrics(trimmed, fallbackModelName, prevTokens, elapsedSec);
+                int nCtx = await GetCachedLlamaContextAsync(port, nowUtc, ct);
+                var snap = ParseLlamaPrometheusMetrics(trimmed, fallbackModelName, prevTokens, elapsedSec, knownContextSize: nCtx);
                 if (snap is not null)
                 {
                     _lastLlamaPort = port;
@@ -138,10 +142,40 @@ public sealed class InferenceTelemetryService
         return InferenceTelemetrySnapshot.Offline;
     }
 
+    private async Task<int> GetCachedLlamaContextAsync(int port, DateTime nowUtc, CancellationToken ct)
+    {
+        if (_cachedLlamaNCtxPort == port && _cachedLlamaNCtx >= 4096 && (nowUtc - _cachedLlamaNCtxUtc).TotalSeconds < 30)
+            return _cachedLlamaNCtx;
+
+        try
+        {
+            using var propsResp = await SharedHttp.GetAsync($"http://127.0.0.1:{port}/props", ct);
+            if (propsResp.IsSuccessStatusCode)
+            {
+                using var doc = JsonDocument.Parse(await propsResp.Content.ReadAsStringAsync(ct));
+                if (doc.RootElement.TryGetProperty("default_generation_settings", out var dgs)
+                    && dgs.ValueKind == JsonValueKind.Object
+                    && dgs.TryGetProperty("n_ctx", out var ctxEl)
+                    && ctxEl.TryGetInt32(out int ctx) && ctx >= 4096)
+                {
+                    _cachedLlamaNCtx = ctx;
+                    _cachedLlamaNCtxPort = port;
+                    _cachedLlamaNCtxUtc = nowUtc;
+                    return ctx;
+                }
+            }
+        }
+        catch { }
+
+        return _cachedLlamaNCtxPort == port ? _cachedLlamaNCtx : 0;
+    }
+
     private void ResetLlamaDelta()
     {
         _lastLlamaPredictedTotal = null;
         _lastLlamaPort = 0;
+        _cachedLlamaNCtx = 0;
+        _cachedLlamaNCtxPort = 0;
     }
 
     public static InferenceTelemetrySnapshot? ParseStrataMetricsJson(string json)
@@ -341,7 +375,8 @@ public sealed class InferenceTelemetryService
         string text,
         string? fallbackModelName = null,
         double? previousTokensPredicted = null,
-        double? elapsedSeconds = null)
+        double? elapsedSeconds = null,
+        int knownContextSize = 0)
     {
         if (string.IsNullOrWhiteSpace(text) || !text.Contains("llamacpp:", StringComparison.Ordinal))
             return null;
@@ -372,11 +407,23 @@ public sealed class InferenceTelemetryService
         double processing = values.GetValueOrDefault("llamacpp:requests_processing");
         double deferred = values.GetValueOrDefault("llamacpp:requests_deferred");
         double predictedTotal = values.GetValueOrDefault("llamacpp:tokens_predicted_total");
+        double predictedSecTotal = values.GetValueOrDefault("llamacpp:tokens_predicted_seconds_total");
         double promptTotal = values.GetValueOrDefault("llamacpp:prompt_tokens_total");
+        double promptCachedTotal = values.GetValueOrDefault("llamacpp:prompt_tokens_cached_total");
+        double promptSecTotal = values.GetValueOrDefault("llamacpp:prompt_seconds_total");
         double predictedTps = values.GetValueOrDefault("llamacpp:predicted_tokens_seconds");
         double promptTps = values.GetValueOrDefault("llamacpp:prompt_tokens_seconds");
         double kvRatio = values.TryGetValue("llamacpp:kv_cache_usage_ratio", out double kv) ? kv : -1;
-        int nCtx = (int)Math.Round(values.GetValueOrDefault("llamacpp:n_tokens_max"));
+
+        // Newer llama-server builds report 0 in gauge *_tokens_seconds when idle; derive session average from totals.
+        if (predictedTps <= 0.05 && predictedTotal > 0 && predictedSecTotal > 0.05)
+            predictedTps = predictedTotal / predictedSecTotal;
+        if (promptTps <= 0.05 && promptTotal > 0 && promptSecTotal > 0.05)
+            promptTps = promptTotal / promptSecTotal;
+
+        // NOTE: llamacpp:n_tokens_max is the largest observed sequence length, NOT the server's n_ctx!
+        // Only use the true n_ctx retrieved from /props (knownContextSize).
+        int nCtx = knownContextSize >= 4096 ? knownContextSize : 0;
 
         double liveTps = 0;
         if (previousTokensPredicted.HasValue && elapsedSeconds is > 0.2)
@@ -392,6 +439,9 @@ public sealed class InferenceTelemetryService
 
         string phase = isGenerating ? "generating" : "idle";
         double? kvUsagePct = kvRatio >= 0 ? Math.Round(Math.Clamp(kvRatio * 100.0, 0, 100), 1) : null;
+        double? kvReusePct = (promptTotal + promptCachedTotal) > 0 && promptCachedTotal > 0
+            ? Math.Round(Math.Clamp(promptCachedTotal * 100.0 / (promptTotal + promptCachedTotal), 0, 100), 1)
+            : null;
 
         return new InferenceTelemetrySnapshot(
             Online: true,
@@ -407,11 +457,11 @@ public sealed class InferenceTelemetryService
             LiveTokPerSec: Math.Round(liveTps, 1),
             MeanTokPerSec: Math.Round(predictedTps, 1),
             PrefillTokPerSec: Math.Round(promptTps, 1),
-            KvReusePercent: null,
+            KvReusePercent: kvReusePct,
             KvCacheUsagePercent: kvUsagePct,
             DraftAcceptPercent: null,
             TotalRequests: 0,
-            TotalPromptTokens: (long)Math.Round(promptTotal),
+            TotalPromptTokens: (long)Math.Round(promptTotal + promptCachedTotal),
             TotalOutputTokens: (long)Math.Round(predictedTotal),
             TokPerSecHistory: [],
             RecentRequests: []);

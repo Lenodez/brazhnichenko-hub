@@ -143,18 +143,19 @@ public class InferenceTelemetryTests
     [Fact]
     public void ParseLlamaPrometheusMetrics_ParsesActiveAndComputesLiveDelta()
     {
-        // Delta: +40 tokens over 1.0s => 40.0 tok/s live speed
+        // Delta: +40 tokens over 1.0s => 40.0 tok/s live speed; MaxContext comes from /props, NEVER n_tokens_max!
         var snap = InferenceTelemetryService.ParseLlamaPrometheusMetrics(
             SampleLlamaPrometheus,
             fallbackModelName: "Qwen3.6-35B-A3B.gguf",
             previousTokensPredicted: 1500,
-            elapsedSeconds: 1.0);
+            elapsedSeconds: 1.0,
+            knownContextSize: 131072);
 
         Assert.NotNull(snap);
         Assert.True(snap!.Online);
         Assert.Equal("llama", snap.EngineKind);
         Assert.Equal("Qwen3.6-35B-A3B.gguf", snap.ModelName);
-        Assert.Equal(32768, snap.MaxContext);
+        Assert.Equal(131072, snap.MaxContext);
         Assert.True(snap.IsGenerating);
         Assert.Equal("generating", snap.Phase);
         Assert.Equal(40.0, snap.LiveTokPerSec);
@@ -163,6 +164,30 @@ public class InferenceTelemetryTests
         Assert.Equal(42.5, snap.KvCacheUsagePercent);
         Assert.Equal(1540, snap.TotalOutputTokens);
         Assert.Equal(12400, snap.TotalPromptTokens);
+
+        // Idle llama-server with zero gauges derives decode/prefill speed and KV reuse from cumulative counters
+        string idleLlama = """
+            llamacpp:prompt_tokens_total 6859
+            llamacpp:prompt_tokens_cached_total 3336
+            llamacpp:prompt_seconds_total 16.6513
+            llamacpp:tokens_predicted_total 2500
+            llamacpp:tokens_predicted_seconds_total 69.03
+            llamacpp:n_tokens_max 9356
+            llamacpp:prompt_tokens_seconds 0
+            llamacpp:predicted_tokens_seconds 0
+            llamacpp:requests_processing 0
+            """;
+        var idleSnap = InferenceTelemetryService.ParseLlamaPrometheusMetrics(idleLlama, "Qwen4-IQ4_XS.gguf", knownContextSize: 131072);
+        Assert.NotNull(idleSnap);
+        Assert.Equal(131072, idleSnap!.MaxContext);
+        Assert.InRange(idleSnap.MeanTokPerSec, 36.0, 36.5);
+        Assert.InRange(idleSnap.PrefillTokPerSec, 411.0, 413.0);
+        Assert.NotNull(idleSnap.KvReusePercent);
+        Assert.InRange(idleSnap.KvReusePercent!.Value, 32.0, 33.5);
+
+        // Without knownContextSize, n_tokens_max must NOT leak into MaxContext
+        var noCtxSnap = InferenceTelemetryService.ParseLlamaPrometheusMetrics(idleLlama);
+        Assert.Equal(0, noCtxSnap!.MaxContext);
 
         // Non-llama text returns null
         Assert.Null(InferenceTelemetryService.ParseLlamaPrometheusMetrics("<html>not prometheus</html>"));
