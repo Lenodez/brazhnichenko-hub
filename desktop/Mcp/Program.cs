@@ -346,7 +346,7 @@ internal static class Program
                 new JsonObject
                 {
                     ["repo_path"] = Str("Absolute path to the target local folder/git repository (auto-created and git-initialized if new/empty)"),
-                    ["init_template"] = Str("Starter scaffold when repo_path is a brand-new/empty folder: 'auto' (default), 'js', 'python', or 'blank'"),
+                    ["init_template"] = Str("Starter scaffold when repo_path is a brand-new/empty folder: 'auto' (default), 'js', 'dotnet', 'python', or 'blank'"),
                     ["feature_slug"] = Str("Short feature slug (creates isolated git worktree + branch feat/<slug>)"),
                     ["goal"] = Str("High-level feature goal for Stage 1 PM decomposition (required when not using hybrid spec_markdown/spec_dir)"),
                     ["spec_markdown"] = Str("Optional inline SPEC.md authored by the caller (activates Hybrid mode: skips Stage 1, runs Stages 2-4 locally)"),

@@ -345,8 +345,8 @@ public sealed class RalphPipelineService
             string hint = (goalHint ?? "").ToLowerInvariant();
             if (hint.Contains("python") || hint.Contains("pytest") || hint.Contains("fastapi") || hint.Contains("flask"))
                 resolvedTpl = "python";
-            else if (hint.Contains("c#") || hint.Contains("dotnet") || hint.Contains(".net"))
-                resolvedTpl = "blank";
+            else if (hint.Contains("c#") || hint.Contains("dotnet") || hint.Contains(".net") || hint.Contains("xunit") || hint.Contains("asp.net") || hint.Contains("blazor"))
+                resolvedTpl = "dotnet";
             else
                 resolvedTpl = "js";
         }
@@ -396,6 +396,126 @@ public sealed class RalphPipelineService
                     """ + "\n",
                     Encoding.UTF8);
             }
+            else if (resolvedTpl == "dotnet")
+            {
+                string projName = ToPascalIdentifier(Path.GetFileName(folderPath), "AppCore");
+                string testProjName = $"{projName}.Tests";
+                string tfm = DetectInstalledDotnetTfm();
+                string srcProjDir = Path.Combine(folderPath, "src", projName);
+                string testProjDir = Path.Combine(folderPath, "tests", testProjName);
+                Directory.CreateDirectory(srcProjDir);
+                Directory.CreateDirectory(testProjDir);
+
+                File.WriteAllText(
+                    Path.Combine(srcProjDir, $"{projName}.csproj"),
+                    $$"""
+                    <Project Sdk="Microsoft.NET.Sdk">
+                      <PropertyGroup>
+                        <TargetFramework>{{tfm}}</TargetFramework>
+                        <Nullable>enable</Nullable>
+                        <ImplicitUsings>enable</ImplicitUsings>
+                      </PropertyGroup>
+                    </Project>
+                    """ + "\n",
+                    Encoding.UTF8);
+
+                File.WriteAllText(
+                    Path.Combine(srcProjDir, "AppInfo.cs"),
+                    $$"""
+                    namespace {{projName}};
+
+                    public static class AppInfo
+                    {
+                        public const string Name = "{{projName}}";
+                    }
+                    """ + "\n",
+                    Encoding.UTF8);
+
+                File.WriteAllText(
+                    Path.Combine(testProjDir, $"{testProjName}.csproj"),
+                    $$"""
+                    <Project Sdk="Microsoft.NET.Sdk">
+                      <PropertyGroup>
+                        <TargetFramework>{{tfm}}</TargetFramework>
+                        <Nullable>enable</Nullable>
+                        <ImplicitUsings>enable</ImplicitUsings>
+                        <IsPackable>false</IsPackable>
+                        <IsTestProject>true</IsTestProject>
+                      </PropertyGroup>
+                      <ItemGroup>
+                        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+                        <PackageReference Include="xunit" Version="2.9.3" />
+                        <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2">
+                          <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+                          <PrivateAssets>all</PrivateAssets>
+                        </PackageReference>
+                      </ItemGroup>
+                      <ItemGroup>
+                        <ProjectReference Include="..\..\src\{{projName}}\{{projName}}.csproj" />
+                      </ItemGroup>
+                    </Project>
+                    """ + "\n",
+                    Encoding.UTF8);
+
+                File.WriteAllText(
+                    Path.Combine(testProjDir, "SmokeTests.cs"),
+                    $$"""
+                    using {{projName}};
+                    using Xunit;
+
+                    namespace {{testProjName}};
+
+                    public sealed class SmokeTests
+                    {
+                        [Fact]
+                        public void Workspace_IsReady()
+                        {
+                            Assert.Equal("{{projName}}", AppInfo.Name);
+                        }
+                    }
+                    """ + "\n",
+                    Encoding.UTF8);
+
+                string srcGuid = Guid.NewGuid().ToString("B").ToUpperInvariant();
+                string testGuid = Guid.NewGuid().ToString("B").ToUpperInvariant();
+                File.WriteAllText(
+                    Path.Combine(folderPath, $"{projName}.sln"),
+                    $$"""
+                    Microsoft Visual Studio Solution File, Format Version 12.00
+                    # Visual Studio Version 17
+                    Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "{{projName}}", "src\{{projName}}\{{projName}}.csproj", "{{srcGuid}}"
+                    EndProject
+                    Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "{{testProjName}}", "tests\{{testProjName}}\{{testProjName}}.csproj", "{{testGuid}}"
+                    EndProject
+                    Global
+                    	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+                    		Debug|Any CPU = Debug|Any CPU
+                    		Release|Any CPU = Release|Any CPU
+                    	EndGlobalSection
+                    	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+                    		{{srcGuid}}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+                    		{{srcGuid}}.Debug|Any CPU.Build.0 = Debug|Any CPU
+                    		{{srcGuid}}.Release|Any CPU.ActiveCfg = Release|Any CPU
+                    		{{srcGuid}}.Release|Any CPU.Build.0 = Release|Any CPU
+                    		{{testGuid}}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+                    		{{testGuid}}.Debug|Any CPU.Build.0 = Debug|Any CPU
+                    		{{testGuid}}.Release|Any CPU.ActiveCfg = Release|Any CPU
+                    		{{testGuid}}.Release|Any CPU.Build.0 = Release|Any CPU
+                    	EndGlobalSection
+                    EndGlobal
+                    """ + "\n",
+                    Encoding.UTF8);
+
+                File.WriteAllText(
+                    Path.Combine(folderPath, "AGENTS.md"),
+                    $$"""
+                    # AGENTS.md
+                    - Modern C# / .NET (`{{tfm}}`, nullable enabled, implicit usings).
+                    - Place production code in `src/{{projName}}/` and xUnit tests in `tests/{{testProjName}}/`.
+                    - Run `dotnet test --verbosity minimal` to verify every change.
+                    """ + "\n",
+                    Encoding.UTF8);
+            }
             else if (resolvedTpl == "python")
             {
                 Directory.CreateDirectory(Path.Combine(folderPath, "src"));
@@ -429,6 +549,39 @@ public sealed class RalphPipelineService
             RunProcessAsync("git", ["commit", "--allow-empty", "-m", "chore: initial commit"], folderPath, 30).GetAwaiter().GetResult();
 
         return true;
+    }
+
+    public static string ToPascalIdentifier(string? raw, string fallback = "AppCore")
+    {
+        var parts = Regex.Split(raw ?? "", @"[^A-Za-z0-9]+")
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(p => char.ToUpperInvariant(p[0]) + (p.Length > 1 ? p[1..] : ""));
+        string joined = string.Concat(parts);
+        if (string.IsNullOrEmpty(joined) || char.IsDigit(joined[0]))
+            return fallback;
+        return joined.Length > 40 ? joined[..40] : joined;
+    }
+
+    public static string DetectInstalledDotnetTfm()
+    {
+        try
+        {
+            var (rc, stdout, _) = RunProcessAsync("dotnet", ["--list-sdks"], Environment.CurrentDirectory, 10).GetAwaiter().GetResult();
+            if (rc == 0)
+            {
+                int bestMajor = 0;
+                foreach (string line in stdout.Replace("\r\n", "\n").Split('\n'))
+                {
+                    var m = Regex.Match(line.Trim(), @"^(\d+)\.");
+                    if (m.Success && int.TryParse(m.Groups[1].Value, out int maj) && maj >= 8 && maj > bestMajor)
+                        bestMajor = maj;
+                }
+                if (bestMajor >= 8)
+                    return $"net{bestMajor}.0";
+            }
+        }
+        catch { }
+        return "net9.0";
     }
 
     public static string UtcNow() => DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);

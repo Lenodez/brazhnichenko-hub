@@ -97,9 +97,10 @@
                                 <CheckBox x:Name="PipelineWorktreeCheck" Content="Изолированный git worktree" IsChecked="True" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" x:FieldModifier="internal" />
                                 <CheckBox x:Name="PipelineAutoStartCheck" Content="Автозапуск движка Strata" IsChecked="True" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" x:FieldModifier="internal" />
                                 <TextBlock Text="ШАБЛОН (ЕСЛИ ПУСТО):" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,2" />
-                                <ComboBox x:Name="PipelineTemplateCombo" FontSize="11.5" Padding="6,2" MinWidth="112" Margin="0,0,14,2" SelectedIndex="0" ToolTip="Стартовый шаблон только для новой/пустой папки (существующие файлы никогда не трогает)." x:FieldModifier="internal">
+                                <ComboBox x:Name="PipelineTemplateCombo" FontSize="11.5" Padding="6,2" MinWidth="130" Margin="0,0,14,2" SelectedIndex="0" ToolTip="Стартовый шаблон только для новой/пустой папки (существующие файлы никогда не трогает)." x:FieldModifier="internal">
                                     <ComboBoxItem Content="Авто" Tag="auto" />
                                     <ComboBoxItem Content="JS / Web + Node" Tag="js" />
+                                    <ComboBoxItem Content="C# / .NET (xUnit)" Tag="dotnet" />
                                     <ComboBoxItem Content="Python (pytest)" Tag="python" />
                                     <ComboBoxItem Content="Только Git" Tag="blank" />
                                 </ComboBox>

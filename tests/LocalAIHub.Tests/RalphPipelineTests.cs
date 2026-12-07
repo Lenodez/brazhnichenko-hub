@@ -199,5 +199,21 @@ public sealed class RalphPipelineTests : IDisposable
         Assert.True(Directory.Exists(Path.Combine(existingDir, ".git")));
         Assert.Equal("<h1>Keep Me</h1>", File.ReadAllText(userFile));
         Assert.False(File.Exists(Path.Combine(existingDir, "package.json")));
+
+        // Dotnet xUnit scaffold creates valid .sln + src + tests and auto-detects `dotnet test --verbosity minimal`
+        string dotnetFolder = Path.Combine(_tempDir, "order-service");
+        var dotnetJob = RalphPipelineService.EnqueueJob(
+            repoPath: dotnetFolder,
+            featureSlug: "orders-api",
+            goal: "Build C# OrderService with validation",
+            initTemplate: "dotnet",
+            overrideQueuePath: queuePath);
+        Assert.Equal("dotnet test --verbosity minimal", dotnetJob.TestCommand);
+        Assert.True(File.Exists(Path.Combine(dotnetFolder, "OrderService.sln")));
+        Assert.True(File.Exists(Path.Combine(dotnetFolder, "src", "OrderService", "OrderService.csproj")));
+        Assert.True(File.Exists(Path.Combine(dotnetFolder, "tests", "OrderService.Tests", "SmokeTests.cs")));
+        Assert.True(File.Exists(Path.Combine(dotnetFolder, "AGENTS.md")));
+        var (dotnetOk, dotnetOut) = await RalphPipelineService.RunDeterministicTestGateAsync(dotnetFolder, dotnetJob.TestCommand, 90);
+        Assert.True(dotnetOk, $"Generated dotnet starter failed dotnet test:\n{dotnetOut}");
     }
 }
