@@ -155,9 +155,9 @@ public static class AgentHarnessService
                 Name: "Antigravity",
                 Category: "bonus",
                 Format: "json_mcpServers",
-                ConfigPath: Path.Combine(home, ".gemini", "antigravity", "mcp_config.json"),
-                DetectHintDir: Path.Combine(home, ".gemini", "antigravity"),
-                DescriptionRu: "Google Antigravity IDE — ~/.gemini/antigravity/mcp_config.json",
+                ConfigPath: ResolveAntigravityMcpConfigPath(home),
+                DetectHintDir: Path.GetDirectoryName(ResolveAntigravityMcpConfigPath(home)) ?? Path.Combine(home, ".gemini", "config"),
+                DescriptionRu: "Google Antigravity (2.0 / IDE) — ~/.gemini/config/mcp_config.json",
                 CliSnippet: BuildSingleServerJsonSnippet("mcpServers", mcpExe, includeTypeStdio: false)
             ),
             new HarnessDescriptor(
@@ -237,6 +237,18 @@ public static class AgentHarnessService
                 string rootKey = h.Format == "json_vscode_servers" ? "servers" : "mcpServers";
                 bool includeType = h.Format == "json_vscode_servers";
                 ConnectJsonMcp(configPath, rootKey, mcpExe, includeType);
+
+                // Keep legacy Antigravity 1.x mcp_config.json in sync alongside Antigravity 2.0 ~/.gemini/config/mcp_config.json
+                if (string.IsNullOrWhiteSpace(overrideConfigPath) && h.Id.Equals("antigravity", StringComparison.OrdinalIgnoreCase))
+                {
+                    string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                    string legacyPath = Path.Combine(home, ".gemini", "antigravity", "mcp_config.json");
+                    if (!legacyPath.Equals(configPath, StringComparison.OrdinalIgnoreCase)
+                        && Directory.Exists(Path.GetDirectoryName(legacyPath)))
+                    {
+                        try { ConnectJsonMcp(legacyPath, rootKey, mcpExe, includeType); } catch { }
+                    }
+                }
             }
             return (true, $"{h.Name}: MCP подключён → {configPath}");
         }
@@ -285,6 +297,23 @@ public static class AgentHarnessService
         {
             return (false, $"{h.Name}: ошибка отключения — {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Resolves Antigravity's global MCP config path: Antigravity 2.0 uses ~/.gemini/config/mcp_config.json
+    /// (preferred whenever ~/.gemini/config exists or on clean installs), while Antigravity 1.x used
+    /// ~/.gemini/antigravity/mcp_config.json.
+    /// </summary>
+    public static string ResolveAntigravityMcpConfigPath(string? homeOverride = null)
+    {
+        string home = string.IsNullOrWhiteSpace(homeOverride)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            : homeOverride;
+        string v2Dir = Path.Combine(home, ".gemini", "config");
+        string legacyDir = Path.Combine(home, ".gemini", "antigravity");
+        if (Directory.Exists(v2Dir) || !Directory.Exists(legacyDir))
+            return Path.Combine(v2Dir, "mcp_config.json");
+        return Path.Combine(legacyDir, "mcp_config.json");
     }
 
     private static void ConnectJsonMcp(string configPath, string rootKey, string mcpExe, bool includeTypeStdio)

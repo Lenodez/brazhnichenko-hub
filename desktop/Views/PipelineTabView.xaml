@@ -198,8 +198,8 @@
                                     <TextBox x:Name="PipelineHybridBootstrapPromptBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="155" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource MonoFontFamily}" FontSize="11.5" Padding="9,7" Background="{DynamicResource Surface1Brush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,8" x:FieldModifier="internal" />
 
                                     <DockPanel>
-                                        <CheckBox x:Name="PipelineAutoRunFromMcpCheck" DockPanel.Dock="Left" Content="Автоматически запускать конвейер, когда большая модель пришлёт задачу через MCP" IsChecked="True" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" VerticalAlignment="Center" x:FieldModifier="internal" />
-                                        <TextBlock DockPanel.Dock="Right" Text="Очередь проверяется каждые 2.5 с" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock DockPanel.Dock="Right" Text="Очередь проверяется каждые 2.5 с" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                        <CheckBox x:Name="PipelineAutoRunFromMcpCheck" Content="Автоматически запускать конвейер, когда большая модель пришлёт задачу через MCP" IsChecked="True" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" VerticalAlignment="Center" x:FieldModifier="internal" />
                                     </DockPanel>
                                 </StackPanel>
                             </Border>

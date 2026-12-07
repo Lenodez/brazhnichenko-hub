@@ -292,4 +292,24 @@ public sealed class AgentHarnessTests : IDisposable
         Assert.Equal(32768, limitObj["output"]!.GetValue<int>());
         Assert.Null(JsonNode.Parse(File.ReadAllText(oc1m))!["provider"]!["brazhnichenko-hub"]!["models"]!["Qwen4-35B-A3B-Compact"]!["options"]);
     }
+
+    [Fact]
+    public void ResolveAntigravityMcpConfigPath_PrefersV2ConfigDirectory_AndHandlesEmptyFile()
+    {
+        string fakeHome = Path.Combine(_tempDir, "home-agy");
+        Directory.CreateDirectory(Path.Combine(fakeHome, ".gemini", "antigravity"));
+        Assert.EndsWith(Path.Combine(".gemini", "antigravity", "mcp_config.json"),
+            AgentHarnessService.ResolveAntigravityMcpConfigPath(fakeHome));
+
+        string v2Dir = Path.Combine(fakeHome, ".gemini", "config");
+        Directory.CreateDirectory(v2Dir);
+        string v2Cfg = AgentHarnessService.ResolveAntigravityMcpConfigPath(fakeHome);
+        Assert.Equal(Path.Combine(v2Dir, "mcp_config.json"), v2Cfg);
+
+        File.WriteAllText(v2Cfg, "");
+        var (ok, _) = AgentHarnessService.ConnectHarnessMcp("antigravity", v2Cfg, @"C:\Tools\LocalAIHub.Mcp.exe");
+        Assert.True(ok);
+        var root = JsonNode.Parse(File.ReadAllText(v2Cfg))!.AsObject();
+        Assert.Equal(@"C:\Tools\LocalAIHub.Mcp.exe", root["mcpServers"]!["brazhnichenko-hub"]!["command"]!.GetValue<string>());
+    }
 }
