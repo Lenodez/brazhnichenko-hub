@@ -191,7 +191,9 @@
                                         </WrapPanel>
                                         <StackPanel>
                                             <TextBlock Text="Шаг 1. Вставь этот стартовый промпт в чат большой модели (Antigravity / Claude Code / Cursor / Codex)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,12,0" />
-                                            <TextBlock Text="Большая модель сама проверит связь с Хабом через MCP, подтвердит готовность и спросит у тебя, какой проект и фичу нужно сделать." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,12,0" />
+                                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,12,0">
+                                                <Run Text="Большая модель сама проверит связь с Хабом через MCP, подтвердит готовность и спросит, что нужно сделать. " /><Run Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" Text="Если только что подключил MCP — сначала перезапусти клиент с большой моделью." />
+                                            </TextBlock>
                                         </StackPanel>
                                     </DockPanel>
 

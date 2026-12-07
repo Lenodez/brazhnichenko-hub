@@ -196,8 +196,11 @@ public partial class MainWindow
                 var (ok, msg) = st.IsConnected
                     ? AgentHarnessService.DisconnectHarnessMcp(h.Id)
                     : AgentHarnessService.ConnectHarnessMcp(h.Id, overrideMcpExe: mcpExe);
-                StatusFooterText.Text = msg;
-                ShowToast(msg, !ok ? "warn" : (st.IsConnected ? "info" : "success"));
+                string uiMsg = ok && !st.IsConnected
+                    ? $"{msg} · Перезапусти {h.Name}, чтобы подхватились MCP-инструменты."
+                    : msg;
+                StatusFooterText.Text = uiMsg;
+                ShowToast(uiMsg, !ok ? "warn" : (st.IsConnected ? "info" : "success"));
                 RefreshAgentsAndApiUi();
             }
             catch (Exception ex)
@@ -709,7 +712,7 @@ public partial class MainWindow
             }
             else
             {
-                string msg = $"MCP подключён ({connected}): {string.Join(", ", names)}";
+                string msg = $"MCP подключён ({connected}): {string.Join(", ", names)} · Перезапусти клиент, чтобы подхватились инструменты.";
                 StatusFooterText.Text = msg;
                 ShowToast(msg, "success");
             }
