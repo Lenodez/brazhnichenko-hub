@@ -57,10 +57,10 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="GIT-РЕПОЗИТОРИЙ" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                <TextBlock Text="РАБОЧАЯ ПАПКА ПРОЕКТА (GIT СОЗДАСТСЯ САМ)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Content="Обзор…" Style="{StaticResource DarkButton}" Padding="10,5" FontSize="11.5" Margin="6,0,0,0" Click="PipelineBrowseRepoBtn_Click" />
-                                    <TextBox x:Name="PipelineRepoBox" FontSize="12" Padding="8,5" ToolTip="Путь к локальному git-репозиторию (с папкой .git)" x:FieldModifier="internal" />
+                                    <TextBox x:Name="PipelineRepoBox" FontSize="12" Padding="8,5" ToolTip="Выбери существующий проект или просто введи новый путь (например, D:\doodle-game) — Хаб сам создаст папку, git-репозиторий и стартовый коммит." x:FieldModifier="internal" />
                                 </DockPanel>
                             </StackPanel>
 
@@ -96,6 +96,13 @@
                                 <CheckBox x:Name="PipelinePauseStage1Check" Content="Пауза после Stage 1 (проверить SPEC/TASKS)" IsChecked="True" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" x:FieldModifier="internal" />
                                 <CheckBox x:Name="PipelineWorktreeCheck" Content="Изолированный git worktree" IsChecked="True" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" x:FieldModifier="internal" />
                                 <CheckBox x:Name="PipelineAutoStartCheck" Content="Автозапуск движка Strata" IsChecked="True" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" x:FieldModifier="internal" />
+                                <TextBlock Text="ШАБЛОН (ЕСЛИ ПУСТО):" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,2" />
+                                <ComboBox x:Name="PipelineTemplateCombo" FontSize="11.5" Padding="6,2" MinWidth="112" Margin="0,0,14,2" SelectedIndex="0" ToolTip="Стартовый шаблон только для новой/пустой папки (существующие файлы никогда не трогает)." x:FieldModifier="internal">
+                                    <ComboBoxItem Content="Авто" Tag="auto" />
+                                    <ComboBoxItem Content="JS / Web + Node" Tag="js" />
+                                    <ComboBoxItem Content="Python (pytest)" Tag="python" />
+                                    <ComboBoxItem Content="Только Git" Tag="blank" />
+                                </ComboBox>
                                 <TextBlock Text="ЛИМИТ QA/REVIEW:" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,2" />
                                 <ComboBox x:Name="PipelineMaxCyclesCombo" FontSize="11.5" Padding="6,2" MinWidth="68" SelectedIndex="1" x:FieldModifier="internal">
                                     <ComboBoxItem Content="1 цикл" Tag="1" />

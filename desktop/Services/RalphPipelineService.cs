@@ -173,15 +173,13 @@ public sealed class RalphPipelineService
         string? modelId = null,
         string thinkingLevel = "low",
         int maxFixCycles = 2,
+        string? initTemplate = "auto",
         string? overrideQueuePath = null)
     {
         if (string.IsNullOrWhiteSpace(repoPath))
-            throw new ArgumentException("Укажи путь к git-репозиторию.", nameof(repoPath));
+            throw new ArgumentException("Укажи рабочую папку проекта (можно новую — git создастся автоматически).", nameof(repoPath));
         string fullRepo = Path.GetFullPath(repoPath.Trim());
-        if (!Directory.Exists(fullRepo))
-            throw new DirectoryNotFoundException($"Папка репозитория не найдена: {fullRepo}");
-        if (!Directory.Exists(Path.Combine(fullRepo, ".git")) && !File.Exists(Path.Combine(fullRepo, ".git")))
-            throw new InvalidOperationException($"Папка не является git-репозиторием (.git не найден): {fullRepo}");
+        EnsureGitRepositoryInitialized(fullRepo, initTemplate ?? "auto", goal);
 
         string slug = Slugify(string.IsNullOrWhiteSpace(featureSlug) ? "feature" : featureSlug);
         string id = Guid.NewGuid().ToString("N")[..8];
@@ -307,6 +305,131 @@ public sealed class RalphPipelineService
     }
 
     // ==================== PURE PARSING & PROMPT HELPERS ====================
+
+    /// <summary>
+    /// Ensures the target workspace folder exists, is an initialized git repository, has local git
+    /// user identity if none is configured globally, and has an initial HEAD commit so git worktree
+    /// and git diff work immediately. Never overwrites existing user files.
+    /// </summary>
+    public static bool EnsureGitRepositoryInitialized(string folderPath, string template = "auto", string? goalHint = null)
+    {
+        Directory.CreateDirectory(folderPath);
+        bool initializedNow = false;
+
+        bool hasGit = Directory.Exists(Path.Combine(folderPath, ".git")) || File.Exists(Path.Combine(folderPath, ".git"));
+        if (!hasGit)
+        {
+            RunProcessAsync("git", ["init", "-b", "main"], folderPath, 30).GetAwaiter().GetResult();
+            initializedNow = true;
+        }
+
+        // Ensure git user.name / user.email exist (so commits never fail on fresh Windows PCs)
+        var (nameRc, nameOut, _) = RunProcessAsync("git", ["config", "user.name"], folderPath, 15).GetAwaiter().GetResult();
+        if (nameRc != 0 || string.IsNullOrWhiteSpace(nameOut))
+            RunProcessAsync("git", ["config", "user.name", "Brazhnichenko Hub"], folderPath, 15).GetAwaiter().GetResult();
+        var (mailRc, mailOut, _) = RunProcessAsync("git", ["config", "user.email"], folderPath, 15).GetAwaiter().GetResult();
+        if (mailRc != 0 || string.IsNullOrWhiteSpace(mailOut))
+            RunProcessAsync("git", ["config", "user.email", "ralph@local"], folderPath, 15).GetAwaiter().GetResult();
+
+        // Check if HEAD already exists
+        var (headRc, _, _) = RunProcessAsync("git", ["rev-parse", "--verify", "HEAD"], folderPath, 15).GetAwaiter().GetResult();
+        if (headRc == 0)
+            return initializedNow;
+
+        bool isEmptyWorkspace = !Directory.EnumerateFileSystemEntries(folderPath)
+            .Any(e => !Path.GetFileName(e).Equals(".git", StringComparison.OrdinalIgnoreCase));
+
+        string resolvedTpl = (template ?? "auto").Trim().ToLowerInvariant();
+        if (resolvedTpl == "auto")
+        {
+            string hint = (goalHint ?? "").ToLowerInvariant();
+            if (hint.Contains("python") || hint.Contains("pytest") || hint.Contains("fastapi") || hint.Contains("flask"))
+                resolvedTpl = "python";
+            else if (hint.Contains("c#") || hint.Contains("dotnet") || hint.Contains(".net"))
+                resolvedTpl = "blank";
+            else
+                resolvedTpl = "js";
+        }
+
+        if (isEmptyWorkspace)
+        {
+            string gitignorePath = Path.Combine(folderPath, ".gitignore");
+            if (!File.Exists(gitignorePath))
+                File.WriteAllText(gitignorePath, "node_modules/\n__pycache__/\n.venv/\nbin/\nobj/\ndist/\n", Encoding.UTF8);
+
+            if (resolvedTpl == "js")
+            {
+                Directory.CreateDirectory(Path.Combine(folderPath, "src"));
+                Directory.CreateDirectory(Path.Combine(folderPath, "tests"));
+                string pkgName = Slugify(Path.GetFileName(folderPath));
+                File.WriteAllText(
+                    Path.Combine(folderPath, "package.json"),
+                    $$"""
+                    {
+                      "name": "{{pkgName}}",
+                      "version": "1.0.0",
+                      "type": "module",
+                      "scripts": {
+                        "test": "node --test"
+                      }
+                    }
+                    """ + "\n",
+                    Encoding.UTF8);
+                File.WriteAllText(
+                    Path.Combine(folderPath, "AGENTS.md"),
+                    """
+                    # AGENTS.md
+                    - Pure HTML5/CSS/JS (ES Modules, `"type": "module"`), zero external npm dependencies.
+                    - Place core logic/physics/state in pure testable ES modules under `src/` (no DOM dependency) so automated tests verify them cleanly.
+                    - Write all automated tests under `tests/` using Node's built-in `node:test` and `node:assert/strict` (`node --test`).
+                    """ + "\n",
+                    Encoding.UTF8);
+                File.WriteAllText(
+                    Path.Combine(folderPath, "tests", "smoke.test.js"),
+                    """
+                    import test from 'node:test';
+                    import assert from 'node:assert/strict';
+
+                    test('workspace ready', () => {
+                      assert.equal(true, true);
+                    });
+                    """ + "\n",
+                    Encoding.UTF8);
+            }
+            else if (resolvedTpl == "python")
+            {
+                Directory.CreateDirectory(Path.Combine(folderPath, "src"));
+                Directory.CreateDirectory(Path.Combine(folderPath, "tests"));
+                File.WriteAllText(
+                    Path.Combine(folderPath, "AGENTS.md"),
+                    """
+                    # AGENTS.md
+                    - Clean Python 3 with minimal dependencies.
+                    - Place core modules under `src/` and unit tests under `tests/` (`pytest -q`).
+                    """ + "\n",
+                    Encoding.UTF8);
+                File.WriteAllText(
+                    Path.Combine(folderPath, "tests", "test_smoke.py"),
+                    "def test_workspace_ready():\n    assert True\n",
+                    Encoding.UTF8);
+            }
+            else
+            {
+                File.WriteAllText(
+                    Path.Combine(folderPath, "README.md"),
+                    $"# {Path.GetFileName(folderPath)}\n",
+                    Encoding.UTF8);
+            }
+        }
+
+        // Create initial HEAD commit so git worktree and git diff work immediately
+        RunProcessAsync("git", ["add", "-A"], folderPath, 30).GetAwaiter().GetResult();
+        var (cRc, _, _) = RunProcessAsync("git", ["commit", "-m", "chore: initial commit"], folderPath, 30).GetAwaiter().GetResult();
+        if (cRc != 0)
+            RunProcessAsync("git", ["commit", "--allow-empty", "-m", "chore: initial commit"], folderPath, 30).GetAwaiter().GetResult();
+
+        return true;
+    }
 
     public static string UtcNow() => DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 

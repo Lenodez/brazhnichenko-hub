@@ -345,7 +345,8 @@ internal static class Program
                 "Enqueue a feature into Brazhnichenko Hub's single-GPU 4-stage Ralph Pipeline FIFO queue (1. SPEC/TASKS -> 2. TDD Dev -> 3. QA -> 4. Read-Only Review over pi -p + local Strata). Supports both Full mode (pass goal) and Hybrid mode (pass inline spec_markdown + tasks_markdown or spec_dir to skip Stage 1 and execute Stages 2-4 locally at $0/token).",
                 new JsonObject
                 {
-                    ["repo_path"] = Str("Absolute path to the target local git repository"),
+                    ["repo_path"] = Str("Absolute path to the target local folder/git repository (auto-created and git-initialized if new/empty)"),
+                    ["init_template"] = Str("Starter scaffold when repo_path is a brand-new/empty folder: 'auto' (default), 'js', 'python', or 'blank'"),
                     ["feature_slug"] = Str("Short feature slug (creates isolated git worktree + branch feat/<slug>)"),
                     ["goal"] = Str("High-level feature goal for Stage 1 PM decomposition (required when not using hybrid spec_markdown/spec_dir)"),
                     ["spec_markdown"] = Str("Optional inline SPEC.md authored by the caller (activates Hybrid mode: skips Stage 1, runs Stages 2-4 locally)"),
@@ -1319,6 +1320,7 @@ internal static class Program
         bool pauseStage1 = GetBool(args, "pause_after_stage1") ?? true;
         bool useWorktree = GetBool(args, "use_worktree") ?? true;
         int maxFixCycles = GetInt(args, "max_fix_cycles") ?? 2;
+        string initTemplate = GetStr(args, "init_template") ?? "auto";
         bool runNow = GetBool(args, "run_now") ?? false;
         bool hybrid = !string.IsNullOrWhiteSpace(specMd)
             || !string.IsNullOrWhiteSpace(tasksMd)
@@ -1336,7 +1338,8 @@ internal static class Program
             useWorktree: useWorktree,
             autoStartEngine: true,
             testCommand: testCmd,
-            maxFixCycles: maxFixCycles);
+            maxFixCycles: maxFixCycles,
+            initTemplate: initTemplate);
 
         if (runNow)
         {

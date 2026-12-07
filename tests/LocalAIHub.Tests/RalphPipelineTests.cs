@@ -163,4 +163,41 @@ public sealed class RalphPipelineTests : IDisposable
         Assert.StartsWith(prefix, p4);
         Assert.Equal("npm test", RalphPipelineService.DetectTestCommand(_tempDir));
     }
+
+    [Fact]
+    public async Task AutoInit_CreatesNewFolder_GitRepo_StarterFiles_AndAllowsWorktreeImmediately()
+    {
+        string brandNewFolder = Path.Combine(_tempDir, "doodle-jump-new");
+        string queuePath = Path.Combine(_tempDir, "auto-queue.json");
+        Assert.False(Directory.Exists(brandNewFolder));
+
+        var job = RalphPipelineService.EnqueueJob(
+            repoPath: brandNewFolder,
+            featureSlug: "doodle-core",
+            goal: "Create Doodle Jump HTML5 game",
+            initTemplate: "js",
+            overrideQueuePath: queuePath);
+
+        Assert.True(Directory.Exists(Path.Combine(brandNewFolder, ".git")));
+        Assert.True(File.Exists(Path.Combine(brandNewFolder, "package.json")));
+        Assert.True(File.Exists(Path.Combine(brandNewFolder, "AGENTS.md")));
+        Assert.True(File.Exists(Path.Combine(brandNewFolder, "tests", "smoke.test.js")));
+        Assert.Equal("npm test", job.TestCommand);
+
+        // Immediately supports git worktree with zero manual git steps
+        var (wt, branch, baseSha) = await RalphPipelineService.GitEnsureWorktreeAsync(brandNewFolder, "doodle-core");
+        Assert.True(Directory.Exists(wt));
+        Assert.Equal("feat/doodle-core", branch);
+        Assert.False(string.IsNullOrWhiteSpace(baseSha));
+
+        // Existing user files must never be overwritten if folder already has content without .git
+        string existingDir = Path.Combine(_tempDir, "existing-no-git");
+        Directory.CreateDirectory(existingDir);
+        string userFile = Path.Combine(existingDir, "index.html");
+        File.WriteAllText(userFile, "<h1>Keep Me</h1>");
+        RalphPipelineService.EnsureGitRepositoryInitialized(existingDir, "js");
+        Assert.True(Directory.Exists(Path.Combine(existingDir, ".git")));
+        Assert.Equal("<h1>Keep Me</h1>", File.ReadAllText(userFile));
+        Assert.False(File.Exists(Path.Combine(existingDir, "package.json")));
+    }
 }

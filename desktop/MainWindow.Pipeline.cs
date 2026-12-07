@@ -85,6 +85,7 @@ public partial class MainWindow
             {
                 maxCycles = parsed;
             }
+            string initTemplate = (PipelineTabView.PipelineTemplateCombo?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "auto";
 
             var job = RalphPipelineService.EnqueueJob(
                 repoPath: repo,
@@ -96,7 +97,8 @@ public partial class MainWindow
                 useWorktree: useWorktree,
                 autoStartEngine: autoStart,
                 testCommand: string.IsNullOrWhiteSpace(testCmd) ? null : testCmd,
-                maxFixCycles: maxCycles);
+                maxFixCycles: maxCycles,
+                initTemplate: initTemplate);
 
             _selectedPipelineJobId = job.Id;
             if (!_pipelineHybridMode)
