@@ -163,8 +163,15 @@
                         <Border Style="{StaticResource WellBorder}" Padding="10,7" Margin="0,0,0,10">
                             <WrapPanel VerticalAlignment="Center">
                                 <TextBlock Text="EFFORT (STRATA):" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,2" />
-                                <ComboBox x:Name="EngineEffortCombo" FontSize="11.5" Padding="7,3" Margin="0,0,14,2" MinWidth="175" SelectionChanged="EngineEffortCombo_SelectionChanged" ToolTip="Уровень размышлений Qwen 4 в Strata. Medium = для Compact нативный low + лимит 3072 (проверено в pi/OpenCode без петель), для Balanced/Ultra high + 3072." x:FieldModifier="internal">
-                                    <ComboBoxItem Content="Medium (рек. · лимит 3K)" Tag="medium" />
+                                <ComboBox x:Name="EngineEffortCombo" FontSize="11.5" Padding="7,3" Margin="0,0,14,2" MinWidth="235" SelectionChanged="EngineEffortCombo_SelectionChanged" ToolTip="Уровень размышлений Qwen 4 в Strata. Выбор Medium автоматически применяет рекомендуемый пресет: Анти-луп (fp16 KV · 1 слот · recover · close-retry), MTP вкл (Loop 2x выкл) и лимит 3072 токенов &lt;think&gt;." x:FieldModifier="internal">
+                                    <ComboBoxItem Tag="medium" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="★ Medium · 3K" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                            <Border Background="{DynamicResource SuccessTintBrush}" BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="1" CornerRadius="4" Padding="5,1" VerticalAlignment="Center">
+                                                <TextBlock Text="РЕКОМЕНДУЕТСЯ" FontSize="9.5" FontFamily="{StaticResource MonoFontFamily}" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                    </ComboBoxItem>
                                     <ComboBoxItem Content="Low (быстро · лимит 1.5K)" Tag="low" />
                                     <ComboBoxItem Content="Off (без &lt;think&gt;)" Tag="off" />
                                     <ComboBoxItem Content="High (глубоко · 6K)" Tag="high" />

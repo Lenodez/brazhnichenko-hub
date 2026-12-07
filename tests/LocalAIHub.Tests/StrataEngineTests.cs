@@ -342,6 +342,21 @@ public class StrataEngineTests
             Assert.Equal(("high", 6144), AiServiceManager.ResolveStrataEffortAndBudget("high", 0, antiLoop: true, isCompactModel: true));
             Assert.Equal(("xhigh", 0), AiServiceManager.ResolveStrataEffortAndBudget("xhigh", 0, antiLoop: true, isCompactModel: true));
 
+            // Selecting "medium" preset automatically enables Anti-Loop and disables Loop 2x (keeps fast MTP active)
+            var presetCfg = new HubConfigData { StrataEffort = "off", StrataAntiLoop = false, StrataQwen4Loop = true };
+            Assert.True(AiServiceManager.ApplyStrataEffortPreset(presetCfg, "medium"));
+            Assert.Equal("medium", presetCfg.StrataEffort);
+            Assert.True(presetCfg.StrataAntiLoop);
+            Assert.False(presetCfg.StrataQwen4Loop);
+
+            // Selecting another level keeps companion checkboxes untouched
+            presetCfg.StrataAntiLoop = false;
+            presetCfg.StrataQwen4Loop = true;
+            Assert.False(AiServiceManager.ApplyStrataEffortPreset(presetCfg, "low"));
+            Assert.Equal("low", presetCfg.StrataEffort);
+            Assert.False(presetCfg.StrataAntiLoop);
+            Assert.True(presetCfg.StrataQwen4Loop);
+
             // Verify fp16 KV preference policy for Qwen 4 .strata builds
             Assert.True(AiServiceManager.ShouldPreferStrataFp16Kv("Qwen4-35B-A3B-Compact.strata", 131072, 16.0));
             Assert.True(AiServiceManager.ShouldPreferStrataFp16Kv("Qwen4-35B-A3B-Compact.strata", 0, 16.0));

@@ -857,16 +857,42 @@ public partial class MainWindow
         if (_suppressAgentsControlSync) return;
         if (AgentsAndApiTabView.EngineEffortCombo?.SelectedItem is not ComboBoxItem item) return;
         string effort = item.Tag?.ToString() ?? "medium";
-        HubConfig.Current.StrataEffort = effort;
+        bool appliedRecommended = AiServiceManager.ApplyStrataEffortPreset(HubConfig.Current, effort);
         HubConfig.Save();
+
+        if (appliedRecommended)
+        {
+            _suppressAgentsControlSync = true;
+            try
+            {
+                if (AgentsAndApiTabView.EngineAntiLoopCheck is not null)
+                    AgentsAndApiTabView.EngineAntiLoopCheck.IsChecked = HubConfig.Current.StrataAntiLoop;
+                if (AgentsAndApiTabView.EngineQwen4LoopCheck is not null)
+                    AgentsAndApiTabView.EngineQwen4LoopCheck.IsChecked = HubConfig.Current.StrataQwen4Loop;
+            }
+            finally
+            {
+                _suppressAgentsControlSync = false;
+            }
+        }
 
         bool isCompact = (_manager.GetActiveLlmFileName() ?? "").Contains("compact", StringComparison.OrdinalIgnoreCase);
         var (cliEff, budget) = AiServiceManager.ResolveStrataEffortAndBudget(
             effort, HubConfig.Current.LlmReasoningBudget, HubConfig.Current.StrataAntiLoop, isCompactModel: isCompact);
         AiServiceManager.WriteStrataRunDefaults(budget, HubConfig.Current.StrataAntiLoop, HubConfig.Current.LlmTemperature);
 
-        string budgetText = budget > 0 ? $"лимит <think> {budget}" : "без лимита";
-        string msg = $"Strata Effort: {effort} (--effort {cliEff}, {budgetText}). Перезапусти движок для применения.";
+        string msg;
+        if (appliedRecommended)
+        {
+            var synced = SyncConnectedModelHarnessesContext();
+            string syncSuffix = synced.Count > 0 ? $" · обновлён {string.Join(", ", synced)}" : "";
+            msg = $"Применён рекомендуемый пресет: Medium (--effort {cliEff}, лимит {budget}, Анти-луп fp16 KV · 1 слот, MTP вкл){syncSuffix}. Перезапусти движок.";
+        }
+        else
+        {
+            string budgetText = budget > 0 ? $"лимит <think> {budget}" : "без лимита";
+            msg = $"Strata Effort: {effort} (--effort {cliEff}, {budgetText}). Перезапусти движок для применения.";
+        }
         StatusFooterText.Text = msg;
         ShowToast(msg, "success");
     }

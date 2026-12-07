@@ -1090,6 +1090,25 @@ public sealed class AiServiceManager
     }
 
     /// <summary>
+    /// Applies the selected Strata effort preset to HubConfigData.
+    /// Selecting "medium" automatically applies the full empirically verified recommended preset:
+    /// Anti-Loop ON (fp16 KV + single slot + recover + close-retry) and Loop 2x OFF (keeps fast MTP active).
+    /// Returns true when the recommended preset auto-configured companion flags.
+    /// </summary>
+    public static bool ApplyStrataEffortPreset(HubConfigData cfg, string? effortSetting)
+    {
+        string mode = (effortSetting ?? "medium").Trim().ToLowerInvariant();
+        cfg.StrataEffort = mode;
+        if (mode == "medium")
+        {
+            cfg.StrataAntiLoop = true;
+            cfg.StrataQwen4Loop = false;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Determines whether a Qwen 4 .strata launch should upgrade KV cache precision from int8 to fp16
     /// when running in single-slot workstation mode (parallel=1). On 16 GB cards with Compact (10.7 GB),
     /// single-slot 128K fp16 KV uses 2.56 GiB (~14.6 GB total VRAM), cutting latency ~30% and eliminating
