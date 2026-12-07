@@ -536,6 +536,19 @@ public partial class MainWindow
             job.FixCycles > 0 ? $"QA · циклов {job.FixCycles}/{job.MaxFixCycles}" : "Тесты (tests/)", StateFor(3));
         UpdateStagePill(PipelineTabView.StagePill4, PipelineTabView.StageText4,
             string.IsNullOrWhiteSpace(job.ReviewVerdict) ? "Read-only аудит" : job.ReviewVerdict, StateFor(4));
+
+        if (string.IsNullOrWhiteSpace(PipelineTabView.PipelineLogBox.Text) && job.History.Count > 0)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var h in job.History)
+            {
+                string gate = h.TestGatePassed.HasValue ? $" · tests={(h.TestGatePassed.Value ? "PASS" : "FAIL")}" : "";
+                string verd = !string.IsNullOrWhiteSpace(h.Verdict) ? $" · {h.Verdict}" : "";
+                sb.AppendLine($"[{h.TimestampUtc}] [{job.FeatureSlug}] {h.Stage} · {h.Label}: {h.ElapsedSec:0.0}s · tools={h.ToolCalls} · hmm={h.HmmCount}{gate}{verd}");
+            }
+            PipelineTabView.PipelineLogBox.Text = sb.ToString();
+            PipelineTabView.PipelineLogBox.ScrollToEnd();
+        }
     }
 
     private void UpdateStagePill(Border pill, TextBlock label, string text, string state)

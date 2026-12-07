@@ -243,4 +243,20 @@ public sealed class RalphPipelineTests : IDisposable
             SynchronizationContext.SetSynchronizationContext(prev);
         }
     }
+
+    [Fact]
+    public async Task RunProcessAsync_DeliversLarge50KBUtf8StdinWithoutWindowsCommandLineLimit()
+    {
+        string bigPayload = "Привет мир! " + new string('X', 50_000);
+        var (rc, stdout, stderr) = await RalphPipelineService.RunProcessAsync(
+            "node",
+            ["-e", "const fs=require('fs'); const s=fs.readFileSync(0,'utf8'); console.log(s.length + ':' + s.startsWith('Привет мир!'));"],
+            _tempDir,
+            timeoutSec: 15,
+            stdinText: bigPayload);
+
+        Assert.Equal(0, rc);
+        Assert.Equal($"{bigPayload.Length}:true", stdout.Trim());
+        Assert.Equal("", stderr.Trim());
+    }
 }

@@ -933,7 +933,8 @@ public sealed class RalphPipelineService
         IReadOnlyList<string> args,
         string workingDir,
         int timeoutSec = 120,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? stdinText = null)
     {
         var psi = new ProcessStartInfo
         {
@@ -944,16 +945,23 @@ public sealed class RalphPipelineService
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
         foreach (string a in args) psi.ArgumentList.Add(a);
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Не удалось запустить процесс: {fileName}");
-        try { proc.StandardInput.Close(); } catch { }
-
         Task<string> outTask = proc.StandardOutput.ReadToEndAsync();
         Task<string> errTask = proc.StandardError.ReadToEndAsync();
+
+        try
+        {
+            if (stdinText is not null)
+                await proc.StandardInput.WriteAsync(stdinText).ConfigureAwait(false);
+            proc.StandardInput.Close();
+        }
+        catch { }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(5, timeoutSec)));
@@ -1107,13 +1115,13 @@ public sealed class RalphPipelineService
             "--no-skills",
             "--no-prompt-templates",
             "--no-context-files",
-            "--no-themes",
-            "--",
-            prompt
+            "--no-themes"
         };
 
+        // Pass prompt via UTF-8 stdin instead of CLI args to avoid Windows CreateProcess 32KB command-line limit
+        // (essential for Stage 3 QA and Stage 4 Review prompts that include SPEC.md + large git diffs).
         var sw = Stopwatch.StartNew();
-        var (rc, stdout, stderr) = await RunProcessAsync("node", args, workDir, timeoutSec, ct);
+        var (rc, stdout, stderr) = await RunProcessAsync("node", args, workDir, timeoutSec, ct, stdinText: prompt);
         sw.Stop();
 
         var thinkSb = new StringBuilder();
