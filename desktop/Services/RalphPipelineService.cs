@@ -875,7 +875,7 @@ public sealed class RalphPipelineService
         return $$"""
             {{prefix}}
 
-            # STAGE 3 — DESTRUCTIVE QA & EDGE-CASE VERIFICATION (ROLE: QA ENGINEER)
+            # STAGE 3 — SPEC-CONFORMANCE & INTEGRATION QA (ROLE: QA ENGINEER)
             You are an independent QA engineer with a fresh context.
             STRICT RULE: You may ONLY create or edit test files matching: `{{allowedGlobs}}`.
             DO NOT modify application/production code! Any edits outside test paths will be automatically reverted.
@@ -886,12 +886,27 @@ public sealed class RalphPipelineService
             ```
 
             ## Your Mission
-            1. Compare the diff against every requirement and edge case in `.pipeline/SPEC.md`.
-            2. Add high-value integration and edge-case tests (boundary values, invalid inputs, error paths, state transitions) to try to break the implementation.
-            3. Run `{{testCmd}}` via `bash`.
-            4. If your new tests expose a real bug in production code, KEEP the failing test (do not weaken it!) and report the exact failure clearly in your final message.
-            5. If everything passes, report what edge cases you verified.
+            1. Audit the diff strictly against the public contracts, invariants, and acceptance criteria in `.pipeline/SPEC.md`.
+            2. Add ONLY high-value missing integration tests (module interactions) or realistic edge-case tests explicitly implied by `.pipeline/SPEC.md`.
+            3. DO NOT invent artificial fuzz/corruption tests (such as mutating internal/private fields to `NaN`, `Infinity`, or `undefined`) unless `.pipeline/SPEC.md` explicitly requires handling corrupted internal state.
+            4. Verify every assertion in your new tests carefully so you do not introduce buggy tests.
+            5. If `.pipeline/SPEC.md` is already well-covered by existing tests, DO NOT force unnecessary extra test files — simply run `{{testCmd}}` via `bash` and confirm it passes.
+            6. If a valid spec-backed test exposes a real bug in production code, KEEP that failing test and clearly explain which `.pipeline/SPEC.md` requirement was violated.
             """;
+    }
+
+    /// <summary>
+    /// Decides which stage follows a green Stage 2 Dev pass:
+    /// - After initial T1..Tn implementation -> go to Stage 3 (QA).
+    /// - After FIX-QA-* or FIX-REVIEW-* passes (where QA's tests are already committed and just passed exit 0)
+    ///   -> skip redundant synthetic QA generation and proceed directly to Stage 4 (Independent Review).
+    /// </summary>
+    public static string DetermineNextStageAfterDev(IEnumerable<string> executedTaskIdsInThisPass)
+    {
+        bool wasFixPass = executedTaskIdsInThisPass.Any(id =>
+            id.StartsWith("FIX-QA-", StringComparison.OrdinalIgnoreCase)
+            || id.StartsWith("FIX-REVIEW-", StringComparison.OrdinalIgnoreCase));
+        return wasFixPass ? "stage4_review" : "stage3_qa";
     }
 
     public static string BuildStage4ReviewPrompt(string workDir, string featureDiff)
@@ -1381,9 +1396,11 @@ public sealed class RalphPipelineService
                     })!;
 
                     Log($"STAGE 2 (Developer TDD): осталось подзадач {pending.Count}/{allTasks.Count}.");
+                    var executedIds = new List<string>();
                     foreach (var item in pending)
                     {
                         ct.ThrowIfCancellationRequested();
+                        executedIds.Add(item.TaskId);
                         Mutate(j => j.CurrentSubtask = $"{item.TaskId}: {item.Title}");
                         Log($"→ {item.TaskId}: {item.Title}");
 
@@ -1425,11 +1442,16 @@ public sealed class RalphPipelineService
                         job = Mutate(j => j.TasksCompleted++)!;
                     }
 
+                    string nextStage = DetermineNextStageAfterDev(executedIds);
                     job = Mutate(j =>
                     {
-                        j.Stage = "stage3_qa";
-                        j.CurrentSubtask = "QA: граничные и разрушающие тесты";
+                        j.Stage = nextStage;
+                        j.CurrentSubtask = nextStage == "stage4_review"
+                            ? "QA-тесты зелёные → переход к независимому код-ревью"
+                            : "QA: проверка контрактов SPEC.md";
                     })!;
+                    if (nextStage == "stage4_review")
+                        Log("✓ Все тесты (включая QA) зелёные — перехожу сразу в Stage 4 (Review) без повторного QA-цикла.");
                 }
 
                 // -------------------- STAGE 3: QA ENGINEER --------------------

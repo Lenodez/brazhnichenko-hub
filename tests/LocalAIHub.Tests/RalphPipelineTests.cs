@@ -259,4 +259,18 @@ public sealed class RalphPipelineTests : IDisposable
         Assert.Equal($"{bigPayload.Length}:true", stdout.Trim());
         Assert.Equal("", stderr.Trim());
     }
+
+    [Fact]
+    public void Stage3QaTransitionAndPrompt_PreventSyntheticNanWhackAMoleLoops()
+    {
+        // Initial feature tasks -> go to Stage 3 QA
+        Assert.Equal("stage3_qa", RalphPipelineService.DetermineNextStageAfterDev(["T1", "T2", "T3"]));
+        // After fixing QA-exposed bugs (all QA tests now pass exit 0) -> go straight to Stage 4 Review
+        Assert.Equal("stage4_review", RalphPipelineService.DetermineNextStageAfterDev(["FIX-QA-1"]));
+        Assert.Equal("stage4_review", RalphPipelineService.DetermineNextStageAfterDev(["FIX-REVIEW-1"]));
+
+        string qaPrompt = RalphPipelineService.BuildStage3QaPrompt(_tempDir, "+diff", "node --test", "tests/");
+        Assert.Contains("DO NOT invent artificial fuzz/corruption tests", qaPrompt);
+        Assert.Contains("DO NOT force unnecessary extra test files", qaPrompt);
+    }
 }
