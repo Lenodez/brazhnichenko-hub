@@ -53,6 +53,39 @@ public partial class MainWindow
             : "Режим 1: локальный ПМ создаст .pipeline/SPEC.md и TASKS.md, затем пауза на проверку и автоматическая реализация 2→3→4.";
     }
 
+    internal void PipelineToggleGoalHelp_Click()
+    {
+        if (PipelineTabView?.PipelineGoalHelpCard is null) return;
+        bool open = PipelineTabView.PipelineGoalHelpCard.Visibility != Visibility.Visible;
+        PipelineTabView.PipelineGoalHelpCard.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal void PipelineInsertGoalTemplate_Click()
+    {
+        if (PipelineTabView?.PipelineGoalBox is null) return;
+        const string template =
+            "Цель и стек:\n" +
+            "- Что создаём и на чём (например: игра / сервис на JS или C#, без внешних библиотек).\n\n" +
+            "Ключевые требования:\n" +
+            "1. ...\n" +
+            "2. ...\n" +
+            "3. ...\n\n" +
+            "Инварианты и граничные случаи:\n" +
+            "- (например: фиксированный шаг 60 Гц для 60/120/144 Гц, валидация входных данных, поведение при ошибках)\n\n" +
+            "Тестируемость и ограничения:\n" +
+            "- Чистую логику вынести в src/ с юнит-тестами в tests/.\n" +
+            "- Не добавлять лишние зависимости и не менять несвязанные файлы.";
+
+        if (string.IsNullOrWhiteSpace(PipelineTabView.PipelineGoalBox.Text))
+            PipelineTabView.PipelineGoalBox.Text = template;
+        else
+            PipelineTabView.PipelineGoalBox.Text = PipelineTabView.PipelineGoalBox.Text.TrimEnd() + "\n\n" + template;
+
+        PipelineTabView.PipelineGoalHelpCard.Visibility = Visibility.Collapsed;
+        PipelineTabView.PipelineGoalBox.Focus();
+        PipelineTabView.PipelineGoalBox.CaretIndex = PipelineTabView.PipelineGoalBox.Text.Length;
+    }
+
     internal void PipelineBrowseFolder_Click(bool isSpecDir)
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog

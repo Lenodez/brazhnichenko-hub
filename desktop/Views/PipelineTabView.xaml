@@ -77,7 +77,30 @@
 
                         <!-- Row 2A: Full Mode Goal Input -->
                         <StackPanel x:Name="PipelineGoalPanel" Margin="0,0,0,8" x:FieldModifier="internal">
-                            <TextBlock Text="ОПИСАНИЕ ЗАДАЧИ (ДЛЯ STAGE 1 · PM / TECH LEAD)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <TextBlock Text="ОПИСАНИЕ ЗАДАЧИ (ДЛЯ STAGE 1 · PM / TECH LEAD)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                <Button x:Name="PipelineGoalHelpBtn" Content="?" Style="{StaticResource DarkButton}" FontFamily="{StaticResource MonoFontFamily}" FontWeight="Bold" FontSize="10.5" Padding="6,0" MinWidth="20" Height="18" Margin="7,0,0,0" VerticalAlignment="Center" Click="PipelineGoalHelpBtn_Click" ToolTip="Нажми для шпаргалки: как написать чёткое ТЗ для локальной модели (плюс готовый шаблон)" x:FieldModifier="internal" />
+                            </StackPanel>
+
+                            <Border x:Name="PipelineGoalHelpCard" Visibility="Collapsed" Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,1,1,1" CornerRadius="4" Padding="11,9" Margin="0,0,0,6" x:FieldModifier="internal">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="Вставить шаблон ТЗ" Style="{StaticResource PrimaryButton}" Padding="9,3" FontSize="11" Margin="0,0,6,0" Click="PipelineInsertGoalTemplateBtn_Click" />
+                                            <Button Content="✕" Style="{StaticResource DarkButton}" Padding="7,2" FontSize="11" Click="PipelineGoalHelpBtn_Click" />
+                                        </StackPanel>
+                                        <TextBlock Text="Как написать сильное ТЗ для локального конвейера (5 правил)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="18">
+                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="1. Цель и стек (1–2 фразы): " /><Run Text="что делаем и на чём (например: игра Doodle Jump на чистом HTML5 Canvas + JS, без npm-пакетов)." /><LineBreak />
+                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="2. Конкретный список фич: " /><Run Text="вместо «сделай красиво» — конкретика: размеры поля, типы платформ, управление, счёт/рекорд, звуки, экраны." /><LineBreak />
+                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="3. Инварианты и краевые случаи: " /><Run Text="фиксированный шаг 60 Гц (одинаковая скорость на 60/120/144 Гц), макс. разрыв платформ ≤ 0.78 высоты прыжка, защита от пустых/отрицательных входов." /><LineBreak />
+                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="4. Тестируемая логика: " /><Run Text="выноси физику/бизнес-логику в чистые модули (src/), чтобы Stage 2 и QA реально проверяли их автотестами." /><LineBreak />
+                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="5. Ограничения (чего НЕ делать): " /><Run Text="без сторонних библиотек, без бэкенда, не трогать несвязанные файлы." />
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+
                             <TextBox x:Name="PipelineGoalBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="130" VerticalScrollBarVisibility="Auto" FontSize="12.5" Padding="8,6" ToolTip="Высокоуровневое описание фичи, контрактов и ожидаемого поведения." x:FieldModifier="internal" />
                         </StackPanel>
 

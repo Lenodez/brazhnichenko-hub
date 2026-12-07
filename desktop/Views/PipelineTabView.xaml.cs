@@ -16,6 +16,8 @@ public partial class PipelineTabView : System.Windows.Controls.UserControl
     private void PipelineRefreshBtn_Click(object sender, RoutedEventArgs e) => Host?.RefreshPipelineUi();
     private void PipelineModeFullBtn_Click(object sender, RoutedEventArgs e) => Host?.SetPipelineInputMode(hybrid: false);
     private void PipelineModeHybridBtn_Click(object sender, RoutedEventArgs e) => Host?.SetPipelineInputMode(hybrid: true);
+    private void PipelineGoalHelpBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineToggleGoalHelp_Click();
+    private void PipelineInsertGoalTemplateBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineInsertGoalTemplate_Click();
     private void PipelineBrowseRepoBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineBrowseFolder_Click(isSpecDir: false);
     private void PipelineBrowseSpecDirBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineBrowseFolder_Click(isSpecDir: true);
     private void PipelineEnqueueStartBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineEnqueue_Click(startImmediately: true);
