@@ -210,6 +210,8 @@ public sealed class AgentHarnessTests : IDisposable
         Assert.True(piProviders.ContainsKey("existing-cloud"));
         Assert.Equal("http://127.0.0.1:18080/v1", piProviders["brazhnichenko-hub"]!["baseUrl"]!.GetValue<string>());
         Assert.Equal("openai-completions", piProviders["brazhnichenko-hub"]!["api"]!.GetValue<string>());
+        Assert.False(piProviders["brazhnichenko-hub"]!["compat"]!["supportsDeveloperRole"]!.GetValue<bool>());
+        Assert.False(piProviders["brazhnichenko-hub"]!["compat"]!["supportsReasoningEffort"]!.GetValue<bool>());
 
         Assert.True(AgentHarnessService.DisconnectModelHarness("pi", piPath).Ok);
         Assert.False(AgentHarnessService.IsModelHarnessConnected(piDesc, piPath));

@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.12</h1>
+  <h1>Brazhnichenko Hub v5.13</h1>
   <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
@@ -15,7 +15,14 @@
 
 ---
 
-## Что нового в `v5.12` (Анти-луп, Medium Effort и Loop 2x для ⚡ Strata Qwen 4 + Live-телеметрия)
+## Что нового в `v5.13` (Проверенный пресет ⚡ Strata Qwen 4 Compact + `pi` compat)
+
+- **Проверенный пресет для `Qwen4-35B-A3B-Compact.strata` (`v5.13.0`):** по результатам 6-конфигурационного бенчмарка в многоходовом кодинге (`pi` CLI, 35 запросов, 36K токенов) Хаб теперь автоматически включает для Qwen 4 Compact оптимальный профиль без петель и таймаутов:
+  - **1 слот (`parallel: 1`) + точный `--kv fp16`** на картах `≥ 15 ГБ` (RTX 4080 16 ГБ: `14.6 / 16.4 ГБ` при 128K + MTP) — повышает **KV reuse до 62–99%** и ускоряет работу на ~30% (160–176 tok/s, MTP accept 72.6%) по сравнению с `int8` и авто-3 слотами;
+  - **Нативный `effort=low` + бюджет 3072 токенов** для пресета `Medium` на Compact (включая запись обоих ключей `effort` и `reasoning_effort` + `reasoning_close_retry: true`), полностью убирающий `Hmm. Hmm.`-перепроверки и 180-секундные зависания (6.2× быстрее базового `high`);
+  - **Официальный `compat` для `pi` (`~/.pi/agent/models.json`):** добавлены `supportsDeveloperRole: false` и `supportsReasoningEffort: false`, чтобы `pi` не отправлял роль `developer` и не перезаписывал серверный `effort` на `medium/high`.
+
+### Ранее в `v5.12` (Анти-луп, Live-телеметрия и `llama.cpp` n_ctx)
 
 - **Исправлен контекст и телеметрия `llama.cpp` для `pi` / OpenCode (`v5.12.3`):** `InferenceTelemetryService` больше не путает `llamacpp:n_tokens_max` (длина последнего запроса) с реальным окном контекста `n_ctx` — читает истинный `n_ctx` из `GET /props` (устраняет обрезку `contextWindow` до 9K–12K в `pi` и ошибку `Response was truncated before completion`). Также добавлен расчёт средних `decode tok/s`, `prefill tok/s` и `KV-кэш reuse %` из кумулятивных счётчиков `llama-server`, когда gauge-метрики в простое равны 0.
 - **Официальный сэмплинг Qwen 4 + серверный `reasoning_loop_recovery: "recover"` (`v5.12.2`):** убраны `repetition_penalty > 1.0` и `presence_penalty` в Thinking-режиме (которые вызывали синонимичный «слоп» на Qwen 4). Анти-луп теперь использует только фразовый детектор петель Strata (`reasoning_loop_recovery: "recover"`), бюджет `<think>` и официальный сэмплинг Qwen 4 / Unsloth (`temp 1.0 / top_p 0.95 / top_k 20` для Thinking; `temp 0.7 / top_p 0.80 / presence_penalty 1.5` для Non-thinking `Off`).

@@ -334,12 +334,21 @@ public class StrataEngineTests
             File.Delete(Path.Combine(tempRoot, "Qwen4-35B-A3B-PLE-Q4.gguf"));
             Assert.Equal("q8", AiServiceManager.ResolveQwen4StrataPleArg(fakeModelPath));
 
-            // Verify Effort + Anti-Loop mapping and run-defaults.json writer
-            Assert.Equal(("high", 3072), AiServiceManager.ResolveStrataEffortAndBudget("medium", 0, antiLoop: true));
-            Assert.Equal(("low", 1536), AiServiceManager.ResolveStrataEffortAndBudget("low", 0, antiLoop: true));
-            Assert.Equal(("off", 0), AiServiceManager.ResolveStrataEffortAndBudget("off", 4096, antiLoop: true));
-            Assert.Equal(("high", 6144), AiServiceManager.ResolveStrataEffortAndBudget("high", 0, antiLoop: true));
-            Assert.Equal(("xhigh", 0), AiServiceManager.ResolveStrataEffortAndBudget("xhigh", 0, antiLoop: true));
+            // Verify Effort + Anti-Loop mapping (including Compact-specific medium -> native low + 3072) and run-defaults.json writer
+            Assert.Equal(("high", 3072), AiServiceManager.ResolveStrataEffortAndBudget("medium", 0, antiLoop: true, isCompactModel: false));
+            Assert.Equal(("low", 3072), AiServiceManager.ResolveStrataEffortAndBudget("medium", 0, antiLoop: true, isCompactModel: true));
+            Assert.Equal(("low", 1536), AiServiceManager.ResolveStrataEffortAndBudget("low", 0, antiLoop: true, isCompactModel: true));
+            Assert.Equal(("off", 0), AiServiceManager.ResolveStrataEffortAndBudget("off", 4096, antiLoop: true, isCompactModel: true));
+            Assert.Equal(("high", 6144), AiServiceManager.ResolveStrataEffortAndBudget("high", 0, antiLoop: true, isCompactModel: true));
+            Assert.Equal(("xhigh", 0), AiServiceManager.ResolveStrataEffortAndBudget("xhigh", 0, antiLoop: true, isCompactModel: true));
+
+            // Verify fp16 KV preference policy for Qwen 4 .strata builds
+            Assert.True(AiServiceManager.ShouldPreferStrataFp16Kv("Qwen4-35B-A3B-Compact.strata", 131072, 16.0));
+            Assert.True(AiServiceManager.ShouldPreferStrataFp16Kv("Qwen4-35B-A3B-Compact.strata", 0, 16.0));
+            Assert.False(AiServiceManager.ShouldPreferStrataFp16Kv("Qwen4-35B-A3B-Compact.strata", 131072, 12.0));
+            Assert.True(AiServiceManager.ShouldPreferStrataFp16Kv("Qwen4-35B-A3B-Compact.strata", 65536, 12.0));
+            Assert.False(AiServiceManager.ShouldPreferStrataFp16Kv("Qwen4-35B-A3B-Balanced.strata", 131072, 16.0));
+            Assert.True(AiServiceManager.ShouldPreferStrataFp16Kv("Qwen4-35B-A3B-Balanced.strata", 131072, 24.0));
 
             string defaultsPath = Path.Combine(tempRoot, "run-defaults.json");
             AiServiceManager.WriteStrataRunDefaults(3072, antiLoop: true, temperature: 1.0, overridePath: defaultsPath);
@@ -349,26 +358,37 @@ public class StrataEngineTests
             Assert.Equal(20, defJson["sampling"]!["top_k"]!.GetValue<int>());
 
             // Verify server-side anti-loop launch config patcher:
-            // Thinking mode uses reasoning_loop_recovery="recover" + official Qwen 4 sampling (NO repetition_penalty!)
+            // Thinking mode uses reasoning_loop_recovery="recover", reasoning_close_retry=true, parallel=1,
+            // reasoning_effort + effort, fp16 KV upgrade, and official Qwen 4 sampling (NO repetition_penalty!)
             string baseLaunchJson = """
                 {
                   "exe": "component:strata-q4-lite/strata-q4-lite",
                   "args": ["--model", "D:\\LocalLLM\\models\\Qwen4-35B-A3B-Compact.strata", "--max-ctx", "131072", "--kv", "int8"],
+                  "args_written": ["--model", "D:\\LocalLLM\\models\\Qwen4-35B-A3B-Compact.strata", "--max-ctx", "131072", "--kv", "int8"],
+                  "args_derived": ["--model", "D:\\LocalLLM\\models\\Qwen4-35B-A3B-Compact.strata", "--max-ctx", "131072", "--kv", "int8"],
                   "port": 18080,
                   "effort": "high"
                 }
                 """;
             string patchedText = AiServiceManager.BuildPatchedStrataLaunchConfig(
-                baseLaunchJson, port: 18080, ctxSize: 262144, cliEffort: "high",
-                reasoningBudgetTokens: 3072, antiLoop: true, temperature: 1.0);
+                baseLaunchJson, port: 18080, ctxSize: 262144, cliEffort: "low",
+                reasoningBudgetTokens: 3072, antiLoop: true, temperature: 1.0,
+                preferSingleSlot: true, preferFp16Kv: true);
             var patched = System.Text.Json.Nodes.JsonNode.Parse(patchedText)!.AsObject();
             Assert.Equal("recover", patched["reasoning_loop_recovery"]!.GetValue<string>());
+            Assert.True(patched["reasoning_close_retry"]!.GetValue<bool>());
+            Assert.Equal(1, patched["parallel"]!.GetValue<int>());
+            Assert.Equal("low", patched["effort"]!.GetValue<string>());
+            Assert.Equal("low", patched["reasoning_effort"]!.GetValue<string>());
             Assert.Equal(3072, patched["reasoning_budget_tokens"]!.GetValue<int>());
             Assert.Equal(1.0, patched["sampling"]!["temperature"]!.GetValue<double>());
             Assert.Equal(0.95, patched["sampling"]!["top_p"]!.GetValue<double>());
             Assert.Null(patched["sampling"]!["repetition_penalty"]);
             Assert.Null(patched["sampling"]!["presence_penalty"]);
             Assert.Equal("262144", patched["args"]![3]!.GetValue<string>());
+            Assert.Equal("fp16", patched["args"]![5]!.GetValue<string>());
+            Assert.Equal("fp16", patched["args_written"]![5]!.GetValue<string>());
+            Assert.Equal("fp16", patched["args_derived"]![5]!.GetValue<string>());
 
             // Non-thinking mode (effort=off) uses official Qwen 4 instruct sampling (temp 0.7, top_p 0.8, presence_penalty 1.5)
             string patchedOffText = AiServiceManager.BuildPatchedStrataLaunchConfig(

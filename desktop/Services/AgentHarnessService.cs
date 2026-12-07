@@ -822,6 +822,13 @@ public static class AgentHarnessService
                     ["baseUrl"] = baseUrl,
                     ["api"] = "openai-completions",
                     ["apiKey"] = "local-hub",
+                    // Matches Strata's verified pi harness config: avoids role="developer" and prevents pi
+                    // from overriding server-side effort/budget (critical for Qwen 4 Compact stability).
+                    ["compat"] = new JsonObject
+                    {
+                        ["supportsDeveloperRole"] = false,
+                        ["supportsReasoningEffort"] = false
+                    },
                     ["models"] = new JsonArray
                     {
                         new JsonObject
@@ -830,7 +837,15 @@ public static class AgentHarnessService
                             ["name"] = friendlyName,
                             ["contextWindow"] = ctx,
                             ["maxTokens"] = maxOut,
-                            ["reasoning"] = isReasoning
+                            ["reasoning"] = isReasoning,
+                            ["input"] = new JsonArray { "text" },
+                            ["cost"] = new JsonObject
+                            {
+                                ["input"] = 0,
+                                ["output"] = 0,
+                                ["cacheRead"] = 0,
+                                ["cacheWrite"] = 0
+                            }
                         }
                     }
                 };

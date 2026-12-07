@@ -860,8 +860,9 @@ public partial class MainWindow
         HubConfig.Current.StrataEffort = effort;
         HubConfig.Save();
 
+        bool isCompact = (_manager.GetActiveLlmFileName() ?? "").Contains("compact", StringComparison.OrdinalIgnoreCase);
         var (cliEff, budget) = AiServiceManager.ResolveStrataEffortAndBudget(
-            effort, HubConfig.Current.LlmReasoningBudget, HubConfig.Current.StrataAntiLoop);
+            effort, HubConfig.Current.LlmReasoningBudget, HubConfig.Current.StrataAntiLoop, isCompactModel: isCompact);
         AiServiceManager.WriteStrataRunDefaults(budget, HubConfig.Current.StrataAntiLoop, HubConfig.Current.LlmTemperature);
 
         string budgetText = budget > 0 ? $"лимит <think> {budget}" : "без лимита";
@@ -877,13 +878,14 @@ public partial class MainWindow
         HubConfig.Current.StrataAntiLoop = on;
         HubConfig.Save();
 
+        bool isCompact = (_manager.GetActiveLlmFileName() ?? "").Contains("compact", StringComparison.OrdinalIgnoreCase);
         var (_, budget) = AiServiceManager.ResolveStrataEffortAndBudget(
-            HubConfig.Current.StrataEffort, HubConfig.Current.LlmReasoningBudget, on);
+            HubConfig.Current.StrataEffort, HubConfig.Current.LlmReasoningBudget, on, isCompactModel: isCompact);
         AiServiceManager.WriteStrataRunDefaults(budget, on, HubConfig.Current.LlmTemperature);
         var synced = SyncConnectedModelHarnessesContext();
         string syncSuffix = synced.Count > 0 ? $" · обновлён {string.Join(", ", synced)}" : "";
         string msg = on
-            ? $"Анти-луп включён (penalty + лимит <think>){syncSuffix}. Перезапусти движок/сессию."
+            ? $"Анти-луп включён (fp16 KV · 1 слот · recover · close-retry){syncSuffix}. Перезапусти движок."
             : $"Анти-луп выключен{syncSuffix}.";
         StatusFooterText.Text = msg;
         ShowToast(msg, on ? "success" : "info");
