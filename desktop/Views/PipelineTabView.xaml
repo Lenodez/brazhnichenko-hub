@@ -21,7 +21,7 @@
 
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Конвейер задач (Ralph · 4 стадии · 1 GPU)" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="Асинхронная FIFO-очередь поверх pi -p --no-session и ⚡ Strata: 1. SPEC/TASKS → 2. TDD → 3. QA → 4. Review. Чистый контекст на каждый шаг + изоляция git worktree." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,12,0" />
+                    <TextBlock Text="Последовательная FIFO-очередь поверх pi -p --no-session и ⚡ Strata: 1. SPEC/TASKS → 2. TDD → 3. QA → 4. Review. Чистый контекст на каждый шаг + git worktree." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,12,0" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -37,13 +37,12 @@
                     <Expander.Header>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="?" FontFamily="{StaticResource MonoFontFamily}" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                            <TextBlock Text="Быстрый старт: что нужно, чтобы Конвейер заработал" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Чек-лист готовности и быстрый старт" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                             <TextBlock x:Name="PipelineReadinessSummaryText" Text="  ·  проверка окружения…" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" x:FieldModifier="internal" />
                         </StackPanel>
                     </Expander.Header>
                     <Border Padding="12,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
                         <StackPanel>
-                            <!-- Live Readiness Strip -->
                             <WrapPanel Margin="0,0,0,10">
                                 <Border Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,6,4">
                                     <TextBlock x:Name="PipelineCheckGitText" Text="○ Git" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" x:FieldModifier="internal" />
@@ -59,15 +58,12 @@
                                 </Border>
                             </WrapPanel>
 
-                            <!-- 4-Step Mini-Guide -->
                             <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,10">
-                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="1. Минимальные требования: " /><Run Text="Git + Node.js 22+ + консольный агент pi (" /><Run FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" Text="npm i -g @mariozechner/pi-coding-agent" /><Run Text="). Конфиг pi (~/.pi/agent/models.json) Хаб обновит сам." /><LineBreak />
-                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="2. Выбор модели и пресета: " /><Run Text="в разделе «Агенты и API → Чисто движок» выбери локальную модель (рекомендуется Qwen 4 35B-A3B Compact [⚡ Strata] + зелёный пресет ★ Medium · 3K). Вручную движок запускать не нужно — Конвейер поднимет его сам." /><LineBreak />
-                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="3. Полный локальный цикл (1 → 4): " /><Run Text="введи любую папку (даже новую, например D:\my-app — Git и шаблон создадутся сами), напиши ТЗ и жми «▶ В очередь и запустить». После Stage 1 проверь SPEC.md / TASKS.md и нажми «Утвердить»." /><LineBreak />
-                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="4. Гибридный режим (2 → 4, $0 за кодинг): " /><Run Text="либо подсунь папку с готовыми SPEC.md и TASKS.md, либо подключи MCP в «Агенты и API» — тогда Claude Code / Cursor / Antigravity смогут сами ставить задачи сюда через инструмент enqueue_pipeline_task." />
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="1. Окружение: " /><Run Text="Git + Node.js 22+ + агент pi (" /><Run FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" Text="npm i -g @mariozechner/pi-coding-agent" /><Run Text="). Конфиг pi Хаб настраивает сам." /><LineBreak />
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="2. Модель: " /><Run Text="в «Агенты и API → Чисто движок» выбери локальную модель (рек. Qwen 4 35B-A3B Compact [⚡ Strata] + ★ Medium · 3K). Запускать вручную не нужно — Конвейер поднимет её сам." /><LineBreak />
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="3. Как работать: " /><Run Text="в «Полном цикле» всё делает локальная модель; в «Гибриде» скопируй 1 стартовый промпт в большую модель (Claude / Cursor / Antigravity / Codex) — она проверит MCP, обсудит задачу и сама отправит её сюда на бесплатную реализацию." />
                             </TextBlock>
 
-                            <!-- Quick Jump Actions -->
                             <WrapPanel>
                                 <Button Content="Выбрать модель / Effort ↗" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="11.5" Margin="0,0,6,2" Click="PipelineGoToEngineBtn_Click" />
                                 <Button Content="Подключить MCP (для гибрида) ↗" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Margin="0,0,6,2" Click="PipelineGoToMcpBtn_Click" />
@@ -78,136 +74,187 @@
                 </Expander>
 
                 <!-- ================================================================ -->
-                <!-- CARD 1: ENQUEUE NEW FEATURE TASK                                 -->
+                <!-- CARD 1: MODE SWITCHER (FULL LOCAL vs HYBRID FRONTIER -> LOCAL)   -->
                 <!-- ================================================================ -->
                 <Border Style="{StaticResource CardBorder}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,1,1,1" Margin="0,0,0,12">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,10">
                             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                                <Button x:Name="PipelineModeFullBtn" Content="Полный цикл (1 → 4)" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="11.5" Margin="0,0,6,0" Click="PipelineModeFullBtn_Click" x:FieldModifier="internal" />
-                                <Button x:Name="PipelineModeHybridBtn" Content="Гибрид из SPEC/TASKS (2 → 4)" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Click="PipelineModeHybridBtn_Click" x:FieldModifier="internal" />
+                                <Button x:Name="PipelineModeFullBtn" Content="Полный локальный цикл (1 → 4)" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="11.5" Margin="0,0,6,0" Click="PipelineModeFullBtn_Click" x:FieldModifier="internal" />
+                                <Button x:Name="PipelineModeHybridBtn" Content="Гибрид: Большая модель → Локальный код" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Click="PipelineModeHybridBtn_Click" x:FieldModifier="internal" />
                             </WrapPanel>
                             <StackPanel>
-                                <TextBlock Text="Новая задача в FIFO-очередь" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock x:Name="PipelineModeHintText" Text="Режим 1: локальный ПМ создаст .pipeline/SPEC.md и TASKS.md, затем пауза на проверку и автоматическая реализация 2→3→4." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,12,0" x:FieldModifier="internal" />
+                                <TextBlock x:Name="PipelineCard1TitleText" Text="Новая задача в FIFO-очередь" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" x:FieldModifier="internal" />
+                                <TextBlock x:Name="PipelineModeHintText" Text="Локальный ПМ создаст .pipeline/SPEC.md и TASKS.md, затем пауза на проверку и автоматическая реализация 2→3→4." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,12,0" x:FieldModifier="internal" />
                             </StackPanel>
                         </DockPanel>
 
-                        <!-- Row 1: Repo + Slug + Test Command -->
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="2.1*" />
-                                <ColumnDefinition Width="10" />
-                                <ColumnDefinition Width="1.1*" />
-                                <ColumnDefinition Width="10" />
-                                <ColumnDefinition Width="1.2*" />
-                            </Grid.ColumnDefinitions>
+                        <!-- ====================================================== -->
+                        <!-- MODE A: FULL LOCAL CYCLE FORM (Stage 1 -> 2 -> 3 -> 4) -->
+                        <!-- ====================================================== -->
+                        <StackPanel x:Name="PipelineFullModeContainer" x:FieldModifier="internal">
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2.1*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="1.1*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="1.2*" />
+                                </Grid.ColumnDefinitions>
 
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="РАБОЧАЯ ПАПКА ПРОЕКТА (GIT СОЗДАСТСЯ САМ)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Content="Обзор…" Style="{StaticResource DarkButton}" Padding="10,5" FontSize="11.5" Margin="6,0,0,0" Click="PipelineBrowseRepoBtn_Click" />
-                                    <TextBox x:Name="PipelineRepoBox" FontSize="12" Padding="8,5" ToolTip="Выбери существующий проект или просто введи новый путь (например, D:\doodle-game) — Хаб сам создаст папку, git-репозиторий и стартовый коммит." x:FieldModifier="internal" />
-                                </DockPanel>
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="ИМЯ ФИЧИ (ВЕТКА FEAT/...)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="PipelineSlugBox" Text="new-feature" FontSize="12" Padding="8,5" ToolTip="Короткий латинский slug для ветки feat/&lt;slug&gt; и папки worktree" x:FieldModifier="internal" />
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="4">
-                                <TextBlock Text="КОМАНДА ТЕСТОВ (ГЕЙТ)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="PipelineTestCmdBox" FontSize="12" Padding="8,5" ToolTip="Оставь пустым для автодетекта (node --test / npm test / dotnet test / pytest)" x:FieldModifier="internal" />
-                            </StackPanel>
-                        </Grid>
-
-                        <!-- Row 2A: Full Mode Goal Input -->
-                        <StackPanel x:Name="PipelineGoalPanel" Margin="0,0,0,8" x:FieldModifier="internal">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <TextBlock Text="ОПИСАНИЕ ЗАДАЧИ (ДЛЯ STAGE 1 · PM / TECH LEAD)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                <Button x:Name="PipelineGoalHelpBtn" Content="?" Style="{StaticResource DarkButton}" FontFamily="{StaticResource MonoFontFamily}" FontWeight="Bold" FontSize="10.5" Padding="6,0" MinWidth="20" Height="18" Margin="7,0,0,0" VerticalAlignment="Center" Click="PipelineGoalHelpBtn_Click" ToolTip="Нажми для шпаргалки: как написать чёткое ТЗ для локальной модели (плюс готовый шаблон)" x:FieldModifier="internal" />
-                            </StackPanel>
-
-                            <Border x:Name="PipelineGoalHelpCard" Visibility="Collapsed" Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,1,1,1" CornerRadius="4" Padding="11,9" Margin="0,0,0,6" x:FieldModifier="internal">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,6">
-                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="Вставить шаблон ТЗ" Style="{StaticResource PrimaryButton}" Padding="9,3" FontSize="11" Margin="0,0,6,0" Click="PipelineInsertGoalTemplateBtn_Click" />
-                                            <Button Content="✕" Style="{StaticResource DarkButton}" Padding="7,2" FontSize="11" Click="PipelineGoalHelpBtn_Click" />
-                                        </StackPanel>
-                                        <TextBlock Text="Как написать сильное ТЗ для локального конвейера (5 правил)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="РАБОЧАЯ ПАПКА ПРОЕКТА (GIT СОЗДАСТСЯ САМ)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="Обзор…" Style="{StaticResource DarkButton}" Padding="10,5" FontSize="11.5" Margin="6,0,0,0" Click="PipelineBrowseRepoBtn_Click" />
+                                        <TextBox x:Name="PipelineRepoBox" FontSize="12" Padding="8,5" ToolTip="Выбери существующий проект или просто введи новый путь (например, D:\doodle-game) — Хаб сам создаст папку, git-репозиторий и стартовый коммит." x:FieldModifier="internal" />
                                     </DockPanel>
-                                    <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="18">
-                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="1. Цель и стек (1–2 фразы): " /><Run Text="что делаем и на чём (например: игра Doodle Jump на чистом HTML5 Canvas + JS, без npm-пакетов)." /><LineBreak />
-                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="2. Конкретный список фич: " /><Run Text="вместо «сделай красиво» — конкретика: размеры поля, типы платформ, управление, счёт/рекорд, звуки, экраны." /><LineBreak />
-                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="3. Инварианты и краевые случаи: " /><Run Text="фиксированный шаг 60 Гц (одинаковая скорость на 60/120/144 Гц), макс. разрыв платформ ≤ 0.78 высоты прыжка, защита от пустых/отрицательных входов." /><LineBreak />
-                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="4. Тестируемая логика: " /><Run Text="выноси физику/бизнес-логику в чистые модули (src/), чтобы Stage 2 и QA реально проверяли их автотестами." /><LineBreak />
-                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="5. Ограничения (чего НЕ делать): " /><Run Text="без сторонних библиотек, без бэкенда, не трогать несвязанные файлы." />
-                                    </TextBlock>
                                 </StackPanel>
+
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="ИМЯ ФИЧИ (ВЕТКА FEAT/...)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                    <TextBox x:Name="PipelineSlugBox" Text="new-feature" FontSize="12" Padding="8,5" ToolTip="Короткий латинский slug для ветки feat/&lt;slug&gt; и папки worktree" x:FieldModifier="internal" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Text="КОМАНДА ТЕСТОВ (ОСТАВЬ ПУСТЫМ)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                    <TextBox x:Name="PipelineTestCmdBox" FontSize="12" Padding="8,5" ToolTip="Оставь пустым для автодетекта (node --test / npm test / dotnet test / pytest)" x:FieldModifier="internal" />
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <TextBlock Text="ОПИСАНИЕ ЗАДАЧИ (ДЛЯ STAGE 1 · PM / TECH LEAD)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <Button x:Name="PipelineGoalHelpBtn" Content="?" Style="{StaticResource DarkButton}" FontFamily="{StaticResource MonoFontFamily}" FontWeight="Bold" FontSize="10.5" Padding="6,0" MinWidth="20" Height="18" Margin="7,0,0,0" VerticalAlignment="Center" Click="PipelineGoalHelpBtn_Click" ToolTip="Нажми для шпаргалки: как написать чёткое ТЗ для локальной модели (плюс готовый шаблон)" x:FieldModifier="internal" />
+                                </StackPanel>
+
+                                <Border x:Name="PipelineGoalHelpCard" Visibility="Collapsed" Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,1,1,1" CornerRadius="4" Padding="11,9" Margin="0,0,0,6" x:FieldModifier="internal">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="Вставить шаблон ТЗ" Style="{StaticResource PrimaryButton}" Padding="9,3" FontSize="11" Margin="0,0,6,0" Click="PipelineInsertGoalTemplateBtn_Click" />
+                                                <Button Content="✕" Style="{StaticResource DarkButton}" Padding="7,2" FontSize="11" Click="PipelineGoalHelpBtn_Click" />
+                                            </StackPanel>
+                                            <TextBlock Text="Как написать сильное ТЗ для локального конвейера (5 правил)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="18">
+                                            <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="1. Цель и стек (1–2 фразы): " /><Run Text="что делаем и на чём (например: игра Doodle Jump на чистом HTML5 Canvas + JS, без npm-пакетов)." /><LineBreak />
+                                            <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="2. Конкретный список фич: " /><Run Text="вместо «сделай красиво» — конкретика: размеры поля, типы платформ, управление, счёт/рекорд, звуки, экраны." /><LineBreak />
+                                            <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="3. Инварианты и краевые случаи: " /><Run Text="фиксированный шаг 60 Гц (одинаковая скорость на 60/120/144 Гц), макс. разрыв платформ ≤ 0.78 высоты прыжка, защита от пустых/отрицательных входов." /><LineBreak />
+                                            <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="4. Тестируемая логика: " /><Run Text="выноси физику/бизнес-логику в чистые модули (src/), чтобы Stage 2 и QA реально проверяли их автотестами." /><LineBreak />
+                                            <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="5. Ограничения (чего НЕ делать): " /><Run Text="без сторонних библиотек, без бэкенда, не трогать несвязанные файлы." />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBox x:Name="PipelineGoalBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="130" VerticalScrollBarVisibility="Auto" FontSize="12.5" Padding="8,6" ToolTip="Высокоуровневое описание фичи, контрактов и ожидаемого поведения." x:FieldModifier="internal" />
+                            </StackPanel>
+
+                            <Border Style="{StaticResource WellBorder}" Padding="10,7" Margin="0,0,0,8">
+                                <WrapPanel VerticalAlignment="Center">
+                                    <CheckBox x:Name="PipelinePauseStage1Check" Content="Пауза после Stage 1 (проверить SPEC/TASKS)" IsChecked="True" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" x:FieldModifier="internal" />
+                                    <CheckBox x:Name="PipelineWorktreeCheck" Content="Изолированный git worktree" IsChecked="True" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" x:FieldModifier="internal" />
+                                    <CheckBox x:Name="PipelineAutoStartCheck" Content="Автозапуск движка Strata" IsChecked="True" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" x:FieldModifier="internal" />
+                                    <TextBlock Text="ШАБЛОН (ЕСЛИ ПУСТО):" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,2" />
+                                    <ComboBox x:Name="PipelineTemplateCombo" FontSize="11.5" Padding="6,2" MinWidth="130" Margin="0,0,14,2" SelectedIndex="0" ToolTip="Стартовый шаблон только для новой/пустой папки (существующие файлы никогда не трогает)." x:FieldModifier="internal">
+                                        <ComboBoxItem Content="Авто" Tag="auto" />
+                                        <ComboBoxItem Content="JS / Web + Node" Tag="js" />
+                                        <ComboBoxItem Content="C# / .NET (xUnit)" Tag="dotnet" />
+                                        <ComboBoxItem Content="Python (pytest)" Tag="python" />
+                                        <ComboBoxItem Content="Только Git" Tag="blank" />
+                                    </ComboBox>
+                                    <TextBlock Text="ЛИМИТ QA/REVIEW:" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,2" />
+                                    <ComboBox x:Name="PipelineMaxCyclesCombo" FontSize="11.5" Padding="6,2" MinWidth="68" SelectedIndex="1" x:FieldModifier="internal">
+                                        <ComboBoxItem Content="1 цикл" Tag="1" />
+                                        <ComboBoxItem Content="2 цикла" Tag="2" />
+                                        <ComboBoxItem Content="3 цикла" Tag="3" />
+                                    </ComboBox>
+                                </WrapPanel>
                             </Border>
 
-                            <TextBox x:Name="PipelineGoalBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="130" VerticalScrollBarVisibility="Auto" FontSize="12.5" Padding="8,6" ToolTip="Высокоуровневое описание фичи, контрактов и ожидаемого поведения." x:FieldModifier="internal" />
-                        </StackPanel>
-
-                        <!-- Row 2B: Hybrid Mode Spec Dir Input -->
-                        <StackPanel x:Name="PipelineHybridPanel" Visibility="Collapsed" Margin="0,0,0,8" x:FieldModifier="internal">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <TextBlock Text="ПАПКА С ГОТОВЫМИ SPEC.MD И TASKS.MD (ОСТАВЬ ПУСТОЙ ДЛЯ &lt;REPO&gt;/.PIPELINE/)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                <Button x:Name="PipelineHybridHelpBtn" Content="?" Style="{StaticResource DarkButton}" FontFamily="{StaticResource MonoFontFamily}" FontWeight="Bold" FontSize="10.5" Padding="6,0" MinWidth="20" Height="18" Margin="7,0,0,0" VerticalAlignment="Center" Click="PipelineHybridHelpBtn_Click" ToolTip="Как подготовить SPEC.md и TASKS.md или отправить задачу через MCP (нажми для мини-гайда)" x:FieldModifier="internal" />
-                            </StackPanel>
-
-                            <Border x:Name="PipelineHybridHelpCard" Visibility="Collapsed" Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,1,1,1" CornerRadius="4" Padding="11,9" Margin="0,0,0,6" x:FieldModifier="internal">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,6">
-                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="Промпт для ChatGPT/Claude" Style="{StaticResource PrimaryButton}" Padding="9,3" FontSize="11" Margin="0,0,6,0" Click="PipelineCopyCloudSpecPromptBtn_Click" />
-                                            <Button Content="Промпт для MCP-агента" Style="{StaticResource DarkButton}" Padding="9,3" FontSize="11" Margin="0,0,6,0" Click="PipelineCopyMcpPromptBtn_Click" />
-                                            <Button Content="✕" Style="{StaticResource DarkButton}" Padding="7,2" FontSize="11" Click="PipelineHybridHelpBtn_Click" />
-                                        </StackPanel>
-                                        <TextBlock Text="Гибридный режим: 2 способа подать SPEC.md и TASKS.md" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                    </DockPanel>
-                                    <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="18">
-                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Способ A (через файлы): " /><Run Text="попроси сильную модель (или напиши сам) два файла — " /><Run FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" Text="SPEC.md" /><Run Text=" (архитектура и контракты) и " /><Run FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" Text="TASKS.md" /><Run Text=" со списком чекбоксов вида " /><Run FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" Text="- [ ] T1: ..." /><Run Text=". Положи их в любую папку и укажи её ниже (или оставь поле пустым, если они уже в &lt;repo&gt;/.pipeline/)." /><LineBreak />
-                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Способ B (в 1 клик через MCP): " /><Run Text="подключи MCP «brazhnichenko-hub» в Claude Code / Cursor / Antigravity и попроси агента отправить спецификацию в локальную очередь через " /><Run FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" Text="enqueue_pipeline_task" /><Run Text=" — задача сама появится в списке ниже." />
-                                    </TextBlock>
-                                </StackPanel>
-                            </Border>
-
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="Обзор…" Style="{StaticResource DarkButton}" Padding="10,5" FontSize="11.5" Margin="6,0,0,0" Click="PipelineBrowseSpecDirBtn_Click" />
-                                <TextBox x:Name="PipelineSpecDirBox" FontSize="12" Padding="8,5" ToolTip="Папка с SPEC.md и TASKS.md (например, написанными облачной моделью или вручную). Можно также отправлять через MCP enqueue_pipeline_task." x:FieldModifier="internal" />
-                            </DockPanel>
-                        </StackPanel>
-
-                        <!-- Row 3: Options & Submit -->
-                        <Border Style="{StaticResource WellBorder}" Padding="10,7" Margin="0,0,0,8">
-                            <WrapPanel VerticalAlignment="Center">
-                                <CheckBox x:Name="PipelinePauseStage1Check" Content="Пауза после Stage 1 (проверить SPEC/TASKS)" IsChecked="True" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" x:FieldModifier="internal" />
-                                <CheckBox x:Name="PipelineWorktreeCheck" Content="Изолированный git worktree" IsChecked="True" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" x:FieldModifier="internal" />
-                                <CheckBox x:Name="PipelineAutoStartCheck" Content="Автозапуск движка Strata" IsChecked="True" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,2" x:FieldModifier="internal" />
-                                <TextBlock Text="ШАБЛОН (ЕСЛИ ПУСТО):" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,2" />
-                                <ComboBox x:Name="PipelineTemplateCombo" FontSize="11.5" Padding="6,2" MinWidth="130" Margin="0,0,14,2" SelectedIndex="0" ToolTip="Стартовый шаблон только для новой/пустой папки (существующие файлы никогда не трогает)." x:FieldModifier="internal">
-                                    <ComboBoxItem Content="Авто" Tag="auto" />
-                                    <ComboBoxItem Content="JS / Web + Node" Tag="js" />
-                                    <ComboBoxItem Content="C# / .NET (xUnit)" Tag="dotnet" />
-                                    <ComboBoxItem Content="Python (pytest)" Tag="python" />
-                                    <ComboBoxItem Content="Только Git" Tag="blank" />
-                                </ComboBox>
-                                <TextBlock Text="ЛИМИТ QA/REVIEW:" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,2" />
-                                <ComboBox x:Name="PipelineMaxCyclesCombo" FontSize="11.5" Padding="6,2" MinWidth="68" SelectedIndex="1" x:FieldModifier="internal">
-                                    <ComboBoxItem Content="1 цикл" Tag="1" />
-                                    <ComboBoxItem Content="2 цикла" Tag="2" />
-                                    <ComboBoxItem Content="3 цикла" Tag="3" />
-                                </ComboBox>
+                            <WrapPanel>
+                                <Button x:Name="PipelineEnqueueStartBtn" Content="▶ В очередь и запустить" Style="{StaticResource SuccessButton}" Padding="14,7" FontSize="12.5" Margin="0,0,8,0" Click="PipelineEnqueueStartBtn_Click" x:FieldModifier="internal" />
+                                <Button x:Name="PipelineEnqueueOnlyBtn" Content="+ Только добавить в очередь" Style="{StaticResource DarkButton}" Padding="12,7" FontSize="12" Click="PipelineEnqueueOnlyBtn_Click" x:FieldModifier="internal" />
                             </WrapPanel>
-                        </Border>
+                        </StackPanel>
 
-                        <WrapPanel>
-                            <Button x:Name="PipelineEnqueueStartBtn" Content="▶ В очередь и запустить" Style="{StaticResource SuccessButton}" Padding="14,7" FontSize="12.5" Margin="0,0,8,0" Click="PipelineEnqueueStartBtn_Click" x:FieldModifier="internal" />
-                            <Button x:Name="PipelineEnqueueOnlyBtn" Content="+ Только добавить в очередь" Style="{StaticResource DarkButton}" Padding="12,7" FontSize="12" Click="PipelineEnqueueOnlyBtn_Click" x:FieldModifier="internal" />
-                        </WrapPanel>
+                        <!-- ====================================================== -->
+                        <!-- MODE B: HYBRID FRONTIER -> LOCAL PIPELINE (1-CLICK MCP)-->
+                        <!-- ====================================================== -->
+                        <StackPanel x:Name="PipelineHybridModeContainer" Visibility="Collapsed" x:FieldModifier="internal">
+                            <!-- Step 1: Copy-Paste Handshake Prompt for Big Model -->
+                            <Border Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="2,1,1,1" CornerRadius="4" Padding="12,10" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                                            <Button Content="Скопировать промпт для большой модели" Style="{StaticResource SuccessButton}" Padding="12,6" FontSize="12" Margin="0,0,6,0" Click="PipelineCopyHybridBootstrapBtn_Click" />
+                                            <Button Content="Подключить MCP ↗" Style="{StaticResource DarkButton}" Padding="10,6" FontSize="11.5" Click="PipelineGoToMcpBtn_Click" />
+                                        </WrapPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="Шаг 1. Вставь этот стартовый промпт в чат большой модели (Antigravity / Claude Code / Cursor / Codex)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,12,0" />
+                                            <TextBlock Text="Большая модель сама проверит связь с Хабом через MCP, подтвердит готовность и спросит у тебя, какой проект и фичу нужно сделать." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,12,0" />
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <TextBox x:Name="PipelineHybridBootstrapPromptBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="155" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource MonoFontFamily}" FontSize="11.5" Padding="9,7" Background="{DynamicResource Surface1Brush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,8" x:FieldModifier="internal" />
+
+                                    <DockPanel>
+                                        <CheckBox x:Name="PipelineAutoRunFromMcpCheck" DockPanel.Dock="Left" Content="Автоматически запускать конвейер, когда большая модель пришлёт задачу через MCP" IsChecked="True" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" VerticalAlignment="Center" x:FieldModifier="internal" />
+                                        <TextBlock DockPanel.Dock="Right" Text="Очередь проверяется каждые 2.5 с" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Optional Fallback: Manual SPEC/TASKS Folder Import (for web chats without MCP) -->
+                            <Expander Style="{StaticResource StudioExpanderStyle}" IsExpanded="False">
+                                <Expander.Header>
+                                    <TextBlock Text="Нет MCP (веб-чат ChatGPT / Claude в браузере)? Загрузить SPEC.md и TASKS.md из папки вручную" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Expander.Header>
+                                <Border Padding="11,9" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+                                    <StackPanel>
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <Button Content="Скопировать промпт для веб-чата (ChatGPT / Claude)" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="11.5" Margin="0,0,8,2" Click="PipelineCopyCloudSpecPromptBtn_Click" />
+                                            <TextBlock Text="Попроси модель выдать SPEC.md и TASKS.md, сохрани их в папку и укажи ниже." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        </WrapPanel>
+
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="1.6*" />
+                                                <ColumnDefinition Width="10" />
+                                                <ColumnDefinition Width="1.6*" />
+                                                <ColumnDefinition Width="10" />
+                                                <ColumnDefinition Width="1*" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="РАБОЧАЯ ПАПКА ПРОЕКТА" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Content="…" Style="{StaticResource DarkButton}" Padding="8,5" FontSize="11" Margin="4,0,0,0" Click="PipelineBrowseHybridRepoBtn_Click" />
+                                                    <TextBox x:Name="PipelineHybridRepoBox" FontSize="12" Padding="7,5" ToolTip="Папка проекта (если новая — git создастся сам)" x:FieldModifier="internal" />
+                                                </DockPanel>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="ПАПКА С SPEC.MD И TASKS.MD" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Content="…" Style="{StaticResource DarkButton}" Padding="8,5" FontSize="11" Margin="4,0,0,0" Click="PipelineBrowseSpecDirBtn_Click" />
+                                                    <TextBox x:Name="PipelineSpecDirBox" FontSize="12" Padding="7,5" ToolTip="Папка с SPEC.md и TASKS.md (или оставь пустой для &lt;repo&gt;/.pipeline/)" x:FieldModifier="internal" />
+                                                </DockPanel>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="4">
+                                                <TextBlock Text="ИМЯ ФИЧИ (SLUG)" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                                <TextBox x:Name="PipelineHybridSlugBox" Text="new-feature" FontSize="12" Padding="7,5" x:FieldModifier="internal" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <WrapPanel>
+                                            <Button Content="▶ Запустить Stage 2→4 из папки" Style="{StaticResource SuccessButton}" Padding="12,6" FontSize="12" Margin="0,0,8,0" Click="PipelineHybridManualStartBtn_Click" />
+                                            <Button Content="+ Только в очередь" Style="{StaticResource DarkButton}" Padding="10,6" FontSize="11.5" Click="PipelineHybridManualQueueBtn_Click" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </Expander>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 

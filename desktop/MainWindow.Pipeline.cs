@@ -10,6 +10,7 @@ public partial class MainWindow
 {
     private readonly RalphPipelineService _pipeline = new();
     private bool _pipelineHybridMode;
+    private bool _pipelineQuickStartInitialized;
     private string? _selectedPipelineJobId;
     private string _lastPipelineQueueFingerprint = "";
 
@@ -41,16 +42,54 @@ public partial class MainWindow
         _pipelineHybridMode = hybrid;
         if (PipelineTabView is null) return;
 
-        PipelineTabView.PipelineGoalPanel.Visibility = hybrid ? Visibility.Collapsed : Visibility.Visible;
-        PipelineTabView.PipelineHybridPanel.Visibility = hybrid ? Visibility.Visible : Visibility.Collapsed;
-        PipelineTabView.PipelinePauseStage1Check.Visibility = hybrid ? Visibility.Collapsed : Visibility.Visible;
+        PipelineTabView.PipelineFullModeContainer.Visibility = hybrid ? Visibility.Collapsed : Visibility.Visible;
+        PipelineTabView.PipelineHybridModeContainer.Visibility = hybrid ? Visibility.Visible : Visibility.Collapsed;
 
         PipelineTabView.PipelineModeFullBtn.Style = (Style)FindResource(hybrid ? "DarkButton" : "PrimaryButton");
         PipelineTabView.PipelineModeHybridBtn.Style = (Style)FindResource(hybrid ? "PrimaryButton" : "DarkButton");
 
+        PipelineTabView.PipelineCard1TitleText.Text = hybrid
+            ? "Гибридный режим: большая модель проектирует → Хаб кодит локально ($0)"
+            : "Новая задача в FIFO-очередь";
         PipelineTabView.PipelineModeHintText.Text = hybrid
-            ? "Гибридный режим: пропустит Stage 1 и сразу запустит Stage 2 (TDD) → Stage 3 (QA) → Stage 4 (Review) по готовым SPEC.md и TASKS.md."
-            : "Режим 1: локальный ПМ создаст .pipeline/SPEC.md и TASKS.md, затем пауза на проверку и автоматическая реализация 2→3→4.";
+            ? "Ничего заполнять вручную не нужно: скопируй 1 стартовый промпт в чат своей большой модели — она проверит MCP, обсудит с тобой ТЗ и сама отправит фичу сюда."
+            : "Локальный ПМ создаст .pipeline/SPEC.md и TASKS.md, затем пауза на проверку и автоматическая реализация 2→3→4.";
+
+        if (hybrid)
+            RefreshHybridBootstrapPrompt();
+    }
+
+    private string BuildHybridBootstrapPrompt()
+    {
+        string activeFile = _manager.GetActiveLlmFileName() ?? "Qwen4-35B-A3B-Compact.strata";
+        string friendly = AiServiceManager.FriendlyLlmName(activeFile);
+        return
+            "У тебя подключён локальный 4-стадийный конвейер разработки через MCP-сервер `brazhnichenko-hub` " +
+            $"(активная локальная модель: {friendly}, стоимость реализации $0/токен).\n\n" +
+            "Сделай сейчас 2 шага:\n" +
+            "1. Проверь связь с Хабом: вызови MCP-инструменты `get_engine_connection_info` и `get_pipeline_status`.\n" +
+            "2. Коротко подтверди мне, что доступ к Brazhnichenko Hub работает (укажи активную модель и состояние очереди) " +
+            "и спроси, какой проект/фичу мы делаем и в какую папку (можно указать новую — Git создастся сам).\n\n" +
+            "Наш протокол дальнейшей работы:\n" +
+            "- Ты выступаешь как Архитектор и Техлид: обсуждаешь со мной задачу, уточняешь детали и составляешь `SPEC.md` " +
+            "(архитектура, контракты, граничные случаи, команда тестов) и `TASKS.md` (3–6 атомарных подзадач `- [ ] T1: ...`, " +
+            "где чистая логика вынесена в `src/`, а автотесты в `tests/` проходят после каждой подзадачи).\n" +
+            "- Сначала покажи мне план на утверждение. Как только я скажу «поехали» — НЕ пиши сам код руками, а отправь задачу " +
+            "в локальный конвейер через MCP-инструмент `enqueue_pipeline_task` (передай `repo_path`, `feature_slug`, `spec_markdown`, " +
+            "`tasks_markdown` и при необходимости `init_template`: `js` / `dotnet` / `python`). Дальше код, тесты, QA и ревью сделает локальная модель.";
+    }
+
+    private void RefreshHybridBootstrapPrompt()
+    {
+        if (PipelineTabView?.PipelineHybridBootstrapPromptBox is not null)
+            PipelineTabView.PipelineHybridBootstrapPromptBox.Text = BuildHybridBootstrapPrompt();
+    }
+
+    internal void PipelineCopyHybridBootstrap_Click()
+    {
+        string text = BuildHybridBootstrapPrompt();
+        try { System.Windows.Clipboard.SetText(text); } catch { }
+        ShowToast("Стартовый промпт скопирован! Вставь его в чат Antigravity / Claude Code / Cursor / Codex.", "success");
     }
 
     internal void PipelineToggleGoalHelp_Click()
@@ -86,13 +125,6 @@ public partial class MainWindow
         PipelineTabView.PipelineGoalBox.CaretIndex = PipelineTabView.PipelineGoalBox.Text.Length;
     }
 
-    internal void PipelineToggleHybridHelp_Click()
-    {
-        if (PipelineTabView?.PipelineHybridHelpCard is null) return;
-        bool open = PipelineTabView.PipelineHybridHelpCard.Visibility != Visibility.Visible;
-        PipelineTabView.PipelineHybridHelpCard.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-    }
-
     internal void PipelineCopyCloudSpecPrompt_Click()
     {
         const string prompt =
@@ -104,24 +136,7 @@ public partial class MainWindow
             "Важно: чистую логику/физику выноси в отдельные модули в src/ (без DOM), чтобы её проверяли автотесты. Вот задача:\n" +
             "[ВСТАВЬ СЮДА ОПИСАНИЕ ТВОЕЙ ИДЕИ]";
         try { System.Windows.Clipboard.SetText(prompt); } catch { }
-        ShowToast("Промпт для ChatGPT/Claude скопирован — вставь идею и сохрани SPEC.md + TASKS.md.", "success");
-    }
-
-    internal void PipelineCopyMcpPrompt_Click()
-    {
-        string repo = string.IsNullOrWhiteSpace(PipelineTabView?.PipelineRepoBox?.Text)
-            ? @"D:\my-project"
-            : PipelineTabView.PipelineRepoBox.Text.Trim();
-        string slug = string.IsNullOrWhiteSpace(PipelineTabView?.PipelineSlugBox?.Text)
-            ? "new-feature"
-            : PipelineTabView.PipelineSlugBox.Text.Trim();
-        string prompt =
-            $"Спроектируй фичу для проекта `{repo}` (ветка `{slug}`) и отправь готовые SPEC.md и TASKS.md " +
-            $"в локальный конвейер Brazhnichenko Hub через MCP-инструмент `enqueue_pipeline_task` " +
-            $"(передай `repo_path`: \"{repo}\", `feature_slug`: \"{slug}\", `spec_markdown`, `tasks_markdown`).\n" +
-            "Задача: [ОПИШИ ФИЧУ]";
-        try { System.Windows.Clipboard.SetText(prompt); } catch { }
-        ShowToast("Готовая фраза для MCP-агента (Claude Code / Cursor / Antigravity) скопирована.", "success");
+        ShowToast("Промпт для веб-чата (ChatGPT / Claude) скопирован — вставь идею и сохрани SPEC.md + TASKS.md.", "success");
     }
 
     internal void PipelineNavigateToAgents_Click(string subMode)
@@ -137,18 +152,52 @@ public partial class MainWindow
         ShowToast("Команда установки pi скопирована: npm i -g @mariozechner/pi-coding-agent", "success");
     }
 
-    internal void PipelineBrowseFolder_Click(bool isSpecDir)
+    internal void PipelineBrowseFolder_Click(string target)
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog
         {
-            Title = isSpecDir ? "Выбери папку с SPEC.md и TASKS.md" : "Выбери git-репозиторий проекта"
+            Title = target == "spec_dir" ? "Выбери папку с SPEC.md и TASKS.md" : "Выбери рабочую папку проекта"
         };
         if (dlg.ShowDialog(this) != true) return;
 
-        if (isSpecDir)
+        if (target == "spec_dir")
             PipelineTabView.PipelineSpecDirBox.Text = dlg.FolderName;
+        else if (target == "hybrid_repo")
+            PipelineTabView.PipelineHybridRepoBox.Text = dlg.FolderName;
         else
             PipelineTabView.PipelineRepoBox.Text = dlg.FolderName;
+    }
+
+    internal void PipelineEnqueueHybridManual_Click(bool startImmediately)
+    {
+        try
+        {
+            string repo = PipelineTabView.PipelineHybridRepoBox.Text.Trim();
+            string slug = PipelineTabView.PipelineHybridSlugBox.Text.Trim();
+            string specDir = PipelineTabView.PipelineSpecDirBox.Text.Trim();
+
+            var job = RalphPipelineService.EnqueueJob(
+                repoPath: repo,
+                featureSlug: slug,
+                goal: "",
+                hybridFromSpec: true,
+                externalSpecDir: string.IsNullOrWhiteSpace(specDir) ? null : specDir,
+                pauseAfterStage1: false,
+                useWorktree: true,
+                autoStartEngine: true);
+
+            _selectedPipelineJobId = job.Id;
+            RefreshPipelineUi();
+            ShowToast($"Гибридная задача «{job.FeatureSlug}» добавлена в очередь.", "success");
+
+            if (startImmediately)
+                StartPipelineQueueBackground();
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, "error");
+            StatusFooterText.Text = ex.Message;
+        }
     }
 
     internal void PipelineEnqueue_Click(bool startImmediately)
@@ -307,14 +356,27 @@ public partial class MainWindow
 
     internal void MaybeRefreshPipelineQueueFromDisk()
     {
-        if (PipelineTabView is null || !ReferenceEquals(MainTabs.SelectedItem, PipelineTab))
+        if (PipelineTabView is null)
             return;
         string qPath = RalphPipelineService.GetDefaultQueuePath();
         string fp = File.Exists(qPath) ? File.GetLastWriteTimeUtc(qPath).Ticks.ToString() : "none";
         if (fp != _lastPipelineQueueFingerprint)
         {
+            bool hadPrev = !string.IsNullOrEmpty(_lastPipelineQueueFingerprint);
             _lastPipelineQueueFingerprint = fp;
-            RefreshPipelineUi();
+            if (ReferenceEquals(MainTabs.SelectedItem, PipelineTab))
+                RefreshPipelineUi();
+
+            if (hadPrev && !_pipeline.IsRunning && PipelineTabView.PipelineAutoRunFromMcpCheck?.IsChecked == true)
+            {
+                var queued = RalphPipelineService.LoadQueue().FirstOrDefault(j => j.Status == "QUEUED");
+                if (queued is not null)
+                {
+                    _selectedPipelineJobId = queued.Id;
+                    ShowToast($"Получена задача «{queued.FeatureSlug}» из MCP — запускаю конвейер!", "success");
+                    StartPipelineQueueBackground();
+                }
+            }
         }
     }
 
@@ -391,6 +453,15 @@ public partial class MainWindow
             ? "  ·  ✓ всё готово к запуску"
             : $"  ·  готово {readyCore}/3 (настрой шаги ниже)";
         PipelineTabView.PipelineReadinessSummaryText.Foreground = (System.Windows.Media.Brush)FindResource(readyCore == 3 ? "SuccessBrush" : "WarningBrush");
+
+        if (!_pipelineQuickStartInitialized)
+        {
+            _pipelineQuickStartInitialized = true;
+            PipelineTabView.PipelineQuickStartExpander.IsExpanded = readyCore < 3;
+        }
+
+        if (_pipelineHybridMode)
+            RefreshHybridBootstrapPrompt();
     }
 
     private void RenderSelectedPipelineJob(RalphQueueJob? job)

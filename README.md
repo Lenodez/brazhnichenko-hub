@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.14</h1>
+  <h1>Brazhnichenko Hub v5.15</h1>
   <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
@@ -15,7 +15,12 @@
 
 ---
 
-## Что нового в `v5.14` (Встроенный 4-стадийный Конвейер задач Ralph + MCP-очередь)
+## Что нового в `v5.15` (Гибридный Конвейер в 1 клик: Большая модель → Локальный код + Автозапуск из MCP)
+
+- **Переработан гибридный режим в «Конвейере» (`v5.15.0`):** вместо пустых полей папок теперь открывается одна понятная карточка **«Шаг 1. Скопируй стартовый промпт в чат большой модели (Antigravity / Claude Code / Cursor / Codex)»** — большая модель сама проверяет связь по MCP (`get_engine_connection_info` + `get_pipeline_status`), подтверждает готовность и спрашивает, что вы хотите сделать.
+- **Автозапуск очереди из MCP:** когда большая модель отправляет утверждённый `SPEC.md` + `TASKS.md` через `enqueue_pipeline_task`, Хаб автоматически замечает новую задачу и сам запускает локальный 4-стадийный конвейер (Stage 2→3→4 за `$0`). Ручной импорт `SPEC/TASKS` из папки для веб-чатов без MCP аккуратно спрятан в сворачиваемый блок. Чек-лист готовности автоматически сворачивается, когда всё настроено (`3/3`).
+
+### Ранее в `v5.14` (Встроенный 4-стадийный Конвейер задач Ralph + MCP-очередь)
 
 - **Критичный хотфикс запуска `v5.14.5`:** устранена блокировка UI-потока WPF (`SynchronizationContext` deadlock) при старте окна из-за `RunProcessAsync(...).GetAwaiter().GetResult()` в проверке `git --version` / автоинициализации Git; переведено на потокобезопасный `RunProcessSync` + `ConfigureAwait(false)` и закрыто регрессионным тестом.
 - **Мини-гайд «Быстрый старт» с живым чек-листом окружения и подсказкой `?` для гибридного режима (`v5.14.4`):** вверху раздела «Конвейер» появилась сворачиваемая панель с проверкой `Git`, `pi CLI`, выбранной модели/effort и подключённых MCP-харнессов, быстрыми кнопками перехода (`Выбрать модель / Effort ↗`, `Подключить MCP ↗`) и подсказкой `?` для гибридного режима с копированием готовых промптов для ChatGPT/Claude и MCP-агентов.
