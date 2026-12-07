@@ -31,6 +31,53 @@
             <StackPanel MaxWidth="1080" HorizontalAlignment="Left">
 
                 <!-- ================================================================ -->
+                <!-- QUICK-START MINI-GUIDE & READINESS CHECKLIST                     -->
+                <!-- ================================================================ -->
+                <Expander x:Name="PipelineQuickStartExpander" Style="{StaticResource StudioExpanderStyle}" IsExpanded="True" Margin="0,0,0,10" x:FieldModifier="internal">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="?" FontFamily="{StaticResource MonoFontFamily}" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Быстрый старт: что нужно, чтобы Конвейер заработал" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="PipelineReadinessSummaryText" Text="  ·  проверка окружения…" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" x:FieldModifier="internal" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <Border Padding="12,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+                        <StackPanel>
+                            <!-- Live Readiness Strip -->
+                            <WrapPanel Margin="0,0,0,10">
+                                <Border Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,6,4">
+                                    <TextBlock x:Name="PipelineCheckGitText" Text="○ Git" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" x:FieldModifier="internal" />
+                                </Border>
+                                <Border Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,6,4">
+                                    <TextBlock x:Name="PipelineCheckPiText" Text="○ pi CLI" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" x:FieldModifier="internal" />
+                                </Border>
+                                <Border Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,6,4">
+                                    <TextBlock x:Name="PipelineCheckModelText" Text="○ Модель: не выбрана" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" x:FieldModifier="internal" />
+                                </Border>
+                                <Border Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,6,4">
+                                    <TextBlock x:Name="PipelineCheckMcpText" Text="○ MCP: 0 харнессов" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" x:FieldModifier="internal" />
+                                </Border>
+                            </WrapPanel>
+
+                            <!-- 4-Step Mini-Guide -->
+                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,10">
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="1. Минимальные требования: " /><Run Text="Git + Node.js 22+ + консольный агент pi (" /><Run FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" Text="npm i -g @mariozechner/pi-coding-agent" /><Run Text="). Конфиг pi (~/.pi/agent/models.json) Хаб обновит сам." /><LineBreak />
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="2. Выбор модели и пресета: " /><Run Text="в разделе «Агенты и API → Чисто движок» выбери локальную модель (рекомендуется Qwen 4 35B-A3B Compact [⚡ Strata] + зелёный пресет ★ Medium · 3K). Вручную движок запускать не нужно — Конвейер поднимет его сам." /><LineBreak />
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="3. Полный локальный цикл (1 → 4): " /><Run Text="введи любую папку (даже новую, например D:\my-app — Git и шаблон создадутся сами), напиши ТЗ и жми «▶ В очередь и запустить». После Stage 1 проверь SPEC.md / TASKS.md и нажми «Утвердить»." /><LineBreak />
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="4. Гибридный режим (2 → 4, $0 за кодинг): " /><Run Text="либо подсунь папку с готовыми SPEC.md и TASKS.md, либо подключи MCP в «Агенты и API» — тогда Claude Code / Cursor / Antigravity смогут сами ставить задачи сюда через инструмент enqueue_pipeline_task." />
+                            </TextBlock>
+
+                            <!-- Quick Jump Actions -->
+                            <WrapPanel>
+                                <Button Content="Выбрать модель / Effort ↗" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="11.5" Margin="0,0,6,2" Click="PipelineGoToEngineBtn_Click" />
+                                <Button Content="Подключить MCP (для гибрида) ↗" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Margin="0,0,6,2" Click="PipelineGoToMcpBtn_Click" />
+                                <Button Content="Копировать установку pi" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="11.5" Margin="0,0,0,2" Click="PipelineCopyPiInstallBtn_Click" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </Expander>
+
+                <!-- ================================================================ -->
                 <!-- CARD 1: ENQUEUE NEW FEATURE TASK                                 -->
                 <!-- ================================================================ -->
                 <Border Style="{StaticResource CardBorder}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,1,1,1" Margin="0,0,0,12">
@@ -42,7 +89,7 @@
                             </WrapPanel>
                             <StackPanel>
                                 <TextBlock Text="Новая задача в FIFO-очередь" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock x:Name="PipelineModeHintText" Text="Режим 1: локальный ПМ создаст .pipeline/SPEC.md и TASKS.md, затем пауза на проверку и автоматическая реализация 2→3→4." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,12,0" x:FieldModifier="internal" />
+                                <TextBlock x:Name="PipelineModeHintText" Text="Режим 1: локальный ПМ создаст .pipeline/SPEC.md и TASKS.md, затем пауза на проверку и автоматическая реализация 2→3→4." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,12,0" x:FieldModifier="internal" />
                             </StackPanel>
                         </DockPanel>
 
@@ -106,7 +153,28 @@
 
                         <!-- Row 2B: Hybrid Mode Spec Dir Input -->
                         <StackPanel x:Name="PipelineHybridPanel" Visibility="Collapsed" Margin="0,0,0,8" x:FieldModifier="internal">
-                            <TextBlock Text="ПАПКА С ГОТОВЫМИ SPEC.MD И TASKS.MD (ОСТАВЬ ПУСТОЙ ДЛЯ &lt;REPO&gt;/.PIPELINE/)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <TextBlock Text="ПАПКА С ГОТОВЫМИ SPEC.MD И TASKS.MD (ОСТАВЬ ПУСТОЙ ДЛЯ &lt;REPO&gt;/.PIPELINE/)" FontSize="10.5" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                <Button x:Name="PipelineHybridHelpBtn" Content="?" Style="{StaticResource DarkButton}" FontFamily="{StaticResource MonoFontFamily}" FontWeight="Bold" FontSize="10.5" Padding="6,0" MinWidth="20" Height="18" Margin="7,0,0,0" VerticalAlignment="Center" Click="PipelineHybridHelpBtn_Click" ToolTip="Как подготовить SPEC.md и TASKS.md или отправить задачу через MCP (нажми для мини-гайда)" x:FieldModifier="internal" />
+                            </StackPanel>
+
+                            <Border x:Name="PipelineHybridHelpCard" Visibility="Collapsed" Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,1,1,1" CornerRadius="4" Padding="11,9" Margin="0,0,0,6" x:FieldModifier="internal">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="Промпт для ChatGPT/Claude" Style="{StaticResource PrimaryButton}" Padding="9,3" FontSize="11" Margin="0,0,6,0" Click="PipelineCopyCloudSpecPromptBtn_Click" />
+                                            <Button Content="Промпт для MCP-агента" Style="{StaticResource DarkButton}" Padding="9,3" FontSize="11" Margin="0,0,6,0" Click="PipelineCopyMcpPromptBtn_Click" />
+                                            <Button Content="✕" Style="{StaticResource DarkButton}" Padding="7,2" FontSize="11" Click="PipelineHybridHelpBtn_Click" />
+                                        </StackPanel>
+                                        <TextBlock Text="Гибридный режим: 2 способа подать SPEC.md и TASKS.md" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="18">
+                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Способ A (через файлы): " /><Run Text="попроси сильную модель (или напиши сам) два файла — " /><Run FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" Text="SPEC.md" /><Run Text=" (архитектура и контракты) и " /><Run FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" Text="TASKS.md" /><Run Text=" со списком чекбоксов вида " /><Run FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" Text="- [ ] T1: ..." /><Run Text=". Положи их в любую папку и укажи её ниже (или оставь поле пустым, если они уже в &lt;repo&gt;/.pipeline/)." /><LineBreak />
+                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Способ B (в 1 клик через MCP): " /><Run Text="подключи MCP «brazhnichenko-hub» в Claude Code / Cursor / Antigravity и попроси агента отправить спецификацию в локальную очередь через " /><Run FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" Text="enqueue_pipeline_task" /><Run Text=" — задача сама появится в списке ниже." />
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="Обзор…" Style="{StaticResource DarkButton}" Padding="10,5" FontSize="11.5" Margin="6,0,0,0" Click="PipelineBrowseSpecDirBtn_Click" />
                                 <TextBox x:Name="PipelineSpecDirBox" FontSize="12" Padding="8,5" ToolTip="Папка с SPEC.md и TASKS.md (например, написанными облачной моделью или вручную). Можно также отправлять через MCP enqueue_pipeline_task." x:FieldModifier="internal" />

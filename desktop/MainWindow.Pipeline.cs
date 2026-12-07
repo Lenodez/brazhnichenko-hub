@@ -86,6 +86,57 @@ public partial class MainWindow
         PipelineTabView.PipelineGoalBox.CaretIndex = PipelineTabView.PipelineGoalBox.Text.Length;
     }
 
+    internal void PipelineToggleHybridHelp_Click()
+    {
+        if (PipelineTabView?.PipelineHybridHelpCard is null) return;
+        bool open = PipelineTabView.PipelineHybridHelpCard.Visibility != Visibility.Visible;
+        PipelineTabView.PipelineHybridHelpCard.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal void PipelineCopyCloudSpecPrompt_Click()
+    {
+        const string prompt =
+            "Спроектируй фичу и выдай два отдельных markdown-файла для локального TDD-конвейера:\n\n" +
+            "1) SPEC.md — цель, структура файлов, публичные контракты/функции, граничные случаи, инварианты и команда запуска автотестов.\n" +
+            "2) TASKS.md — от 3 до 6 атомарных подзадач строго в формате чекбоксов:\n" +
+            "- [ ] T1: <реализация первого модуля + юнит-тесты в tests/> (тесты должны проходить с exit 0 после каждой подзадачи)\n" +
+            "- [ ] T2: ...\n\n" +
+            "Важно: чистую логику/физику выноси в отдельные модули в src/ (без DOM), чтобы её проверяли автотесты. Вот задача:\n" +
+            "[ВСТАВЬ СЮДА ОПИСАНИЕ ТВОЕЙ ИДЕИ]";
+        try { System.Windows.Clipboard.SetText(prompt); } catch { }
+        ShowToast("Промпт для ChatGPT/Claude скопирован — вставь идею и сохрани SPEC.md + TASKS.md.", "success");
+    }
+
+    internal void PipelineCopyMcpPrompt_Click()
+    {
+        string repo = string.IsNullOrWhiteSpace(PipelineTabView?.PipelineRepoBox?.Text)
+            ? @"D:\my-project"
+            : PipelineTabView.PipelineRepoBox.Text.Trim();
+        string slug = string.IsNullOrWhiteSpace(PipelineTabView?.PipelineSlugBox?.Text)
+            ? "new-feature"
+            : PipelineTabView.PipelineSlugBox.Text.Trim();
+        string prompt =
+            $"Спроектируй фичу для проекта `{repo}` (ветка `{slug}`) и отправь готовые SPEC.md и TASKS.md " +
+            $"в локальный конвейер Brazhnichenko Hub через MCP-инструмент `enqueue_pipeline_task` " +
+            $"(передай `repo_path`: \"{repo}\", `feature_slug`: \"{slug}\", `spec_markdown`, `tasks_markdown`).\n" +
+            "Задача: [ОПИШИ ФИЧУ]";
+        try { System.Windows.Clipboard.SetText(prompt); } catch { }
+        ShowToast("Готовая фраза для MCP-агента (Claude Code / Cursor / Antigravity) скопирована.", "success");
+    }
+
+    internal void PipelineNavigateToAgents_Click(string subMode)
+    {
+        MainTabs.SelectedItem = AgentsTab;
+        SetAgentsSubMode(subMode);
+        RefreshAgentsAndApiUi();
+    }
+
+    internal void PipelineCopyPiInstall_Click()
+    {
+        try { System.Windows.Clipboard.SetText("npm i -g @mariozechner/pi-coding-agent"); } catch { }
+        ShowToast("Команда установки pi скопирована: npm i -g @mariozechner/pi-coding-agent", "success");
+    }
+
     internal void PipelineBrowseFolder_Click(bool isSpecDir)
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog
@@ -275,6 +326,8 @@ public partial class MainWindow
         PipelineTabView.PipelinePiStatusText.Text = piPath is not null ? "● pi готов" : "○ pi не найден";
         PipelineTabView.PipelinePiStatusText.Foreground = (System.Windows.Media.Brush)FindResource(piPath is not null ? "SuccessBrush" : "WarningBrush");
 
+        UpdatePipelineReadinessChecklist(piPath is not null);
+
         bool running = _pipeline.IsRunning;
         PipelineTabView.PipelineStartQueueBtn.IsEnabled = !running;
         PipelineTabView.PipelineStopBtn.IsEnabled = running;
@@ -289,6 +342,60 @@ public partial class MainWindow
 
         RenderSelectedPipelineJob(selected);
         RenderPipelineQueueList(jobs, selected?.Id);
+    }
+
+    private bool? _cachedGitAvailable;
+
+    private bool CheckGitAvailable()
+    {
+        if (_cachedGitAvailable.HasValue) return _cachedGitAvailable.Value;
+        try
+        {
+            var (rc, _, _) = RalphPipelineService.RunProcessAsync("git", ["--version"], Environment.CurrentDirectory, 5).GetAwaiter().GetResult();
+            _cachedGitAvailable = rc == 0;
+        }
+        catch { _cachedGitAvailable = false; }
+        return _cachedGitAvailable.Value;
+    }
+
+    private void UpdatePipelineReadinessChecklist(bool piReady)
+    {
+        if (PipelineTabView?.PipelineCheckGitText is null) return;
+
+        bool gitReady = CheckGitAvailable();
+        string? activeModelFile = _manager.GetActiveLlmFileName();
+        bool hasModel = !string.IsNullOrWhiteSpace(activeModelFile);
+        string effort = (HubConfig.Current.StrataEffort ?? "medium").Trim().ToLowerInvariant();
+        string modelDisplay = hasModel ? AiServiceManager.FriendlyLlmName(activeModelFile!) : "не выбрана";
+
+        int mcpCount = 0;
+        try
+        {
+            mcpCount = AgentHarnessService.GetSupportedHarnesses().Count(h => AgentHarnessService.IsHarnessConnected(h, h.ConfigPath));
+        }
+        catch { }
+
+        PipelineTabView.PipelineCheckGitText.Text = gitReady ? "● Git готов" : "○ Git не найден";
+        PipelineTabView.PipelineCheckGitText.Foreground = (System.Windows.Media.Brush)FindResource(gitReady ? "SuccessBrush" : "DangerBrush");
+
+        PipelineTabView.PipelineCheckPiText.Text = piReady ? "● pi CLI готов" : "○ pi CLI не установлен";
+        PipelineTabView.PipelineCheckPiText.Foreground = (System.Windows.Media.Brush)FindResource(piReady ? "SuccessBrush" : "WarningBrush");
+
+        PipelineTabView.PipelineCheckModelText.Text = hasModel
+            ? $"● Модель: {modelDisplay} · effort={effort}"
+            : "○ Модель не выбрана";
+        PipelineTabView.PipelineCheckModelText.Foreground = (System.Windows.Media.Brush)FindResource(hasModel ? "SuccessBrush" : "WarningBrush");
+
+        PipelineTabView.PipelineCheckMcpText.Text = mcpCount > 0
+            ? $"● MCP подключён ({mcpCount})"
+            : "○ MCP не подключён (опц. для гибрида)";
+        PipelineTabView.PipelineCheckMcpText.Foreground = (System.Windows.Media.Brush)FindResource(mcpCount > 0 ? "SuccessBrush" : "TextMutedBrush");
+
+        int readyCore = (gitReady ? 1 : 0) + (piReady ? 1 : 0) + (hasModel ? 1 : 0);
+        PipelineTabView.PipelineReadinessSummaryText.Text = readyCore == 3
+            ? "  ·  ✓ всё готово к запуску"
+            : $"  ·  готово {readyCore}/3 (настрой шаги ниже)";
+        PipelineTabView.PipelineReadinessSummaryText.Foreground = (System.Windows.Media.Brush)FindResource(readyCore == 3 ? "SuccessBrush" : "WarningBrush");
     }
 
     private void RenderSelectedPipelineJob(RalphQueueJob? job)
