@@ -405,6 +405,46 @@ public class StrataEngineTests
             Assert.Equal("fp16", patched["args_written"]![5]!.GetValue<string>());
             Assert.Equal("fp16", patched["args_derived"]![5]!.GetValue<string>());
 
+            // Verify offload tuning policy for Balanced/Ultra on VRAM that spills experts to RAM
+            Assert.Equal((true, 1024, 65536), AiServiceManager.ResolveStrataOffloadTuning("Qwen4-35B-A3B-Balanced.strata", 0, 16.0));
+            Assert.Equal((true, 1024, 131072), AiServiceManager.ResolveStrataOffloadTuning("Qwen4-35B-A3B-Balanced.strata", 131072, 16.0));
+            Assert.Equal((false, 0, 0), AiServiceManager.ResolveStrataOffloadTuning("Qwen4-35B-A3B-Balanced.strata", 0, 24.0));
+            Assert.Equal((false, 0, 0), AiServiceManager.ResolveStrataOffloadTuning("Qwen4-35B-A3B-Compact.strata", 0, 16.0));
+            Assert.Equal((true, 1024, 65536), AiServiceManager.ResolveStrataOffloadTuning("Qwen4-35B-A3B-Ultra.strata", 0, 24.0));
+            Assert.Equal((false, 0, 0), AiServiceManager.ResolveStrataOffloadTuning("Qwen4-35B-A3B-Ultra.strata", 0, 32.0));
+
+            // Verify Balanced offload launch patching (MTP OFF, --vram-reserve 1024, --max-ctx 65536, int8 KV kept)
+            string balancedLaunchJson = """
+                {
+                  "exe": "component:strata-q4-lite/strata-q4-lite",
+                  "args": ["--model", "D:\\LocalLLM\\models\\Qwen4-35B-A3B-Balanced.strata", "--max-ctx", "131072", "--kv", "int8", "--mtp", "D:\\LocalLLM\\models\\Qwen4-35B-A3B-MTP.strata", "--spec", "2"],
+                  "args_written": ["--model", "D:\\LocalLLM\\models\\Qwen4-35B-A3B-Balanced.strata", "--max-ctx", "131072", "--kv", "int8"],
+                  "args_derived": ["--model", "D:\\LocalLLM\\models\\Qwen4-35B-A3B-Balanced.strata", "--max-ctx", "131072", "--kv", "int8"],
+                  "qwen4_mtp": "D:\\LocalLLM\\models\\Qwen4-35B-A3B-MTP.strata",
+                  "qwen4_mtp_mode": "auto",
+                  "port": 18080,
+                  "effort": "high"
+                }
+                """;
+            string patchedBalancedText = AiServiceManager.BuildPatchedStrataLaunchConfig(
+                balancedLaunchJson, port: 18080, ctxSize: 65536, cliEffort: "low",
+                reasoningBudgetTokens: 3072, antiLoop: true, temperature: 1.0,
+                preferSingleSlot: true, preferFp16Kv: false,
+                disableMtp: true, vramReserveMiB: 1024);
+            var patchedBalanced = System.Text.Json.Nodes.JsonNode.Parse(patchedBalancedText)!.AsObject();
+            Assert.Equal("off", patchedBalanced["qwen4_mtp_mode"]!.GetValue<string>());
+            Assert.Equal("off", patchedBalanced["drafting"]!.GetValue<string>());
+            Assert.Null(patchedBalanced["qwen4_mtp"]);
+            Assert.Equal("low", patchedBalanced["effort"]!.GetValue<string>());
+            Assert.Equal("low", patchedBalanced["reasoning_effort"]!.GetValue<string>());
+            var balArgs = patchedBalanced["args"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+            Assert.DoesNotContain("--mtp", balArgs);
+            Assert.DoesNotContain("--spec", balArgs);
+            Assert.Contains("65536", balArgs);
+            Assert.Contains("int8", balArgs);
+            Assert.Contains("--vram-reserve", balArgs);
+            Assert.Contains("1024", balArgs);
+
             // Non-thinking mode (effort=off) uses official Qwen 4 instruct sampling (temp 0.7, top_p 0.8, presence_penalty 1.5)
             string patchedOffText = AiServiceManager.BuildPatchedStrataLaunchConfig(
                 baseLaunchJson, port: 18080, ctxSize: 131072, cliEffort: "off",

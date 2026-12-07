@@ -1135,6 +1135,36 @@ public sealed class AiServiceManager
         return false;
     }
 
+    /// <summary>
+    /// Computes empirically tuned offload parameters for Qwen 4 .strata tiers whose experts spill into host RAM
+    /// over PCIe (e.g. Balanced 21.1 GB on 12-16 GB VRAM or Ultra 28 GB on &lt; 30 GB VRAM).
+    /// On RTX 4080 16 GB, Balanced with MTP ON triggers WDDM paging, clamps prefill chunk 512-&gt;256, and multiplies
+    /// PCIe expert transfers (~38-41 tok/s decode, ~210-355 tok/s prefill). Disabling MTP, setting --vram-reserve 1024,
+    /// keeping --kv int8, and auto-selecting 64K context lifts Balanced to ~52-58 tok/s decode (+41%) and ~767-853 tok/s
+    /// prefill (x2.4) while keeping ~52.4% of hot experts resident in VRAM with zero WDDM paging.
+    /// Cards that fit 100% of experts in VRAM (Compact on 12-16 GB+, Balanced on 22+ GB, Ultra on 30+ GB) keep MTP ON.
+    /// </summary>
+    public static (bool DisableMtp, int VramReserveMiB, int EffectiveCtxSize) ResolveStrataOffloadTuning(
+        string? activeFile,
+        int configuredCtxSize,
+        double detectedVramGb)
+    {
+        if (string.IsNullOrWhiteSpace(activeFile) || detectedVramGb <= 0)
+            return (false, 0, configuredCtxSize);
+
+        string lower = activeFile.ToLowerInvariant();
+        if (!lower.Contains("qwen4") || !lower.EndsWith(".strata"))
+            return (false, 0, configuredCtxSize);
+
+        bool isOffloadedBalanced = lower.Contains("balanced") && detectedVramGb < 22.0;
+        bool isOffloadedUltra = lower.Contains("ultra") && detectedVramGb < 30.0;
+        if (!isOffloadedBalanced && !isOffloadedUltra)
+            return (false, 0, configuredCtxSize);
+
+        int effectiveCtx = configuredCtxSize >= 8192 ? configuredCtxSize : 65536;
+        return (DisableMtp: true, VramReserveMiB: 1024, EffectiveCtxSize: effectiveCtx);
+    }
+
     public static string GetStrataRunDefaultsPath()
     {
         if (OperatingSystem.IsWindows())
@@ -1281,7 +1311,9 @@ public sealed class AiServiceManager
         bool antiLoop,
         double temperature = 0.65,
         bool preferSingleSlot = true,
-        bool preferFp16Kv = false)
+        bool preferFp16Kv = false,
+        bool disableMtp = false,
+        int vramReserveMiB = 0)
     {
         var root = System.Text.Json.Nodes.JsonNode.Parse(sourceJsonText) as System.Text.Json.Nodes.JsonObject
             ?? throw new InvalidOperationException("Некорректный JSON-конфиг запуска Strata.");
@@ -1293,6 +1325,13 @@ public sealed class AiServiceManager
         if (preferSingleSlot)
             root["parallel"] = 1;
 
+        if (disableMtp)
+        {
+            root["drafting"] = "off";
+            root["qwen4_mtp_mode"] = "off";
+            root.Remove("qwen4_mtp");
+        }
+
         if (!string.IsNullOrWhiteSpace(cliEffort))
         {
             string eff = cliEffort.Trim().ToLowerInvariant();
@@ -1303,29 +1342,62 @@ public sealed class AiServiceManager
             root["ui_thinking_written"] = sw;
         }
 
-        if (ctxSize >= 8192 || preferFp16Kv)
+        if (ctxSize >= 8192 || preferFp16Kv || disableMtp || vramReserveMiB > 0)
         {
             foreach (string arrKey in new[] { "args", "args_written", "args_derived" })
             {
                 if (root[arrKey] is not System.Text.Json.Nodes.JsonArray arr) continue;
+
+                if (disableMtp)
+                {
+                    for (int i = arr.Count - 1; i >= 0; i--)
+                    {
+                        string? tok = arr[i]?.GetValue<string>();
+                        if (tok is "--mtp" or "--spec")
+                        {
+                            if (i + 1 < arr.Count && !(arr[i + 1]?.GetValue<string>()?.StartsWith("--") ?? false))
+                                arr.RemoveAt(i + 1);
+                            arr.RemoveAt(i);
+                        }
+                    }
+                }
+
                 bool kvUpdated = false;
+                bool ctxUpdated = false;
+                bool vramReserveUpdated = false;
                 for (int i = 0; i < arr.Count - 1; i++)
                 {
                     string? tok = arr[i]?.GetValue<string>();
                     if (ctxSize >= 8192 && tok is "--max-ctx" or "--max-context")
                     {
                         arr[i + 1] = ctxSize.ToString(CultureInfo.InvariantCulture);
+                        ctxUpdated = true;
                     }
                     else if (preferFp16Kv && tok == "--kv")
                     {
                         arr[i + 1] = "fp16";
                         kvUpdated = true;
                     }
+                    else if (vramReserveMiB > 0 && tok == "--vram-reserve")
+                    {
+                        arr[i + 1] = vramReserveMiB.ToString(CultureInfo.InvariantCulture);
+                        vramReserveUpdated = true;
+                    }
+                }
+                if (ctxSize >= 8192 && !ctxUpdated)
+                {
+                    arr.Add("--max-ctx");
+                    arr.Add(ctxSize.ToString(CultureInfo.InvariantCulture));
                 }
                 if (preferFp16Kv && !kvUpdated)
                 {
                     arr.Add("--kv");
                     arr.Add("fp16");
+                }
+                if (vramReserveMiB > 0 && !vramReserveUpdated)
+                {
+                    arr.Add("--vram-reserve");
+                    arr.Add(vramReserveMiB.ToString(CultureInfo.InvariantCulture));
                 }
             }
         }
@@ -1572,33 +1644,40 @@ public sealed class AiServiceManager
         string errLogPath = Path.Combine(logsDir, "strata.err.log");
 
         var cfg = HubConfig.Current;
+        double detectedVramGb = hwProfile?.DetectedVramGB ?? 0;
         bool isQwen4Strata = activeFile.Contains("qwen4", StringComparison.OrdinalIgnoreCase) && IsStrataOnlyFile(activeFile);
-        bool isCompactQwen4Strata = isQwen4Strata && activeFile.Contains("compact", StringComparison.OrdinalIgnoreCase);
         var (cliEffort, budgetTokens) = ResolveStrataEffortAndBudget(
             cfg.StrataEffort,
             cfg.LlmReasoningBudget,
             cfg.StrataAntiLoop,
-            isCompactModel: isCompactQwen4Strata);
+            isCompactModel: isQwen4Strata);
+        var (disableMtp, vramReserveMiB, effectiveCtxSize) = ResolveStrataOffloadTuning(
+            activeFile,
+            cfg.LlmCtxSize,
+            detectedVramGb);
 
         // Fast & full-control path: when Strata already prepared a launch config for this model and Anti-Loop is enabled,
         // launch serve.server directly with a patched config so server-side reasoning_loop_recovery="recover",
-        // reasoning_close_retry=true, single-slot KV reuse (parallel=1), and fp16 KV precision work for EVERY client.
+        // reasoning_close_retry=true, single-slot KV reuse (parallel=1), fp16 KV (when VRAM fits) or PCIe-offload
+        // optimization (no-MTP + vram-reserve 1024 + int8 KV for Balanced/Ultra on <22-30 GB VRAM) work for EVERY client.
         if (cfg.StrataAntiLoop && !string.IsNullOrEmpty(script))
         {
             string? preparedCfg = FindPreparedStrataLaunchConfig(modelPath, wantQwen4Loop: isQwen4Strata && cfg.StrataQwen4Loop);
             if (!string.IsNullOrWhiteSpace(preparedCfg))
             {
-                bool useFp16Kv = ShouldPreferStrataFp16Kv(activeFile, cfg.LlmCtxSize, hwProfile?.DetectedVramGB ?? 0);
+                bool useFp16Kv = ShouldPreferStrataFp16Kv(activeFile, effectiveCtxSize, detectedVramGb);
                 string patchedJson = BuildPatchedStrataLaunchConfig(
                     File.ReadAllText(preparedCfg),
                     cfg.QwenPort,
-                    cfg.LlmCtxSize,
+                    effectiveCtxSize,
                     isQwen4Strata ? cliEffort : "",
                     budgetTokens,
                     antiLoop: true,
                     temperature: cfg.LlmTemperature,
                     preferSingleSlot: true,
-                    preferFp16Kv: useFp16Kv);
+                    preferFp16Kv: useFp16Kv,
+                    disableMtp: disableMtp,
+                    vramReserveMiB: vramReserveMiB);
 
                 string activeCfgPath = Path.Combine(HubConfig.ConfigDir, "strata-active-launch.json");
                 HubConfig.AtomicWriteText(activeCfgPath, patchedJson);
@@ -1613,7 +1692,11 @@ public sealed class AiServiceManager
                     ["STRATA_DATA_DIR"] = HubConfig.StrataDataDir
                 };
 
-                string kvTag = useFp16Kv ? "fp16 KV · 1 слот" : "1 слот";
+                string kvTag = useFp16Kv
+                    ? "fp16 KV · 1 слот"
+                    : (disableMtp
+                        ? $"int8 KV · no-MTP · r{vramReserveMiB} · {(effectiveCtxSize > 0 ? $"{effectiveCtxSize / 1024}K" : "auto")}"
+                        : "1 слот");
                 onProgress?.Invoke($"Запуск ⚡ Strata ({FriendlyLlmName(activeFile)} · {kvTag} · effort={cliEffort} · recover)…");
                 SpawnDetachedWithLogs(
                     exe,
@@ -1676,10 +1759,10 @@ public sealed class AiServiceManager
                 antiLoop: true,
                 temperature: cfg.LlmTemperature);
         }
-        if (cfg.LlmCtxSize > 0)
+        if (effectiveCtxSize > 0)
         {
             args.Add("--context");
-            args.Add(cfg.LlmCtxSize.ToString());
+            args.Add(effectiveCtxSize.ToString());
         }
 
         onProgress?.Invoke($"Запуск ⚡ Strata Engine ({FriendlyLlmName(activeFile)}) — при первом запуске может скачать ядро GPU...");
