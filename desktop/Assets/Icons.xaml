@@ -15,6 +15,7 @@
     <!-- Actions & Controls (IconSparkles replaced by Precision Optical Reticle — zero AI fairy-dust!) -->
     <StreamGeometry x:Key="IconSparkles">M 12,2 V 6 M 12,18 V 22 M 2,12 H 6 M 18,12 H 22 M 12,16.5 A 4.5,4.5 0 1 0 12,7.5 A 4.5,4.5 0 1 0 12,16.5 Z</StreamGeometry>
     <StreamGeometry x:Key="IconTerminal">M 4,17 L 10,11 L 4,5 M 12,19 H 20</StreamGeometry>
+    <StreamGeometry x:Key="IconPipeline">M 3,6 H 9 V 11 H 3 Z M 15,6 H 21 V 11 H 15 Z M 9,14 H 15 V 19 H 9 Z M 9,8.5 H 15 M 18,11 V 16.5 H 15 M 6,11 V 16.5 H 9</StreamGeometry>
     <StreamGeometry x:Key="IconPower">M 18.36,6.64 A 9,9 0 1 1 5.64,6.64 M 12,2 V 12</StreamGeometry>
     <StreamGeometry x:Key="IconDownload">M 21,15 V 19 A 2,2 0 0 1 19,21 H 5 A 2,2 0 0 1 3,19 V 15 M 7,10 L 12,15 L 17,10 M 12,15 V 3</StreamGeometry>
     <StreamGeometry x:Key="IconClipboard">M 16,4 H 18 A 2,2 0 0 1 20,6 V 20 A 2,2 0 0 1 18,22 H 6 A 2,2 0 0 1 4,20 V 6 A 2,2 0 0 1 6,4 H 8 M 9,2 H 15 A 1,1 0 0 1 16,3 V 5 A 1,1 0 0 1 15,6 H 9 A 1,1 0 0 1 8,5 V 3 A 1,1 0 0 1 9,2 Z</StreamGeometry>

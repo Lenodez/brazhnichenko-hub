@@ -1,0 +1,166 @@
+using LocalAIHub.Services;
+using Xunit;
+
+namespace LocalAIHub.Tests;
+
+public sealed class RalphPipelineTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public RalphPipelineTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"ralph-hub-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_tempDir, recursive: true); } catch { }
+    }
+
+    [Fact]
+    public void TaskParser_Progress_AndReviewVerdict_WorkAccurately()
+    {
+        string md = """
+            # TASKS
+            - [ ] T1: Create rate limiter module
+            - [x] T2: Add smoke tests
+            - [ ] Unnumbered subtask
+            """;
+
+        var items = RalphPipelineService.ParseTasksMarkdown(md);
+        Assert.Equal(3, items.Count);
+        Assert.Equal(("T1", false), (items[0].TaskId, items[0].Done));
+        Assert.Equal(("T2", true), (items[1].TaskId, items[1].Done));
+        Assert.Equal(("T3", false), (items[2].TaskId, items[2].Done));
+
+        string tasksPath = Path.Combine(_tempDir, "TASKS.md");
+        File.WriteAllText(tasksPath, md);
+        Assert.True(RalphPipelineService.MarkTaskDone(tasksPath, "T1"));
+        var after = RalphPipelineService.ParseTasksMarkdown(File.ReadAllText(tasksPath));
+        Assert.True(after[0].Done);
+
+        RalphPipelineService.AppendTask(tasksPath, "FIX-QA-1", "Handle zero refill rate");
+        var afterAppend = RalphPipelineService.ParseTasksMarkdown(File.ReadAllText(tasksPath));
+        Assert.Equal("FIX-QA-1", afterAppend[^1].TaskId);
+        Assert.False(afterAppend[^1].Done);
+
+        string progressPath = Path.Combine(_tempDir, "PROGRESS.md");
+        RalphPipelineService.AppendProgress(progressPath, "T1: Rate limiter", ["Added src/rl.js", "Tests exit 0"]);
+        Assert.Contains("## T1: Rate limiter", File.ReadAllText(progressPath));
+
+        Assert.Equal("APPROVED", RalphPipelineService.ParseReviewVerdict("STATUS: APPROVED\n\nLooks clean."));
+        Assert.Equal("CHANGES_REQUESTED", RalphPipelineService.ParseReviewVerdict("**STATUS:** CHANGES_REQUESTED\n- fix bug"));
+        Assert.Equal("CHANGES_REQUESTED", RalphPipelineService.ParseReviewVerdict("Ambiguous text"));
+        Assert.Equal("my-cool-feature", RalphPipelineService.Slugify("  My Cool Feature!! "));
+    }
+
+    [Fact]
+    public void QueuePersistence_FullAndHybridInlineSpec_OrderAndApproveWork()
+    {
+        string repo = Path.Combine(_tempDir, "fake-repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        string queuePath = Path.Combine(_tempDir, "queue.json");
+
+        // 1. Full mode job
+        var j1 = RalphPipelineService.EnqueueJob(
+            repoPath: repo,
+            featureSlug: "auth-flow",
+            goal: "Implement JWT refresh token rotation",
+            pauseAfterStage1: true,
+            testCommand: "dotnet test",
+            overrideQueuePath: queuePath);
+        Assert.Equal("stage1_pm", j1.Stage);
+        Assert.Equal("QUEUED", j1.Status);
+        Assert.False(j1.HybridFromSpec);
+
+        // 2. Hybrid mode job with inline SPEC.md + TASKS.md (MCP style)
+        var j2 = RalphPipelineService.EnqueueJob(
+            repoPath: repo,
+            featureSlug: "rate-limiter",
+            goal: "",
+            inlineSpecMarkdown: "# SPEC\nTokenBucket",
+            inlineTasksMarkdown: "- [ ] T1: Implement TokenBucket + tests",
+            testCommand: "node --test",
+            overrideQueuePath: queuePath);
+        Assert.Equal("stage2_dev", j2.Stage);
+        Assert.True(j2.HybridFromSpec);
+        Assert.False(string.IsNullOrWhiteSpace(j2.ExternalSpecDir));
+        Assert.True(File.Exists(Path.Combine(j2.ExternalSpecDir!, "SPEC.md")));
+        Assert.True(File.Exists(Path.Combine(j2.ExternalSpecDir!, "TASKS.md")));
+
+        var svc = new RalphPipelineService();
+        Assert.True(svc.MoveJobUp(j2.Id, queuePath));
+        var loaded = RalphPipelineService.LoadQueue(queuePath);
+        Assert.Equal(j2.Id, loaded[0].Id);
+
+        // Simulate WAIT_APPROVAL -> ApproveOrResumeJob
+        loaded[1].Status = "WAIT_APPROVAL";
+        loaded[1].Stage = "stage2_dev";
+        RalphPipelineService.SaveQueue(loaded, queuePath);
+        Assert.True(svc.ApproveOrResumeJob(j1.Id, overrideQueuePath: queuePath));
+        var reloaded = RalphPipelineService.LoadQueue(queuePath);
+        Assert.Equal("QUEUED", reloaded.Single(x => x.Id == j1.Id).Status);
+
+        // Cleanup staged spec dir created inside HubConfig.ConfigDir
+        try { Directory.Delete(j2.ExternalSpecDir!, recursive: true); } catch { }
+    }
+
+    [Fact]
+    public async Task GitWorktree_AndQaAllowedPathsGate_RevertsDisallowedEditsAndPreservesState()
+    {
+        string repo = Path.Combine(_tempDir, "git-demo");
+        Directory.CreateDirectory(Path.Combine(repo, "src"));
+        await RalphPipelineService.RunGitOrThrowAsync(repo, "init", "-b", "main");
+        await RalphPipelineService.RunGitOrThrowAsync(repo, "config", "user.email", "test@local");
+        await RalphPipelineService.RunGitOrThrowAsync(repo, "config", "user.name", "Test");
+        File.WriteAllText(Path.Combine(repo, "src", "app.js"), "export const v = 1;\n");
+        await RalphPipelineService.GitCommitAllAsync(repo, "init");
+
+        var (wt, branch, baseSha) = await RalphPipelineService.GitEnsureWorktreeAsync(repo, "qa-gate-test");
+        Assert.True(Directory.Exists(wt));
+        Assert.Equal("feat/qa-gate-test", branch);
+
+        // Simulate QA modifying allowed test file + orchestrator state.json + disallowed src/app.js + untracked hack.js
+        Directory.CreateDirectory(Path.Combine(wt, "tests"));
+        Directory.CreateDirectory(Path.Combine(wt, ".pipeline"));
+        File.WriteAllText(Path.Combine(wt, "tests", "app.test.js"), "// ok\n");
+        File.WriteAllText(Path.Combine(wt, ".pipeline", "state.json"), "{}\n");
+        File.WriteAllText(Path.Combine(wt, "src", "app.js"), "export const v = 999;\n");
+        File.WriteAllText(Path.Combine(wt, "hack.js"), "bad\n");
+
+        var reverted = await RalphPipelineService.GitEnforceAllowedPathsAsync(wt, RalphPipelineService.DefaultTestGlobs);
+        Assert.Contains("src/app.js", reverted);
+        Assert.Contains("hack.js", reverted);
+        Assert.DoesNotContain("tests/app.test.js", reverted);
+        Assert.DoesNotContain(".pipeline/state.json", reverted);
+        Assert.Equal("export const v = 1;", File.ReadAllText(Path.Combine(wt, "src", "app.js")).Trim());
+        Assert.False(File.Exists(Path.Combine(wt, "hack.js")));
+        Assert.True(File.Exists(Path.Combine(wt, "tests", "app.test.js")));
+        Assert.True(File.Exists(Path.Combine(wt, ".pipeline", "state.json")));
+
+        string? sha = await RalphPipelineService.GitCommitAllAsync(wt, "test: add qa test");
+        Assert.NotNull(sha);
+        string diff = await RalphPipelineService.GitDiffFromBaseAsync(wt, baseSha);
+        Assert.Contains("tests/app.test.js", diff);
+    }
+
+    [Fact]
+    public void SharedKvPrefix_IsIdenticalAcrossStages_AndTestCmdAutoDetects()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "AGENTS.md"), "Zero external deps.");
+        Directory.CreateDirectory(Path.Combine(_tempDir, ".pipeline"));
+        File.WriteAllText(Path.Combine(_tempDir, ".pipeline", "SPEC.md"), "# Spec\nFeature X");
+        File.WriteAllText(Path.Combine(_tempDir, "package.json"), """{"scripts":{"test":"node --test"}}""");
+
+        string prefix = RalphPipelineService.BuildSharedKvPrefix(_tempDir);
+        string p2 = RalphPipelineService.BuildStage2DevPrompt(_tempDir, "T1", "Implement X", "npm test");
+        string p3 = RalphPipelineService.BuildStage3QaPrompt(_tempDir, "+code", "npm test", "tests/");
+        string p4 = RalphPipelineService.BuildStage4ReviewPrompt(_tempDir, "+code");
+
+        Assert.StartsWith(prefix, p2);
+        Assert.StartsWith(prefix, p3);
+        Assert.StartsWith(prefix, p4);
+        Assert.Equal("npm test", RalphPipelineService.DetectTestCommand(_tempDir));
+    }
+}

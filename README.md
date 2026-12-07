@@ -1,11 +1,11 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.13</h1>
+  <h1>Brazhnichenko Hub v5.14</h1>
   <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-34D399?style=flat-square" alt="License: MIT" /></a>
-    <a href="docs/MCP.md"><img src="https://img.shields.io/badge/MCP-21%20Tools-FF521B?style=flat-square" alt="MCP 21 Tools" /></a>
+    <a href="docs/MCP.md"><img src="https://img.shields.io/badge/MCP-23%20Tools-FF521B?style=flat-square" alt="MCP 23 Tools" /></a>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/badge/Android-Snapdragon%20NPU%20%2F%20GPU-18181D?style=flat-square" alt="Android ARM64" /></a>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/badge/Desktop-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-18181D?style=flat-square" alt="Desktop Platforms" /></a>
   </p>
@@ -15,7 +15,14 @@
 
 ---
 
-## Что нового в `v5.13` (Проверенный пресет ⚡ Strata Qwen 4 Compact + `pi` compat)
+## Что нового в `v5.14` (Встроенный 4-стадийный Конвейер задач Ralph + MCP-очередь)
+
+- **Новый раздел «Конвейер» в сайдбаре + нативный C# движок `RalphPipelineService` (`v5.14.0`):** однопоточный Spec-Driven конвейер для 1 GPU поверх `pi -p --no-session --tools ...` и локального ⚡ Strata:
+  - **4 изолированные стадии:** `1. PM (SPEC.md + TASKS.md)` → `2. Dev TDD (FIFO + внешний тест-гейт + PROGRESS.md)` → `3. QA (git-gate только tests/ + авто-возврат FIX-QA)` → `4. Independent Reviewer (строго read-only --tools read → REVIEW.md)`.
+  - **2 режима запуска:** полный локальный цикл с паузой `WAIT_APPROVAL` (проверить `SPEC.md`/`TASKS.md` и нажать «Утвердить») + **гибридный режим (Stage 2→4)** из готовых `SPEC.md`/`TASKS.md`, изоляция через `git worktree`, автоподъём Strata Compact, лимит циклов QA/Review и живой лог + телеметрия (`tok/s`, `KV reuse %`, `MTP %`).
+  - **Новые MCP-инструменты (всего 23):** `enqueue_pipeline_task` (облачный агент может передать inline `spec_markdown` + `tasks_markdown` прямо в FIFO-очередь Хаба на локальное выполнение за `$0`) и `get_pipeline_status`.
+
+### Ранее в `v5.13` (Проверенный пресет ⚡ Strata Qwen 4 Compact + `pi` compat)
 
 - **Выделенный зелёный пресет `★ Medium · 3K [РЕКОМЕНДУЕТСЯ]` с автонастройкой (`v5.13.1`):** в списке `EFFORT (STRATA)` рекомендуемый пресет выделен зелёным цветом и бейджем `РЕКОМЕНДУЕТСЯ`; при его выборе автоматически включается `Анти-луп (fp16 KV · 1 слот · recover)`, отключается `Loop 2x` (оставляя быстрый MTP) и синхронизируются подключённые харнессы (`pi` / OpenCode).
 - **Проверенный пресет для `Qwen4-35B-A3B-Compact.strata` (`v5.13.0`):** по результатам 6-конфигурационного бенчмарка в многоходовом кодинге (`pi` CLI, 35 запросов, 36K токенов) Хаб теперь автоматически включает для Qwen 4 Compact оптимальный профиль без петель и таймаутов:

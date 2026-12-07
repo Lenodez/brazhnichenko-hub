@@ -340,6 +340,32 @@ internal static class Program
             Tool("get_engine_connection_info",
                 "Get live connection details for Brazhnichenko Hub's pure local LLM engine: OpenAI Base URL (/v1), Anthropic Messages Base URL, running status, active model ID, planned/active backend (llama/strata), and list of installed .gguf/.strata models.",
                 new JsonObject()),
+
+            Tool("enqueue_pipeline_task",
+                "Enqueue a feature into Brazhnichenko Hub's single-GPU 4-stage Ralph Pipeline FIFO queue (1. SPEC/TASKS -> 2. TDD Dev -> 3. QA -> 4. Read-Only Review over pi -p + local Strata). Supports both Full mode (pass goal) and Hybrid mode (pass inline spec_markdown + tasks_markdown or spec_dir to skip Stage 1 and execute Stages 2-4 locally at $0/token).",
+                new JsonObject
+                {
+                    ["repo_path"] = Str("Absolute path to the target local git repository"),
+                    ["feature_slug"] = Str("Short feature slug (creates isolated git worktree + branch feat/<slug>)"),
+                    ["goal"] = Str("High-level feature goal for Stage 1 PM decomposition (required when not using hybrid spec_markdown/spec_dir)"),
+                    ["spec_markdown"] = Str("Optional inline SPEC.md authored by the caller (activates Hybrid mode: skips Stage 1, runs Stages 2-4 locally)"),
+                    ["tasks_markdown"] = Str("Optional inline TASKS.md with `- [ ] T1: ...` checkboxes (paired with spec_markdown for Hybrid mode)"),
+                    ["spec_dir"] = Str("Optional directory path containing external SPEC.md and TASKS.md (activates Hybrid mode)"),
+                    ["test_command"] = Str("Optional deterministic test gate command (e.g. 'node --test', 'dotnet test', 'pytest'; auto-detected if omitted)"),
+                    ["pause_after_stage1"] = Bool("Pause in WAIT_APPROVAL after Stage 1 for human spec review (default true)"),
+                    ["use_worktree"] = Bool("Run inside an isolated git worktree (default true)"),
+                    ["max_fix_cycles"] = Int("Max QA/Review -> Dev fix bounce-back cycles (1-5, default 2)"),
+                    ["run_now"] = Bool("If false (default), adds to Brazhnichenko Hub's persistent FIFO queue (visible in the Pipeline tab). If true, starts executing the queue immediately.")
+                },
+                ["repo_path", "feature_slug"]),
+
+            Tool("get_pipeline_status",
+                "Inspect Brazhnichenko Hub's Ralph Pipeline FIFO queue: job statuses (QUEUED, RUNNING, WAIT_APPROVAL, NEEDS_HUMAN, DONE, FAILED), current stage, subtask progress, Strata speed/KV reuse metrics, and optional REVIEW.md content.",
+                new JsonObject
+                {
+                    ["job_id"] = Str("Optional job ID or feature slug filter"),
+                    ["include_review"] = Bool("Include REVIEW.md content for matching jobs when available (default true)")
+                }),
         ];
     }
 
@@ -375,6 +401,8 @@ internal static class Program
                 "install_voice_module" => await ToolInstallVoiceModuleAsync(args),
                 "delegate_to_local_llm" => await ToolDelegateToLocalLlmAsync(args),
                 "get_engine_connection_info" => await ToolGetEngineConnectionInfoAsync(),
+                "enqueue_pipeline_task" => await ToolEnqueuePipelineTaskAsync(args),
+                "get_pipeline_status" => ToolGetPipelineStatus(args),
                 _ => throw new ArgumentException($"Unknown tool: {name}")
             };
 
@@ -1275,6 +1303,124 @@ internal static class Program
             active_model_id = activeModelId,
             available_models = available,
             engine_only_cli_flag = "LocalAIHub.exe --engine-only"
+        }, JsonPretty);
+    }
+
+    private static async Task<string> ToolEnqueuePipelineTaskAsync(JsonElement args)
+    {
+        HubConfig.Reload();
+        string repoPath = GetStr(args, "repo_path") ?? throw new ArgumentException("repo_path is required.");
+        string featureSlug = GetStr(args, "feature_slug") ?? throw new ArgumentException("feature_slug is required.");
+        string goal = GetStr(args, "goal") ?? "";
+        string? specMd = GetStr(args, "spec_markdown");
+        string? tasksMd = GetStr(args, "tasks_markdown");
+        string? specDir = GetStr(args, "spec_dir");
+        string? testCmd = GetStr(args, "test_command");
+        bool pauseStage1 = GetBool(args, "pause_after_stage1") ?? true;
+        bool useWorktree = GetBool(args, "use_worktree") ?? true;
+        int maxFixCycles = GetInt(args, "max_fix_cycles") ?? 2;
+        bool runNow = GetBool(args, "run_now") ?? false;
+        bool hybrid = !string.IsNullOrWhiteSpace(specMd)
+            || !string.IsNullOrWhiteSpace(tasksMd)
+            || !string.IsNullOrWhiteSpace(specDir);
+
+        var job = RalphPipelineService.EnqueueJob(
+            repoPath: repoPath,
+            featureSlug: featureSlug,
+            goal: goal,
+            hybridFromSpec: hybrid,
+            externalSpecDir: specDir,
+            inlineSpecMarkdown: specMd,
+            inlineTasksMarkdown: tasksMd,
+            pauseAfterStage1: pauseStage1,
+            useWorktree: useWorktree,
+            autoStartEngine: true,
+            testCommand: testCmd,
+            maxFixCycles: maxFixCycles);
+
+        if (runNow)
+        {
+            var svc = new RalphPipelineService();
+            string activeFile = ServiceManager.GetActiveLlmFileName();
+            await svc.StartQueueLoopAsync(
+                ensureEngineReadyAsync: async (_, _) => await ServiceManager.StartServiceAsync("qwen"),
+                defaultModelId: activeFile,
+                llmPort: HubConfig.Current.QwenPort);
+            job = RalphPipelineService.LoadQueue().FirstOrDefault(j => j.Id == job.Id) ?? job;
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            job_id = job.Id,
+            feature_slug = job.FeatureSlug,
+            mode = job.HybridFromSpec ? "hybrid_stage2_to_4" : "full_stage1_to_4",
+            stage = job.Stage,
+            status = job.Status,
+            repo_path = job.RepoPath,
+            worktree_path = job.WorktreePath,
+            branch = job.Branch,
+            test_command = job.TestCommand,
+            queue_path = RalphPipelineService.GetDefaultQueuePath(),
+            note = runNow
+                ? "Pipeline execution completed (check status/review)."
+                : "Task added to Brazhnichenko Hub FIFO queue. Open the 'Конвейер' tab in Brazhnichenko Hub and press 'Запустить очередь' (or pass run_now=true)."
+        }, JsonPretty);
+    }
+
+    private static string ToolGetPipelineStatus(JsonElement args)
+    {
+        string? filter = GetStr(args, "job_id");
+        bool includeReview = GetBool(args, "include_review") ?? true;
+        var jobs = RalphPipelineService.LoadQueue();
+        if (!string.IsNullOrWhiteSpace(filter))
+        {
+            jobs = jobs.Where(j =>
+                j.Id.Equals(filter, StringComparison.OrdinalIgnoreCase)
+                || j.FeatureSlug.Equals(filter, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        var items = jobs.Select(j =>
+        {
+            string? reviewText = null;
+            if (includeReview)
+            {
+                string root = !string.IsNullOrWhiteSpace(j.WorktreePath) ? j.WorktreePath : j.RepoPath;
+                string revPath = Path.Combine(root, ".pipeline", "REVIEW.md");
+                if (File.Exists(revPath))
+                {
+                    try { reviewText = File.ReadAllText(revPath, Encoding.UTF8); } catch { }
+                }
+            }
+            return new
+            {
+                id = j.Id,
+                feature_slug = j.FeatureSlug,
+                mode = j.HybridFromSpec ? "hybrid" : "full",
+                status = j.Status,
+                stage = j.Stage,
+                tasks_completed = j.TasksCompleted,
+                tasks_total = j.TasksTotal,
+                fix_cycles = j.FixCycles,
+                max_fix_cycles = j.MaxFixCycles,
+                current_subtask = j.CurrentSubtask,
+                branch = j.Branch,
+                worktree_path = j.WorktreePath,
+                review_verdict = j.ReviewVerdict,
+                error = j.Error,
+                decode_tok_s = j.LastDecodeTokS,
+                kv_reuse_pct = j.LastKvReusePct,
+                mtp_accept_pct = j.LastMtpAcceptPct,
+                updated_at_utc = j.UpdatedAtUtc,
+                review_markdown = reviewText
+            };
+        }).ToArray();
+
+        return JsonSerializer.Serialize(new
+        {
+            total = items.Length,
+            queue_path = RalphPipelineService.GetDefaultQueuePath(),
+            jobs = items
         }, JsonPretty);
     }
 

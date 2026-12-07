@@ -317,6 +317,16 @@
                 <views:AgentsAndApiTabView x:Name="AgentsAndApiTabView" />
             </TabItem>
 
+            <TabItem x:Name="PipelineTab">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource UiIcon16}" Data="{StaticResource IconPipeline}" Margin="0,0,9,0" />
+                        <TextBlock Text="Конвейер" VerticalAlignment="Center" />
+                    </StackPanel>
+                </TabItem.Header>
+                <views:PipelineTabView x:Name="PipelineTabView" />
+            </TabItem>
+
             <TabItem x:Name="SystemTab">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">

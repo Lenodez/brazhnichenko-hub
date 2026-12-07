@@ -1,0 +1,31 @@
+using System.Windows;
+
+namespace LocalAIHub.Views;
+
+public partial class PipelineTabView : System.Windows.Controls.UserControl
+{
+    public PipelineTabView()
+    {
+        InitializeComponent();
+    }
+
+    private MainWindow? Host => Window.GetWindow(this) as MainWindow;
+
+    private void PipelineStartQueueBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineStartQueue_Click();
+    private void PipelineStopBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineStop_Click();
+    private void PipelineRefreshBtn_Click(object sender, RoutedEventArgs e) => Host?.RefreshPipelineUi();
+    private void PipelineModeFullBtn_Click(object sender, RoutedEventArgs e) => Host?.SetPipelineInputMode(hybrid: false);
+    private void PipelineModeHybridBtn_Click(object sender, RoutedEventArgs e) => Host?.SetPipelineInputMode(hybrid: true);
+    private void PipelineBrowseRepoBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineBrowseFolder_Click(isSpecDir: false);
+    private void PipelineBrowseSpecDirBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineBrowseFolder_Click(isSpecDir: true);
+    private void PipelineEnqueueStartBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineEnqueue_Click(startImmediately: true);
+    private void PipelineEnqueueOnlyBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineEnqueue_Click(startImmediately: false);
+    private void PipelineApproveResumeBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineApproveSelected_Click();
+    private void PipelineOpenSpecBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineOpenSelectedArtifact_Click("SPEC.md");
+    private void PipelineOpenTasksBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineOpenSelectedArtifact_Click("TASKS.md");
+    private void PipelineOpenReviewBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineOpenSelectedArtifact_Click("REVIEW.md");
+    private void PipelineOpenWorktreeBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineOpenSelectedWorktree_Click();
+    private void PipelineCopyMergeBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineCopyMergeCmd_Click();
+    private void PipelineClearLogBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineClearLog_Click();
+    private void PipelineClearFinishedBtn_Click(object sender, RoutedEventArgs e) => Host?.PipelineClearFinished_Click();
+}

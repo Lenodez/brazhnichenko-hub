@@ -35,7 +35,7 @@
                                 <Button x:Name="AgentsRefreshHarnessesBtn" Content="Обновить" Style="{StaticResource DarkButton}" Padding="10,5" FontSize="12" Click="AgentsRefreshHarnessesBtn_Click" x:FieldModifier="internal" />
                             </WrapPanel>
                             <StackPanel>
-                                <TextBlock Text="Подключить MCP в Топ-5 кодовых харнессов (21 инструмент)" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="Подключить MCP в Топ-5 кодовых харнессов (23 инструмента)" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <TextBlock Text="Подключи локальную модель как бесплатного ($0/токен) кодового субагента через инструмент delegate_to_local_llm. Конфиги обновляются безопасно — существующие MCP-серверы не затираются." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                             </StackPanel>
                         </DockPanel>

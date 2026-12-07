@@ -87,6 +87,7 @@ public partial class MainWindow : Window
         InitTelemetryAndBackup();
         InitQueueAndPresets();
         InitAgentsAndApi();
+        InitPipeline();
         InitLogSelector();
         LoadModelsTable();
         SetChatSubMode("llm");
@@ -98,7 +99,11 @@ public partial class MainWindow : Window
         _reminderService.Start();
 
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
-        _pollTimer.Tick += async (_, _) => await RefreshStatusAsync();
+        _pollTimer.Tick += async (_, _) =>
+        {
+            await RefreshStatusAsync();
+            MaybeRefreshPipelineQueueFromDisk();
+        };
         Loaded += async (_, _) =>
         {
             await RefreshStatusAsync();
@@ -1501,6 +1506,10 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(MainTabs.SelectedItem, AgentsTab))
         {
             RefreshAgentsAndApiUi();
+        }
+        else if (ReferenceEquals(MainTabs.SelectedItem, PipelineTab))
+        {
+            RefreshPipelineUi();
         }
         else if (ReferenceEquals(MainTabs.SelectedItem, SystemTab))
         {
