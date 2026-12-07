@@ -216,4 +216,31 @@ public sealed class RalphPipelineTests : IDisposable
         var (dotnetOk, dotnetOut) = await RalphPipelineService.RunDeterministicTestGateAsync(dotnetFolder, dotnetJob.TestCommand, 90);
         Assert.True(dotnetOk, $"Generated dotnet starter failed dotnet test:\n{dotnetOut}");
     }
+
+    private sealed class BlockingUiSyncContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) =>
+            throw new InvalidOperationException("Sync helper must never capture or post back to UI SynchronizationContext!");
+    }
+
+    [Fact]
+    public void SyncHelpers_NeverCaptureOrDeadlockUiSynchronizationContext()
+    {
+        var prev = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new BlockingUiSyncContext());
+        try
+        {
+            Assert.True(RalphPipelineService.IsGitAvailable());
+            string tfm = RalphPipelineService.DetectInstalledDotnetTfm();
+            Assert.StartsWith("net", tfm);
+
+            string folder = Path.Combine(_tempDir, "sync-ctx-safe");
+            RalphPipelineService.EnsureGitRepositoryInitialized(folder, "blank");
+            Assert.True(Directory.Exists(Path.Combine(folder, ".git")));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(prev);
+        }
+    }
 }

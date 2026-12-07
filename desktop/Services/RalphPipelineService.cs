@@ -306,6 +306,57 @@ public sealed class RalphPipelineService
 
     // ==================== PURE PARSING & PROMPT HELPERS ====================
 
+    public static bool IsGitAvailable()
+    {
+        try
+        {
+            var (rc, _, _) = RunProcessSync("git", ["--version"], Environment.CurrentDirectory, 5000);
+            return rc == 0;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Synchronous, SynchronizationContext-free process runner safe to call from any thread
+    /// (including WPF UI thread) without risk of async deadlock.
+    /// </summary>
+    public static (int ExitCode, string Stdout, string Stderr) RunProcessSync(
+        string fileName,
+        IReadOnlyList<string> args,
+        string workingDir,
+        int timeoutMs = 15000)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = fileName,
+            WorkingDirectory = workingDir,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+        foreach (string a in args) psi.ArgumentList.Add(a);
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Не удалось запустить процесс: {fileName}");
+        try { proc.StandardInput.Close(); } catch { }
+
+        Task<string> outTask = proc.StandardOutput.ReadToEndAsync();
+        Task<string> errTask = proc.StandardError.ReadToEndAsync();
+
+        if (!proc.WaitForExit(Math.Max(1000, timeoutMs)))
+        {
+            try { proc.Kill(entireProcessTree: true); } catch { }
+            return (-9, "", $"[timeout after {timeoutMs}ms]");
+        }
+
+        string stdout = outTask.Wait(2000) ? outTask.Result : "";
+        string stderr = errTask.Wait(2000) ? errTask.Result : "";
+        return (proc.ExitCode, stdout, stderr);
+    }
+
     /// <summary>
     /// Ensures the target workspace folder exists, is an initialized git repository, has local git
     /// user identity if none is configured globally, and has an initial HEAD commit so git worktree
@@ -319,20 +370,20 @@ public sealed class RalphPipelineService
         bool hasGit = Directory.Exists(Path.Combine(folderPath, ".git")) || File.Exists(Path.Combine(folderPath, ".git"));
         if (!hasGit)
         {
-            RunProcessAsync("git", ["init", "-b", "main"], folderPath, 30).GetAwaiter().GetResult();
+            RunProcessSync("git", ["init", "-b", "main"], folderPath, 30000);
             initializedNow = true;
         }
 
         // Ensure git user.name / user.email exist (so commits never fail on fresh Windows PCs)
-        var (nameRc, nameOut, _) = RunProcessAsync("git", ["config", "user.name"], folderPath, 15).GetAwaiter().GetResult();
+        var (nameRc, nameOut, _) = RunProcessSync("git", ["config", "user.name"], folderPath, 15000);
         if (nameRc != 0 || string.IsNullOrWhiteSpace(nameOut))
-            RunProcessAsync("git", ["config", "user.name", "Brazhnichenko Hub"], folderPath, 15).GetAwaiter().GetResult();
-        var (mailRc, mailOut, _) = RunProcessAsync("git", ["config", "user.email"], folderPath, 15).GetAwaiter().GetResult();
+            RunProcessSync("git", ["config", "user.name", "Brazhnichenko Hub"], folderPath, 15000);
+        var (mailRc, mailOut, _) = RunProcessSync("git", ["config", "user.email"], folderPath, 15000);
         if (mailRc != 0 || string.IsNullOrWhiteSpace(mailOut))
-            RunProcessAsync("git", ["config", "user.email", "ralph@local"], folderPath, 15).GetAwaiter().GetResult();
+            RunProcessSync("git", ["config", "user.email", "ralph@local"], folderPath, 15000);
 
         // Check if HEAD already exists
-        var (headRc, _, _) = RunProcessAsync("git", ["rev-parse", "--verify", "HEAD"], folderPath, 15).GetAwaiter().GetResult();
+        var (headRc, _, _) = RunProcessSync("git", ["rev-parse", "--verify", "HEAD"], folderPath, 15000);
         if (headRc == 0)
             return initializedNow;
 
@@ -543,10 +594,10 @@ public sealed class RalphPipelineService
         }
 
         // Create initial HEAD commit so git worktree and git diff work immediately
-        RunProcessAsync("git", ["add", "-A"], folderPath, 30).GetAwaiter().GetResult();
-        var (cRc, _, _) = RunProcessAsync("git", ["commit", "-m", "chore: initial commit"], folderPath, 30).GetAwaiter().GetResult();
+        RunProcessSync("git", ["add", "-A"], folderPath, 30000);
+        var (cRc, _, _) = RunProcessSync("git", ["commit", "-m", "chore: initial commit"], folderPath, 30000);
         if (cRc != 0)
-            RunProcessAsync("git", ["commit", "--allow-empty", "-m", "chore: initial commit"], folderPath, 30).GetAwaiter().GetResult();
+            RunProcessSync("git", ["commit", "--allow-empty", "-m", "chore: initial commit"], folderPath, 30000);
 
         return true;
     }
@@ -566,7 +617,7 @@ public sealed class RalphPipelineService
     {
         try
         {
-            var (rc, stdout, _) = RunProcessAsync("dotnet", ["--list-sdks"], Environment.CurrentDirectory, 10).GetAwaiter().GetResult();
+            var (rc, stdout, _) = RunProcessSync("dotnet", ["--list-sdks"], Environment.CurrentDirectory, 10000);
             if (rc == 0)
             {
                 int bestMajor = 0;
@@ -909,8 +960,8 @@ public sealed class RalphPipelineService
 
         try
         {
-            await proc.WaitForExitAsync(timeoutCts.Token);
-            return (proc.ExitCode, await outTask, await errTask);
+            await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            return (proc.ExitCode, await outTask.ConfigureAwait(false), await errTask.ConfigureAwait(false));
         }
         catch (OperationCanceledException)
         {

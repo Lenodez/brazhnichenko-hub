@@ -349,12 +349,7 @@ public partial class MainWindow
     private bool CheckGitAvailable()
     {
         if (_cachedGitAvailable.HasValue) return _cachedGitAvailable.Value;
-        try
-        {
-            var (rc, _, _) = RalphPipelineService.RunProcessAsync("git", ["--version"], Environment.CurrentDirectory, 5).GetAwaiter().GetResult();
-            _cachedGitAvailable = rc == 0;
-        }
-        catch { _cachedGitAvailable = false; }
+        _cachedGitAvailable = RalphPipelineService.IsGitAvailable();
         return _cachedGitAvailable.Value;
     }
 
