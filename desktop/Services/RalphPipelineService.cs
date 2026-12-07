@@ -44,7 +44,7 @@ public sealed class RalphQueueJob
     public string TestCommand { get; set; } = "";
     public string ModelId { get; set; } = "";
     public string ThinkingLevel { get; set; } = "low";
-    public int TimeoutSec { get; set; } = 240;
+    public int TimeoutSec { get; set; } = 480;
     public int MaxTaskRetries { get; set; } = 2;
     public int MaxFixCycles { get; set; } = 2;
     public string Stage { get; set; } = "stage1_pm"; // stage1_pm | stage2_dev | stage3_qa | stage4_review | done
@@ -711,6 +711,24 @@ public sealed class RalphPipelineService
         File.WriteAllText(progressFilePath, sb.ToString(), Encoding.UTF8);
     }
 
+    public static int ResolveEffectiveStepTimeoutSec(int configuredTimeoutSec, string? modelIdOrFile)
+    {
+        int baseSec = configuredTimeoutSec > 0 ? configuredTimeoutSec : 480;
+        // Older queued jobs defaulted to 240s, which is too tight for 50-70 tok/s offloaded tiers (Balanced / Ultra / GGUF)
+        // on multi-file dev/review steps; ensure at least 480s so productive steps never get killed mid-write.
+        bool isCompactFast = !string.IsNullOrWhiteSpace(modelIdOrFile)
+            && modelIdOrFile.Contains("compact", StringComparison.OrdinalIgnoreCase);
+        int floorSec = isCompactFast ? 300 : 480;
+        return Math.Max(baseSec, floorSec);
+    }
+
+    public static bool HasExplicitReviewVerdict(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        return VerdictLineRegex.IsMatch(text)
+            || Regex.IsMatch(text, @"\b(APPROVED|CHANGES_REQUESTED)\b", RegexOptions.IgnoreCase);
+    }
+
     public static string ParseReviewVerdict(string text)
     {
         var m = VerdictLineRegex.Match(text ?? "");
@@ -956,14 +974,38 @@ public sealed class RalphPipelineService
         return wasFixPass ? "stage4_review" : "stage3_qa";
     }
 
-    public static string BuildStage4ReviewPrompt(string workDir, string featureDiff)
+    public static string BuildStage4ReviewPrompt(
+        string workDir,
+        string featureDiff,
+        string? previousReviewText = null,
+        bool conciseRetry = false)
     {
         string prefix = BuildSharedKvPrefix(workDir);
+        string followUpBlock = "";
+        if (!string.IsNullOrWhiteSpace(previousReviewText))
+        {
+            string trimmedPrev = previousReviewText.Length > 4500
+                ? previousReviewText[..4500] + "\n... [truncated]"
+                : previousReviewText;
+            followUpBlock = $"""
+
+                ## Follow-Up Re-Review Context (Previous `.pipeline/REVIEW.md`)
+                This is a FOLLOW-UP re-review after `FIX-REVIEW` fixes were applied and all automated tests passed.
+                Verify that the concrete findings below were resolved and check for regressions — DO NOT re-audit every untouched file from scratch!
+                ```markdown
+                {trimmedPrev}
+                ```
+                """;
+        }
+        string retryNote = conciseRetry
+            ? "\n- IMPORTANT (RETRY AFTER TIMEOUT): Inspect at most 3–4 key files directly referenced in the diff, then IMMEDIATELY output your `STATUS: APPROVED` or `STATUS: CHANGES_REQUESTED` verdict without excessive file reads."
+            : "";
+
         return $$"""
             {{prefix}}
 
             # STAGE 4 — INDEPENDENT CODE REVIEW (ROLE: PRINCIPAL REVIEWER — READ-ONLY)
-            You are an independent reviewer with READ-ONLY access (`read` tool only). You have NOT seen the developer's chat history.
+            You are an independent reviewer with READ-ONLY access (`read` tool only). You have NOT seen the developer's chat history.{{followUpBlock}}
 
             ## Final Feature Diff
             ```diff
@@ -975,6 +1017,7 @@ public sealed class RalphPipelineService
             2. Are there security issues, race conditions, null/boundary bugs, resource leaks, or dead code?
             3. Are tests meaningful and non-trivial?
             4. Does the code follow project conventions (`AGENTS.md` if present)?
+            5. Be decisive and concise: only inspect files you genuinely need beyond the diff above.{{retryNote}}
 
             ## Required Output Format
             Start your final response with EXACTLY one status line:
@@ -1389,13 +1432,15 @@ public sealed class RalphPipelineService
                     Log($"Зафиксировал твои правки в SPEC/TASKS ({userSha[..8]}).");
             }
 
+            int stepTimeoutSec = ResolveEffectiveStepTimeoutSec(job.TimeoutSec, job.ModelId);
+
             // ==================== STAGE 1: PM / TECH LEAD ====================
             if (job.Stage == "stage1_pm")
             {
                 Log("STAGE 1 (PM/TechLead): генерирую .pipeline/SPEC.md и .pipeline/TASKS.md…");
                 string tree = BuildRepoTree(workDir);
                 string prompt = BuildStage1PmPrompt(workDir, job.FeatureSlug, job.Goal, tree);
-                var res = await RunPiIsolatedAsync(workDir, prompt, "read,write", modelArg, job.ThinkingLevel, job.TimeoutSec, ct: ct);
+                var res = await RunPiIsolatedAsync(workDir, prompt, "read,write", modelArg, job.ThinkingLevel, stepTimeoutSec, ct: ct);
                 var reverted = await GitEnforceAllowedPathsAsync(workDir, Stage1AllowedGlobs);
                 if (reverted.Count > 0)
                     Log($"[git-gate] Откатил лишние правки Stage 1: {string.Join(", ", reverted)}");
@@ -1458,7 +1503,7 @@ public sealed class RalphPipelineService
                         for (int attempt = 1; attempt <= job.MaxTaskRetries + 1; attempt++)
                         {
                             string prompt = BuildStage2DevPrompt(workDir, item.TaskId, item.Title, job.TestCommand, failureLog);
-                            lastRes = await RunPiIsolatedAsync(workDir, prompt, "read,edit,write,bash", modelArg, job.ThinkingLevel, job.TimeoutSec, ct: ct);
+                            lastRes = await RunPiIsolatedAsync(workDir, prompt, "read,edit,write,bash", modelArg, job.ThinkingLevel, stepTimeoutSec, ct: ct);
                             var (ok, testOut) = await RunDeterministicTestGateAsync(workDir, job.TestCommand, 120, ct);
                             Log($"   Попытка {attempt}: {lastRes.ElapsedSec}s · tools={lastRes.ToolCalls} · hmm={lastRes.HmmCount} · tests={(ok ? "PASS" : "FAIL")}");
                             Mutate(j => j.History.Add(ToStepLog("stage2_dev", $"{item.TaskId}#try{attempt}", lastRes, testGate: ok)));
@@ -1507,7 +1552,7 @@ public sealed class RalphPipelineService
                     Log("STAGE 3 (QA Engineer): пишу граничные тесты (git-gate только tests/)…");
                     string diff = await GitDiffFromBaseAsync(workDir, job.BaseSha);
                     string prompt = BuildStage3QaPrompt(workDir, diff, job.TestCommand, string.Join(", ", DefaultTestGlobs));
-                    var res = await RunPiIsolatedAsync(workDir, prompt, "read,edit,write,bash", modelArg, job.ThinkingLevel, job.TimeoutSec, ct: ct);
+                    var res = await RunPiIsolatedAsync(workDir, prompt, "read,edit,write,bash", modelArg, job.ThinkingLevel, stepTimeoutSec, ct: ct);
                     var reverted = await GitEnforceAllowedPathsAsync(workDir, DefaultTestGlobs);
                     if (reverted.Count > 0)
                         Log($"[git-gate] Откатил правки кода приложения на этапе QA: {string.Join(", ", reverted)}");
@@ -1556,10 +1601,34 @@ public sealed class RalphPipelineService
                 // -------------------- STAGE 4: REVIEWER (READ-ONLY) --------------------
                 if (job.Stage == "stage4_review")
                 {
-                    Log("STAGE 4 (Reviewer · read-only): независимый аудит SPEC.md + git diff…");
+                    Log($"STAGE 4 (Reviewer · read-only · таймаут {stepTimeoutSec}s): независимый аудит SPEC.md + git diff…");
                     string diff = await GitDiffFromBaseAsync(workDir, job.BaseSha);
-                    string prompt = BuildStage4ReviewPrompt(workDir, diff);
-                    var res = await RunPiIsolatedAsync(workDir, prompt, "read", modelArg, job.ThinkingLevel, job.TimeoutSec, ct: ct);
+                    string? prevReview = job.FixCycles > 0 && File.Exists(reviewPath)
+                        ? File.ReadAllText(reviewPath)
+                        : null;
+                    string prompt = BuildStage4ReviewPrompt(workDir, diff, previousReviewText: prevReview, conciseRetry: false);
+                    var res = await RunPiIsolatedAsync(workDir, prompt, "read", modelArg, job.ThinkingLevel, stepTimeoutSec, ct: ct);
+
+                    if (res.TimedOut && !HasExplicitReviewVerdict(res.Answer))
+                    {
+                        Log($"⚠ Stage 4 таймаут ({res.ElapsedSec}s) без вердикта — делаю сфокусированный повторный проход…");
+                        Mutate(j => j.History.Add(ToStepLog("stage4_review", $"review#cycle{j.FixCycles}#timeout", res, verdict: "TIMEOUT")));
+                        string retryPrompt = BuildStage4ReviewPrompt(workDir, diff, previousReviewText: prevReview, conciseRetry: true);
+                        res = await RunPiIsolatedAsync(workDir, retryPrompt, "read", modelArg, job.ThinkingLevel, stepTimeoutSec, ct: ct);
+                    }
+
+                    if (res.TimedOut && !HasExplicitReviewVerdict(res.Answer))
+                    {
+                        Mutate(j =>
+                        {
+                            j.Status = "FAILED";
+                            j.Error = $"Stage 4 Review не уложился в таймаут ({stepTimeoutSec}s) без вердикта. Код и тесты уже зелёные — нажми «Продолжить» для повтора ревью.";
+                            j.History.Add(ToStepLog("stage4_review", $"review#cycle{j.FixCycles}#timeout2", res, verdict: "TIMEOUT"));
+                        });
+                        await RefreshMetricsAsync(llmPort, jobId, overrideQueuePath, ct);
+                        Log($"⚠ Stage 4 снова упёрся в таймаут ({stepTimeoutSec}s) — REVIEW.md не перезаписан, задачу можно продолжить.");
+                        return;
+                    }
 
                     string reviewText = string.IsNullOrWhiteSpace(res.Answer)
                         ? "STATUS: CHANGES_REQUESTED\n\n## Findings\n- Empty reviewer response."

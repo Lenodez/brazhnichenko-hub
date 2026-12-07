@@ -317,4 +317,28 @@ public sealed class RalphPipelineTests : IDisposable
         Assert.True(afterResume[0].Done);
         Assert.False(afterResume[1].Done);
     }
+
+    [Fact]
+    public void Stage4TimeoutAndFollowUpReview_ScaleTimeoutForBalancedAndDetectMissingVerdict()
+    {
+        // Legacy 240s jobs automatically scale to 480s on Balanced/Ultra/non-Compact tiers and 300s on Compact
+        Assert.Equal(480, RalphPipelineService.ResolveEffectiveStepTimeoutSec(240, "qwen4-35b-a3b-balanced"));
+        Assert.Equal(480, RalphPipelineService.ResolveEffectiveStepTimeoutSec(240, ""));
+        Assert.Equal(300, RalphPipelineService.ResolveEffectiveStepTimeoutSec(240, "qwen4-35b-a3b-compact"));
+        Assert.Equal(600, RalphPipelineService.ResolveEffectiveStepTimeoutSec(600, "qwen4-35b-a3b-balanced"));
+        Assert.Equal(480, new RalphQueueJob().TimeoutSec);
+
+        // Partial preamble after timeout must NOT count as an explicit review verdict
+        Assert.False(RalphPipelineService.HasExplicitReviewVerdict("I'll inspect the implementation files against the SPEC."));
+        Assert.False(RalphPipelineService.HasExplicitReviewVerdict(""));
+        Assert.True(RalphPipelineService.HasExplicitReviewVerdict("STATUS: APPROVED\n\n## Summary\nLooks good."));
+        Assert.True(RalphPipelineService.HasExplicitReviewVerdict("STATUS: CHANGES_REQUESTED\n\n## Findings\n- Bug."));
+
+        // Follow-up & retry Stage 4 prompts carry prior findings and concise guidance
+        string followUp = RalphPipelineService.BuildStage4ReviewPrompt(
+            _tempDir, "+diff", previousReviewText: "STATUS: CHANGES_REQUESTED\n- Fix nitro cap", conciseRetry: true);
+        Assert.Contains("FOLLOW-UP re-review", followUp);
+        Assert.Contains("Fix nitro cap", followUp);
+        Assert.Contains("RETRY AFTER TIMEOUT", followUp);
+    }
 }
