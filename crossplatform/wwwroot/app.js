@@ -991,6 +991,77 @@ async function loadSettings() {
   document.getElementById('cfgTemp').value = c.llmTemperature;
   document.getElementById('cfgPres').value = c.llmPresencePenalty;
   document.getElementById('mcpJsonBox').textContent = data.mcpJson;
+  renderMcpHarnesses(data.harnesses || []);
+}
+
+function renderMcpHarnesses(harnesses) {
+  const host = document.getElementById('mcpHarnessList');
+  if (!host) return;
+  host.innerHTML = '';
+  for (const h of harnesses) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.cssText = 'justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid var(--border);border-radius:6px;gap:8px;flex-wrap:wrap;';
+
+    const info = document.createElement('div');
+    info.style.cssText = 'display:flex;flex-direction:column;gap:2px;min-width:180px;flex:1;';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-weight:600;font-size:12.5px;';
+    title.textContent = `${h.name}  `;
+    const badge = document.createElement('span');
+    badge.className = 'mono';
+    badge.style.cssText = `font-size:10.5px;color:${h.connected ? 'var(--ok, #34d399)' : (h.detected ? 'var(--accent)' : 'var(--muted)')};`;
+    badge.textContent = h.statusText;
+    title.appendChild(badge);
+    const sub = document.createElement('div');
+    sub.className = 'mono muted';
+    sub.style.cssText = 'font-size:10.5px;word-break:break-all;';
+    sub.textContent = h.configPath;
+    info.appendChild(title);
+    info.appendChild(sub);
+
+    const actions = document.createElement('div');
+    actions.className = 'row';
+    actions.style.gap = '6px';
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.className = h.connected ? 'btn sm' : 'btn sm primary';
+    toggleBtn.textContent = h.connected ? 'Отключить' : 'Подключить MCP';
+    toggleBtn.onclick = async () => {
+      const url = h.connected ? '/api/mcp/disconnect' : '/api/mcp/connect';
+      const r = await fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ harnessId: h.id })
+      });
+      const res = await r.json();
+      showToast((res.message || '') + (!h.connected && res.ok ? ' · Перезапусти клиент для подхвата MCP.' : ''));
+      loadSettings();
+    };
+    actions.appendChild(toggleBtn);
+
+    if (h.cliSnippet) {
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'btn sm';
+      copyBtn.textContent = 'CLI';
+      copyBtn.title = 'Скопировать CLI-команду / сниппет';
+      copyBtn.onclick = () => {
+        navigator.clipboard.writeText(h.cliSnippet);
+        showToast(`Команда для ${h.name} скопирована`);
+      };
+      actions.appendChild(copyBtn);
+    }
+
+    row.appendChild(info);
+    row.appendChild(actions);
+    host.appendChild(row);
+  }
+}
+
+async function connectAllMcpHarnesses() {
+  const r = await fetch('/api/mcp/connect-all', { method: 'POST' });
+  const res = await r.json();
+  showToast(res.message || 'Готово');
+  loadSettings();
 }
 
 async function saveSettings() {

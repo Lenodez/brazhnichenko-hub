@@ -937,8 +937,57 @@ public static class Program
         {
             config = HubConfig.SanitizeForExternalOutput(HubConfig.Current),
             mcpJson = HubConfig.BuildClaudeDesktopMcpJson(),
+            mcpExe = AgentHarnessService.ResolveMcpExePath(),
+            harnesses = AgentHarnessService.GetHarnessStatuses().Select(s => new
+            {
+                id = s.Harness.Id,
+                name = s.Harness.Name,
+                category = s.Harness.Category,
+                configPath = s.Harness.ConfigPath,
+                description = s.Harness.DescriptionRu,
+                cliSnippet = s.Harness.CliSnippet,
+                detected = s.IsDetected,
+                connected = s.IsConnected,
+                statusText = s.StatusText
+            }),
             hfConnected = !string.IsNullOrWhiteSpace(HubConfig.GetHuggingFaceToken())
         }));
+
+        app.MapPost("/api/mcp/connect", (McpHarnessActionRequest req) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.HarnessId))
+                return Results.BadRequest(new { ok = false, message = "Не указан harnessId." });
+
+            var (ok, msg) = AgentHarnessService.ConnectHarnessMcp(req.HarnessId);
+            return Results.Ok(new { ok, message = msg });
+        });
+
+        app.MapPost("/api/mcp/disconnect", (McpHarnessActionRequest req) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.HarnessId))
+                return Results.BadRequest(new { ok = false, message = "Не указан harnessId." });
+
+            var (ok, msg) = AgentHarnessService.DisconnectHarnessMcp(req.HarnessId);
+            return Results.Ok(new { ok, message = msg });
+        });
+
+        app.MapPost("/api/mcp/connect-all", () =>
+        {
+            int count = 0;
+            foreach (var st in AgentHarnessService.GetHarnessStatuses())
+            {
+                if (!st.IsDetected || st.IsConnected) continue;
+                if (AgentHarnessService.ConnectHarnessMcp(st.Harness.Id).Success) count++;
+            }
+            return Results.Ok(new
+            {
+                ok = true,
+                connectedCount = count,
+                message = count > 0
+                    ? $"MCP подключён к {count} найденным харнессам. Перезапусти клиент (Claude Code / Cursor / FreeHand), чтобы подхватились 23 инструмента."
+                    : "Все найденные харнессы уже подключены."
+            });
+        });
 
         app.MapPost("/api/settings", (HubConfigData updated) =>
         {
@@ -1306,6 +1355,7 @@ public sealed record AssistantHistoryItem(string Role, string Content);
 public sealed record AssistantAskRequest(string? Message, List<AssistantHistoryItem>? History, string? SimulatedPlatform = null, string? SimulatedChip = null, double SimulatedRamGB = 0);
 public sealed record StudioPhotoRequest(string? Engine, string Prompt, int Width = 1024, int Height = 1024, long? Seed = null);
 public sealed record StudioVideoRequest(string? Engine, string Prompt, string? NegativePrompt = null, int Width = 832, int Height = 480, int DurationSec = 4, long? Seed = null);
+public sealed record McpHarnessActionRequest(string HarnessId);
 public sealed record FavoriteToggleRequest(string FullPath);
 public sealed record TtsRequest(string Text, string? VoiceId, double Rate = 0);
 public sealed record HfTokenRequest(string? Token);

@@ -17,6 +17,7 @@
 
 ## Что нового в `v5.16` (Поддержка Microsoft FreeHand: MCP + Локальные модели ⚡ Strata + WSL2)
 
+- **1-клик MCP-коннекторы в macOS / Linux версии Хаба (`v5.16.1`):** в веб-интерфейсе CrossPlatform («Система → MCP-сервер») добавлены 1-клик кнопки подключения/отключения 23 MCP-инструментов и копирования CLI-команды для **Claude Code (`claude` CLI → `~/.claude.json`)**, Cursor, OpenAI Codex CLI, Windsurf, VS Code, Antigravity, Claude Desktop и Microsoft FreeHand (ранее 1-клик кнопки были только в Windows WPF).
 - **1-клик поддержка [`microsoft/FreeHand`](https://github.com/microsoft/FreeHand) в «Агенты и API» (`v5.16.0`):**
   - **MCP-коннектор (`~/.freehand/config.json` → `mcp_servers`)**: подключает все 23 MCP-инструмента Brazhnichenko Hub (включая `enqueue_pipeline_task` и `delegate_to_local_llm`) с автоматической синхронизацией WSL2 на Windows (конвертация пути в `/mnt/<drive>/.../LocalAIHub.Mcp.exe`, проверено вживую: `freehand mcp tools brazhnichenko-hub` видит все 23 инструмента!).
   - **1-клик коннектор локальных моделей (`provider: "openai-chat"`, `auth: "none"`, `reasoning_effort: "low"`, именованное подключение `connections["brazhnichenko-hub"]`)**: безопасно сохраняет существующие `mcp_servers`, `trusted_dirs` и другие подключения + добавлена кнопка сниппета **FreeHand (Microsoft)** и гайд под macOS / Linux / Windows WSL2.
