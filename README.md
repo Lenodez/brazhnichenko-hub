@@ -1,11 +1,11 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.16</h1>
+  <h1>Brazhnichenko Hub v5.17</h1>
   <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-34D399?style=flat-square" alt="License: MIT" /></a>
-    <a href="docs/MCP.md"><img src="https://img.shields.io/badge/MCP-23%20Tools-FF521B?style=flat-square" alt="MCP 23 Tools" /></a>
+    <a href="docs/MCP.md"><img src="https://img.shields.io/badge/MCP-34%20Tools-FF521B?style=flat-square" alt="MCP 34 Tools" /></a>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/badge/Android-Snapdragon%20NPU%20%2F%20GPU-18181D?style=flat-square" alt="Android ARM64" /></a>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/badge/Desktop-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-18181D?style=flat-square" alt="Desktop Platforms" /></a>
   </p>
@@ -15,7 +15,16 @@
 
 ---
 
-## Что нового в `v5.16` (Поддержка Microsoft FreeHand: MCP + Локальные модели ⚡ Strata + WSL2)
+## Что нового в `v5.17` (Полный MCP 34 инструмента: Конвейер, Фото/Видео/Vision, Голос STT/TTS, Логи и Харнессы)
+
+- **+11 новых MCP-инструментов и 3 крупных апгрейда (итого 34 инструмента в `LocalAIHub.Mcp`, `v5.17.0`):**
+  - **Управление Конвейером задач (`manage_pipeline_task`):** утверждение `WAIT_APPROVAL`, возобновление `FAILED`/`NEEDS_HUMAN`/`STOPPED` (`approve_or_resume`), остановка (`stop`), удаление (`remove`) и очистка завершённых (`clear_finished`).
+  - **Генерация медиа, Vision и Галерея:** прямая генерация одиночного фото (`generate_photo`) и видео (`generate_video`), опция `run_now=true` в `create_photo_story_pipeline`, поддержка `image_path` / `image_paths` (Vision) прямо в `delegate_to_local_llm` и песочница Галереи (`manage_gallery`: `list` / `inspect` / `delete` только внутри папок вывода Хаба).
+  - **Офлайн-голос STT и TTS:** распознавание аудиофайлов (`transcribe_audio` через Sherpa-ONNX GigaAM v2 RU / Parakeet v3 или whisper.cpp) и синтез речи в WAV (`synthesize_speech` через Piper HD / системный TTS).
+  - **Полное управление Strata, моделями, логами, харнессами, заметками и чатами:** в `update_hub_settings` добавлены `strata_effort`, `strata_anti_loop` и `strata_qwen4_loop`; добавлены безопасное удаление моделей (`delete_model` с `dry_run` и `confirm=true`, сохраняющее общие файлы PLE/Vision/VAE), чтение логов движков (`get_service_logs`), 1-клик управление MCP и локальными харнессами (`manage_harnesses`), удаление заметок (`delete_note`) и чтение/поиск истории чатов (`list_chat_sessions`).
+  - **Песочница безопасности сохранена:** корневые пути, токены/API-ключи и самообновление приложения по-прежнему закрыты для MCP.
+
+### Ранее в `v5.16` (Поддержка Microsoft FreeHand: MCP + Локальные модели ⚡ Strata + WSL2)
 
 - **1-клик MCP-коннекторы в macOS / Linux версии Хаба (`v5.16.1`):** в веб-интерфейсе CrossPlatform («Система → MCP-сервер») добавлены 1-клик кнопки подключения/отключения 23 MCP-инструментов и копирования CLI-команды для **Claude Code (`claude` CLI → `~/.claude.json`)**, Cursor, OpenAI Codex CLI, Windsurf, VS Code, Antigravity, Claude Desktop и Microsoft FreeHand (ранее 1-клик кнопки были только в Windows WPF).
 - **1-клик поддержка [`microsoft/FreeHand`](https://github.com/microsoft/FreeHand) в «Агенты и API» (`v5.16.0`):**

@@ -35,7 +35,7 @@
                                 <Button x:Name="AgentsRefreshHarnessesBtn" Content="Обновить" Style="{StaticResource DarkButton}" Padding="10,5" FontSize="12" Click="AgentsRefreshHarnessesBtn_Click" x:FieldModifier="internal" />
                             </WrapPanel>
                             <StackPanel>
-                                <TextBlock Text="Подключить MCP в Топ-5 кодовых харнессов (23 инструмента)" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="Подключить MCP в Топ-5 кодовых харнессов (34 инструмента)" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <TextBlock Text="Подключи локальную модель как бесплатного ($0/токен) кодового субагента через инструмент delegate_to_local_llm. Конфиги обновляются безопасно — существующие MCP-серверы не затираются." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                             </StackPanel>
                         </DockPanel>
@@ -49,7 +49,7 @@
 
                         <Border Background="{DynamicResource WellBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="2,1,1,1" CornerRadius="4" Padding="9,6" Margin="0,0,0,10">
                             <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap">
-                                <Run FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Text="Важно после подключения: " /><Run Text="полностью перезапусти свой клиент с большой нейронкой (Antigravity, Claude Code, Cursor, Codex или VS Code), чтобы он перечитал MCP-конфиг и увидел все 23 инструмента." />
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Text="Важно после подключения: " /><Run Text="полностью перезапусти свой клиент с большой нейронкой (Antigravity, Claude Code, Cursor, Codex или VS Code), чтобы он перечитал MCP-конфиг и увидел все 34 инструмента." />
                             </TextBlock>
                         </Border>
 

@@ -177,6 +177,9 @@ internal static class Program
                 new JsonObject
                 {
                     ["llm_backend_mode"] = Str("LLM engine priority: 'auto' (default), 'strata' (prefer Strata for compatible MoE), or 'llama'"),
+                    ["strata_effort"] = Str("Strata Qwen 4 reasoning effort preset: 'off', 'low', 'medium' (recommended — auto-enables Anti-Loop and disables Loop 2x), 'high', or 'xhigh'"),
+                    ["strata_anti_loop"] = Bool("Enable Strata server-side anti-loop recovery, single-slot KV reuse, and optimal KV/VRAM tuning"),
+                    ["strata_qwen4_loop"] = Bool("Enable Qwen 4 2-pass Looped Transformer adapter (147 MB; disables MTP drafter)"),
                     ["llm_ctx_size"] = Int("LLM context size override (0 = auto per model, or e.g. 16384, 32768, 65536, 131072)"),
                     ["llm_fit_target_mib"] = Int("LLM VRAM headroom in MiB (0 = auto, or e.g. 512, 1024, 2048)"),
                     ["llm_temperature"] = Num("LLM sampling temperature (e.g. 0.6 - 1.0, recommended 1.0 for Qwen3/3.6/3.8)"),
@@ -239,9 +242,13 @@ internal static class Program
                 ["stages"]),
 
             Tool("create_photo_story_pipeline",
-                "Create and save a multi-stage Photo Story (character anchor + sequential scenes) into Local AI Hub's photo_story.json.",
+                "Create and save a multi-stage Photo Story (character anchor + sequential scenes) into Local AI Hub's photo_story.json, and optionally render all stages immediately via ComfyUI (run_now=true).",
                 new JsonObject
                 {
+                    ["engine"] = Str("Photo engine when run_now=true: 'flux3' (default), 'zimage', or 'qwen21'"),
+                    ["width"] = Int("Image width when run_now=true (default 1024)"),
+                    ["height"] = Int("Image height when run_now=true (default 1024)"),
+                    ["run_now"] = Bool("If true, immediately starts ComfyUI and renders all photo stages sequentially"),
                     ["stages"] = new JsonObject
                     {
                         ["type"] = "array",
@@ -323,12 +330,19 @@ internal static class Program
                 ["module"]),
 
             Tool("delegate_to_local_llm",
-                "Delegate a coding, unit-test, refactoring, code-review, summarization, extraction, translation, or privacy-sensitive subtask to the local LLM running in Brazhnichenko Hub ($0/token, 100% offline, llama.cpp or Strata MoE). Automatically starts the local engine when auto_start=true.",
+                "Delegate a coding, unit-test, refactoring, code-review, vision/screenshot analysis, summarization, extraction, translation, or privacy-sensitive subtask to the local LLM running in Brazhnichenko Hub ($0/token, 100% offline, llama.cpp or Strata MoE). Supports Vision models when image_path or image_paths is passed. Automatically starts the local engine when auto_start=true.",
                 new JsonObject
                 {
                     ["prompt"] = Str("Clear, self-contained instruction for the local subagent"),
-                    ["task_type"] = Str("Preset role: 'tests', 'refactor', 'code_review', 'summarize', 'extract', 'translate', 'draft', or 'general' (default 'general')"),
+                    ["task_type"] = Str("Preset role: 'tests', 'refactor', 'code_review', 'summarize', 'extract', 'translate', 'draft', 'vision', or 'general' (default 'general')"),
                     ["context"] = Str("Optional source code, diff, log excerpt, or text to process"),
+                    ["image_path"] = Str("Optional absolute path to a local image (.png/.jpg/.webp) for Vision analysis via local multimodal LLM"),
+                    ["image_paths"] = new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["description"] = "Optional list of local image paths for multi-image Vision analysis",
+                        ["items"] = Str("Absolute local image path")
+                    },
                     ["system_prompt"] = Str("Optional custom system prompt overriding the task_type preset"),
                     ["model_file"] = Str("Optional installed .gguf or .strata filename override (defaults to active Hub LLM)"),
                     ["temperature"] = Num("Sampling temperature (default 0.2 for deterministic coding)"),
@@ -367,6 +381,123 @@ internal static class Program
                     ["job_id"] = Str("Optional job ID or feature slug filter"),
                     ["include_review"] = Bool("Include REVIEW.md content for matching jobs when available (default true)")
                 }),
+
+            Tool("manage_pipeline_task",
+                "Control existing jobs in Brazhnichenko Hub's Ralph Pipeline FIFO queue: approve a WAIT_APPROVAL spec, resume a FAILED/NEEDS_HUMAN/STOPPED job from its current stage, mark a job STOPPED, remove a job, or clear finished jobs.",
+                new JsonObject
+                {
+                    ["action"] = Str("'approve_or_resume', 'stop', 'remove', or 'clear_finished'"),
+                    ["job_id"] = Str("Job ID or feature slug (required for approve_or_resume and remove; optional for stop)"),
+                    ["reset_fix_cycles"] = Bool("Reset QA/Review fix cycle counter on approve_or_resume (default true)"),
+                    ["run_now"] = Bool("If true on approve_or_resume, executes the queue immediately in this call; if false (default), marks QUEUED for Hub auto-runner")
+                },
+                ["action"]),
+
+            Tool("generate_photo",
+                "Generate a single local image via ComfyUI (FLUX 3 Klein, Z-Image Turbo, or Qwen-Image 2.1) with optional reference image and automatic GPU switching. Saves generation metadata sidecar and returns output file path and seed.",
+                new JsonObject
+                {
+                    ["prompt"] = Str("English image prompt"),
+                    ["engine"] = Str("Photo engine: 'flux3' (default), 'zimage', or 'qwen21'"),
+                    ["width"] = Int("Image width in pixels (default 1024)"),
+                    ["height"] = Int("Image height in pixels (default 1024)"),
+                    ["ref_image_path"] = Str("Optional local reference image path (character/composition anchor for flux3/qwen21)"),
+                    ["seed"] = Int("Optional fixed seed (omit for random)"),
+                    ["auto_start"] = Bool("Automatically switch GPU and start ComfyUI if stopped (default true)")
+                },
+                ["prompt"]),
+
+            Tool("generate_video",
+                "Generate a single local video clip (.mp4) via ComfyUI (Wan 2.2 14B FP8 / GGUF Q4 / Q6 or LTX-2.5 22B with audio) with optional starting image (I2V) and automatic GPU switching.",
+                new JsonObject
+                {
+                    ["prompt"] = Str("English video prompt describing motion and scene"),
+                    ["engine"] = Str("Video engine: 'wan14b_fp8', 'wan14b' (GGUF Q4), 'wan14b_q6', or 'ltx25' (defaults to Hub default_video_engine)"),
+                    ["start_image_path"] = Str("Optional local image path for Image-to-Video (I2V)"),
+                    ["negative_prompt"] = Str("Optional English negative prompt"),
+                    ["width"] = Int("Video width in pixels (default 832)"),
+                    ["height"] = Int("Video height in pixels (default 480)"),
+                    ["duration_sec"] = Int("Clip duration in seconds: 3, 4, or 5 (default 4)"),
+                    ["seed"] = Int("Optional fixed seed (omit for random)"),
+                    ["auto_start"] = Bool("Automatically switch GPU and start ComfyUI if stopped (default true)")
+                },
+                ["prompt"]),
+
+            Tool("manage_gallery",
+                "List, inspect generation metadata (prompt/seed/engine), or delete generated photos and videos inside Brazhnichenko Hub's sandboxed media output folders.",
+                new JsonObject
+                {
+                    ["action"] = Str("'list', 'inspect', or 'delete'"),
+                    ["kind"] = Str("Filter for list: 'all' (default), 'photo', or 'video'"),
+                    ["limit"] = Int("Max items to return for list (default 20, max 100)"),
+                    ["file_path"] = Str("Absolute file path inside Hub's ComfyUI output or Stories directory (required for inspect/delete)")
+                },
+                ["action"]),
+
+            Tool("transcribe_audio",
+                "Transcribe a local audio file (.wav, .mp3, .ogg, .m4a, .flac) 100% offline using Brazhnichenko Hub's installed STT engine (Sherpa-ONNX GigaAM v2 RU / Parakeet v3 or whisper.cpp).",
+                new JsonObject
+                {
+                    ["audio_path"] = Str("Absolute path to a local audio file"),
+                    ["model"] = Str("Optional STT engine: 'auto' (default), 'gigaam-v2-ru', 'parakeet-tdt-v3', or 'whisper'"),
+                    ["language"] = Str("Optional language hint for whisper (e.g. 'ru', 'en', 'auto')")
+                },
+                ["audio_path"]),
+
+            Tool("synthesize_speech",
+                "Synthesize speech to an offline .wav file using Brazhnichenko Hub's local TTS (Piper HD Russian or OS native fallback).",
+                new JsonObject
+                {
+                    ["text"] = Str("Text to speak"),
+                    ["voice"] = Str("Optional voice name or id substring (e.g. 'piper', 'irina', 'denis', 'dmitri'); omit for best installed voice"),
+                    ["rate"] = Num("Optional speech rate adjustment (-4.0 to +4.0, default 0)"),
+                    ["output_path"] = Str("Optional destination .wav path (defaults to Hub's voice output directory)")
+                },
+                ["text"]),
+
+            Tool("delete_model",
+                "Safely delete an installed model bundle from the catalog (preserving files shared with other installed models) OR delete a single model file inside the LLM models folder. Supports dry_run preview; requires confirm=true to delete.",
+                new JsonObject
+                {
+                    ["catalog_id"] = Str("Catalog model ID from list_recommended_models (e.g. 'llm-qwen4-35b-a3b-strata-compact', 'video-wan22-gguf-q4')"),
+                    ["file_name"] = Str("Alternatively, exact filename inside Hub's LLM models folder (no directory separators)"),
+                    ["dry_run"] = Bool("If true, returns deletable files and reclaimable GB without deleting anything"),
+                    ["confirm"] = Bool("Must be true to actually delete files on disk")
+                }),
+
+            Tool("get_service_logs",
+                "Read the trailing log lines from Brazhnichenko Hub's local AI engines (Strata server/engine, llama.cpp, or ComfyUI) for diagnostics.",
+                new JsonObject
+                {
+                    ["service"] = Str("'strata', 'strata_engine', 'llama', 'comfyui', or 'all' (default 'all')"),
+                    ["lines"] = Int("Number of trailing lines per log (default 80, max 400)")
+                }),
+
+            Tool("manage_harnesses",
+                "Inspect, connect, or disconnect external coding harnesses for Brazhnichenko Hub MCP (Claude Code CLI, Cursor, Codex CLI, Windsurf, VS Code, Antigravity, Claude Desktop, FreeHand) or local LLM endpoints (pi, OpenCode, Aider, Continue, Goose, FreeHand).",
+                new JsonObject
+                {
+                    ["action"] = Str("'status', 'connect_mcp', 'disconnect_mcp', 'connect_model', or 'disconnect_model'"),
+                    ["harness_id"] = Str("Harness ID (required for connect/disconnect actions, e.g. 'claude_code', 'freehand', 'pi', 'opencode')")
+                },
+                ["action"]),
+
+            Tool("delete_note",
+                "Delete a single Markdown note (.md) inside Brazhnichenko Hub's sandboxed Assistant Notes directory.",
+                new JsonObject
+                {
+                    ["file_name"] = Str("Filename of the note inside the Notes directory (e.g. 'meeting.md')")
+                },
+                ["file_name"]),
+
+            Tool("list_chat_sessions",
+                "List or inspect local chat sessions stored in Brazhnichenko Hub's chat_sessions.json.",
+                new JsonObject
+                {
+                    ["search_query"] = Str("Optional keyword filter across chat titles and message content"),
+                    ["session_id"] = Str("Optional session ID to return full message history for one session"),
+                    ["limit"] = Int("Max sessions to list (default 15, max 60)")
+                }),
         ];
     }
 
@@ -393,17 +524,28 @@ internal static class Program
                 "manage_service" => await ToolManageServiceAsync(args),
                 "get_director_context" => ServiceManager.LoadMediaDirectorContext(),
                 "create_video_story_pipeline" => await ToolCreateVideoStoryAsync(args),
-                "create_photo_story_pipeline" => ToolCreatePhotoStory(args),
+                "create_photo_story_pipeline" => await ToolCreatePhotoStoryAsync(args),
                 "web_search" => await ToolWebSearchAsync(args),
                 "list_notes" => ToolListNotes(args),
                 "save_note" => ToolSaveNote(args),
+                "delete_note" => ToolDeleteNote(args),
                 "manage_reminders" => ToolManageReminders(args),
                 "query_hub_knowledge" => await ToolQueryHubKnowledgeAsync(args),
                 "install_voice_module" => await ToolInstallVoiceModuleAsync(args),
+                "transcribe_audio" => await ToolTranscribeAudioAsync(args),
+                "synthesize_speech" => await ToolSynthesizeSpeechAsync(args),
                 "delegate_to_local_llm" => await ToolDelegateToLocalLlmAsync(args),
                 "get_engine_connection_info" => await ToolGetEngineConnectionInfoAsync(),
                 "enqueue_pipeline_task" => await ToolEnqueuePipelineTaskAsync(args),
                 "get_pipeline_status" => ToolGetPipelineStatus(args),
+                "manage_pipeline_task" => await ToolManagePipelineTaskAsync(args),
+                "generate_photo" => await ToolGeneratePhotoAsync(args),
+                "generate_video" => await ToolGenerateVideoAsync(args),
+                "manage_gallery" => ToolManageGallery(args),
+                "delete_model" => ToolDeleteModel(args),
+                "get_service_logs" => ToolGetServiceLogs(args),
+                "manage_harnesses" => await ToolManageHarnessesAsync(args),
+                "list_chat_sessions" => ToolListChatSessions(args),
                 _ => throw new ArgumentException($"Unknown tool: {name}")
             };
 
@@ -802,6 +944,12 @@ internal static class Program
 
         if (GetStr(args, "llm_backend_mode") is string bm && bm.Trim().ToLowerInvariant() is "auto" or "strata" or "llama")
             cfg.LlmBackendMode = bm.Trim().ToLowerInvariant();
+        if (GetStr(args, "strata_effort") is string se && se.Trim().ToLowerInvariant() is "off" or "low" or "medium" or "high" or "xhigh")
+            AiServiceManager.ApplyStrataEffortPreset(cfg, se);
+        if (GetBool(args, "strata_anti_loop") is bool sal)
+            cfg.StrataAntiLoop = sal;
+        if (GetBool(args, "strata_qwen4_loop") is bool sql)
+            cfg.StrataQwen4Loop = sql;
         if (GetInt(args, "llm_ctx_size") is int ctx) cfg.LlmCtxSize = Math.Max(0, ctx);
         if (GetInt(args, "llm_fit_target_mib") is int fit) cfg.LlmFitTargetMiB = Math.Max(0, fit);
         if (GetDouble(args, "llm_temperature") is double temp) cfg.LlmTemperature = Math.Clamp(temp, 0.0, 2.0);
@@ -957,10 +1105,15 @@ internal static class Program
         }, JsonPretty);
     }
 
-    private static string ToolCreatePhotoStory(JsonElement args)
+    private static async Task<string> ToolCreatePhotoStoryAsync(JsonElement args)
     {
         if (!args.TryGetProperty("stages", out var stagesEl) || stagesEl.ValueKind != JsonValueKind.Array || stagesEl.GetArrayLength() == 0)
             throw new ArgumentException("stages array must contain at least 1 stage.");
+
+        string engine = GetStr(args, "engine") ?? HubConfig.Current.DefaultPhotoEngine;
+        int w = Math.Clamp(GetInt(args, "width") ?? 1024, 256, 2048);
+        int h = Math.Clamp(GetInt(args, "height") ?? 1024, 256, 2048);
+        bool runNow = GetBool(args, "run_now") ?? false;
 
         var stages = new List<PhotoStoryStage>();
         int idx = 1;
@@ -975,7 +1128,42 @@ internal static class Program
         Directory.CreateDirectory(HubConfig.StoriesRoot);
         string file = Path.Combine(HubConfig.StoriesRoot, "photo_story.json");
         File.WriteAllText(file, JsonSerializer.Serialize(stages, JsonPretty), Encoding.UTF8);
-        return JsonSerializer.Serialize(new { success = true, saved_to = file, stages_count = stages.Count }, JsonPretty);
+
+        if (!runNow)
+        {
+            return JsonSerializer.Serialize(new
+            {
+                success = true,
+                saved_to = file,
+                stages_count = stages.Count,
+                note = "Photo Story saved! Pass run_now=true to render all stages immediately via ComfyUI."
+            }, JsonPretty);
+        }
+
+        await ServiceManager.SwitchAndStartAsync("comfyui", msg => Console.Error.WriteLine($"[comfy] {msg}"));
+        for (int i = 0; i < stages.Count; i++)
+        {
+            var st = stages[i];
+            string? anchor = i > 0 && st.UseAnchorRef ? stages[0].OutputImagePath : null;
+            string? prev = i > 0 && st.UsePrevRef ? stages[i - 1].OutputImagePath : null;
+            var (outPath, seed) = await StoryClient.GeneratePhotoStageAsync(
+                engine, st.Prompt, w, h, anchor, prev, $"stories/mcp_photo_stage_{i + 1}");
+            st.OutputImagePath = outPath;
+            st.LastSeed = seed;
+            GenerationMetadataService.Save(outPath, new GenerationMetadata
+            {
+                Kind = "photo", Prompt = st.Prompt, Engine = engine, Size = $"{w}x{h}", Seed = seed, RefImagePath = anchor ?? prev
+            });
+            File.WriteAllText(file, JsonSerializer.Serialize(stages, JsonPretty), Encoding.UTF8);
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            saved_to = file,
+            engine,
+            stages = stages.Select(s => new { s.Index, s.OutputImagePath, s.LastSeed })
+        }, JsonPretty);
     }
 
     private static async Task<string> ToolWebSearchAsync(JsonElement args)
@@ -1146,6 +1334,7 @@ internal static class Program
             "extract" => "Extract the requested structured facts accurately. Output clean JSON or Markdown bullets without inventing missing fields.",
             "translate" => "Translate accurately while preserving code identifiers, technical terminology, and Markdown formatting.",
             "draft" => "Draft concise, publication-ready technical text (docs, release notes, commit messages) in the requested language.",
+            "vision" => "You are a precise visual analyst. Inspect the provided image(s) carefully and report concrete details, text, layout issues, or answers without hallucinating.",
             _ => "You are a fast local coding subagent. Follow instructions strictly, be concise, and return directly usable output."
         };
     }
@@ -1185,9 +1374,41 @@ internal static class Program
 
         string modelId = Path.GetFileNameWithoutExtension(modelFile);
         string systemPrompt = ResolveDelegateSystemPrompt(taskType, customSystem);
-        string userContent = string.IsNullOrWhiteSpace(context)
+        string userText = string.IsNullOrWhiteSpace(context)
             ? prompt
             : $"{prompt}\n\n### CONTEXT\n{context}";
+
+        var imagePaths = new List<string>();
+        if (GetStr(args, "image_path") is string singleImg && !string.IsNullOrWhiteSpace(singleImg))
+            imagePaths.Add(singleImg.Trim());
+        if (args.TryGetProperty("image_paths", out var imgsEl) && imgsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in imgsEl.EnumerateArray())
+            {
+                if (el.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(el.GetString()))
+                    imagePaths.Add(el.GetString()!.Trim());
+            }
+        }
+
+        object userContentPayload;
+        if (imagePaths.Count > 0)
+        {
+            var parts = new List<object> { new { type = "text", text = userText } };
+            foreach (string imgPath in imagePaths.Distinct(StringComparer.OrdinalIgnoreCase).Take(6))
+            {
+                if (!File.Exists(imgPath))
+                    throw new FileNotFoundException($"Изображение не найдено: {imgPath}");
+                string? dataUrl = ChatSessionService.BuildImageDataUrl(imgPath);
+                if (string.IsNullOrWhiteSpace(dataUrl))
+                    throw new InvalidOperationException($"Не удалось закодировать изображение: {imgPath}");
+                parts.Add(new { type = "image_url", image_url = new { url = dataUrl } });
+            }
+            userContentPayload = parts;
+        }
+        else
+        {
+            userContentPayload = userText;
+        }
 
         var payload = new
         {
@@ -1195,7 +1416,7 @@ internal static class Program
             messages = new object[]
             {
                 new { role = "system", content = systemPrompt },
-                new { role = "user", content = userContent }
+                new { role = "user", content = userContentPayload }
             },
             temperature,
             max_tokens = maxTokens,
@@ -1425,6 +1646,659 @@ internal static class Program
             queue_path = RalphPipelineService.GetDefaultQueuePath(),
             jobs = items
         }, JsonPretty);
+    }
+
+    // ==================== NEW MCP TOOLS (#24 - #34) ====================
+
+    private static async Task<string> ToolManagePipelineTaskAsync(JsonElement args)
+    {
+        string action = (GetStr(args, "action") ?? "").Trim().ToLowerInvariant();
+        string? jobIdOrSlug = GetStr(args, "job_id");
+        bool resetFixCycles = GetBool(args, "reset_fix_cycles") ?? true;
+        bool runNow = GetBool(args, "run_now") ?? false;
+
+        var svc = new RalphPipelineService();
+        if (action == "clear_finished")
+        {
+            int removed = svc.ClearFinishedJobs();
+            return JsonSerializer.Serialize(new { ok = true, action, removed }, JsonPretty);
+        }
+
+        var jobs = RalphPipelineService.LoadQueue();
+        RalphQueueJob? target = !string.IsNullOrWhiteSpace(jobIdOrSlug)
+            ? jobs.FirstOrDefault(j =>
+                j.Id.Equals(jobIdOrSlug, StringComparison.OrdinalIgnoreCase)
+                || j.FeatureSlug.Equals(jobIdOrSlug, StringComparison.OrdinalIgnoreCase))
+            : (action == "stop" ? jobs.FirstOrDefault(j => j.Status == "RUNNING") : null);
+
+        if (target is null)
+            throw new ArgumentException($"Задача конвейера не найдена: '{jobIdOrSlug ?? "(active)"}'.");
+
+        if (action == "approve_or_resume")
+        {
+            bool ok = svc.ApproveOrResumeJob(target.Id, resetFixCycles: resetFixCycles);
+            if (!ok)
+                return JsonSerializer.Serialize(new { ok = false, job_id = target.Id, status = target.Status, message = $"Нельзя возобновить задачу в статусе '{target.Status}'." }, JsonPretty);
+
+            if (runNow)
+            {
+                string activeFile = ServiceManager.GetActiveLlmFileName();
+                await svc.StartQueueLoopAsync(
+                    ensureEngineReadyAsync: async (_, _) => await ServiceManager.StartServiceAsync("qwen"),
+                    defaultModelId: activeFile,
+                    llmPort: HubConfig.Current.QwenPort);
+            }
+
+            var updated = RalphPipelineService.LoadQueue().FirstOrDefault(j => j.Id == target.Id) ?? target;
+            return JsonSerializer.Serialize(new
+            {
+                ok = true,
+                action,
+                job_id = updated.Id,
+                feature_slug = updated.FeatureSlug,
+                stage = updated.Stage,
+                status = updated.Status,
+                note = runNow ? "Выполнение завершено." : "Задача переведена в QUEUED — открытый Хаб подхватит её автоматически."
+            }, JsonPretty);
+        }
+
+        if (action == "stop")
+        {
+            target.Status = "STOPPED";
+            target.CurrentSubtask = "Остановлено через MCP";
+            target.UpdatedAtUtc = DateTime.UtcNow.ToString("O");
+            RalphPipelineService.SaveQueue(jobs);
+            return JsonSerializer.Serialize(new { ok = true, action, job_id = target.Id, feature_slug = target.FeatureSlug, status = target.Status }, JsonPretty);
+        }
+
+        if (action == "remove")
+        {
+            bool removed = svc.RemoveJob(target.Id);
+            return JsonSerializer.Serialize(new { ok = removed, action, job_id = target.Id, feature_slug = target.FeatureSlug }, JsonPretty);
+        }
+
+        throw new ArgumentException("action must be 'approve_or_resume', 'stop', 'remove', or 'clear_finished'.");
+    }
+
+    private static async Task<string> ToolGeneratePhotoAsync(JsonElement args)
+    {
+        string prompt = GetStr(args, "prompt") ?? throw new ArgumentException("Provide 'prompt'.");
+        string engine = (GetStr(args, "engine") ?? HubConfig.Current.DefaultPhotoEngine).Trim().ToLowerInvariant();
+        if (engine is not ("flux3" or "zimage" or "qwen21"))
+            throw new ArgumentException("engine must be 'flux3', 'zimage', or 'qwen21'.");
+        int w = Math.Clamp(GetInt(args, "width") ?? 1024, 256, 2048);
+        int h = Math.Clamp(GetInt(args, "height") ?? 1024, 256, 2048);
+        string? refImg = GetStr(args, "ref_image_path");
+        if (!string.IsNullOrWhiteSpace(refImg) && !File.Exists(refImg))
+            throw new FileNotFoundException($"Референсное изображение не найдено: {refImg}");
+        long? seedArg = GetInt(args, "seed") is int s && s > 0 ? s : null;
+        bool autoStart = GetBool(args, "auto_start") ?? true;
+
+        if (autoStart)
+            await ServiceManager.SwitchAndStartAsync("comfyui", msg => Console.Error.WriteLine($"[comfy] {msg}"));
+
+        var (outPath, seed) = await StoryClient.GeneratePhotoStageAsync(
+            engine, prompt, w, h, refImg, null, "mcp/photo",
+            onStatus: msg => Console.Error.WriteLine($"[photo] {msg}"),
+            fixedSeed: seedArg);
+
+        GenerationMetadataService.Save(outPath, new GenerationMetadata
+        {
+            Kind = "photo", Prompt = prompt, Engine = engine, Size = $"{w}x{h}", Seed = seed, RefImagePath = refImg
+        });
+
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            output_path = outPath,
+            engine,
+            width = w,
+            height = h,
+            seed
+        }, JsonPretty);
+    }
+
+    private static async Task<string> ToolGenerateVideoAsync(JsonElement args)
+    {
+        string prompt = GetStr(args, "prompt") ?? throw new ArgumentException("Provide 'prompt'.");
+        string engine = (GetStr(args, "engine") ?? HubConfig.Current.DefaultVideoEngine).Trim().ToLowerInvariant();
+        if (engine is not ("wan14b_fp8" or "wan14b" or "wan14b_q6" or "ltx25"))
+            throw new ArgumentException("engine must be 'wan14b_fp8', 'wan14b', 'wan14b_q6', or 'ltx25'.");
+        string? startImg = GetStr(args, "start_image_path");
+        if (!string.IsNullOrWhiteSpace(startImg) && !File.Exists(startImg))
+            throw new FileNotFoundException($"Стартовое изображение не найдено: {startImg}");
+        string? negPrompt = GetStr(args, "negative_prompt");
+        int w = Math.Clamp(GetInt(args, "width") ?? 832, 256, 1280);
+        int h = Math.Clamp(GetInt(args, "height") ?? 480, 256, 1280);
+        int dur = Math.Clamp(GetInt(args, "duration_sec") ?? 4, 2, 6);
+        long? seedArg = GetInt(args, "seed") is int s && s > 0 ? s : null;
+        bool autoStart = GetBool(args, "auto_start") ?? true;
+
+        if (autoStart)
+            await ServiceManager.SwitchAndStartAsync("comfyui", msg => Console.Error.WriteLine($"[comfy] {msg}"));
+
+        string framesDir = Path.Combine(HubConfig.StoriesRoot, "video_frames");
+        Directory.CreateDirectory(framesDir);
+        var (videoPath, previewPath, lastFramePath, seed) = await StoryClient.GenerateVideoStageAsync(
+            engine, prompt, w, h, dur, startImg, null, "prev_only",
+            "mcp/video", framesDir,
+            onStatus: msg => Console.Error.WriteLine($"[video] {msg}"),
+            fixedSeed: seedArg,
+            negativePrompt: negPrompt);
+
+        GenerationMetadataService.Save(videoPath, new GenerationMetadata
+        {
+            Kind = "video", Prompt = prompt, Engine = engine, Size = $"{w}x{h}", Seed = seed, DurationSec = dur, RefImagePath = startImg
+        });
+
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            output_path = videoPath,
+            preview_path = previewPath,
+            last_frame_path = lastFramePath,
+            engine,
+            width = w,
+            height = h,
+            duration_sec = dur,
+            seed
+        }, JsonPretty);
+    }
+
+    private static bool IsInsideAllowedGalleryRoot(string fullPath)
+    {
+        string normalized = Path.GetFullPath(fullPath);
+        string[] allowedRoots = [HubConfig.ComfyOutputDir, HubConfig.StoriesRoot];
+        foreach (string root in allowedRoots)
+        {
+            if (string.IsNullOrWhiteSpace(root)) continue;
+            string normRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (normalized.StartsWith(normRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
+    private static string ToolManageGallery(JsonElement args)
+    {
+        string action = (GetStr(args, "action") ?? "list").Trim().ToLowerInvariant();
+        if (action == "list")
+        {
+            string kind = (GetStr(args, "kind") ?? "all").Trim().ToLowerInvariant();
+            int limit = Math.Clamp(GetInt(args, "limit") ?? 20, 1, 100);
+            var exts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm" };
+            var items = new List<FileInfo>();
+            foreach (string dir in new[] { HubConfig.ComfyOutputDir, HubConfig.StoriesRoot })
+            {
+                if (!Directory.Exists(dir)) continue;
+                try
+                {
+                    foreach (string f in Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories))
+                    {
+                        string ext = Path.GetExtension(f);
+                        if (!exts.Contains(ext)) continue;
+                        bool isVideo = ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase) || ext.Equals(".webm", StringComparison.OrdinalIgnoreCase);
+                        if (kind == "photo" && isVideo) continue;
+                        if (kind == "video" && !isVideo) continue;
+                        items.Add(new FileInfo(f));
+                    }
+                }
+                catch { }
+            }
+
+            var top = items.OrderByDescending(f => f.LastWriteTimeUtc).Take(limit).Select(fi =>
+            {
+                var meta = GenerationMetadataService.TryRead(fi.FullName);
+                bool isVideo = fi.Extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) || fi.Extension.Equals(".webm", StringComparison.OrdinalIgnoreCase);
+                return new
+                {
+                    path = fi.FullName,
+                    name = fi.Name,
+                    kind = isVideo ? "video" : "photo",
+                    size_mb = Math.Round(fi.Length / 1048576.0, 2),
+                    modified_utc = fi.LastWriteTimeUtc,
+                    engine = meta?.Engine,
+                    seed = meta?.Seed,
+                    size = meta?.Size,
+                    prompt = meta?.Prompt
+                };
+            }).ToArray();
+
+            return JsonSerializer.Serialize(new { total_shown = top.Length, total_found = items.Count, items = top }, JsonPretty);
+        }
+
+        string filePath = GetStr(args, "file_path") ?? throw new ArgumentException("Provide 'file_path' for inspect/delete.");
+        string full = Path.GetFullPath(filePath);
+        if (!IsInsideAllowedGalleryRoot(full))
+            throw new UnauthorizedAccessException("Доступ к файлам вне песочницы Галереи (ComfyUI output / Stories) запрещён.");
+        if (!File.Exists(full))
+            throw new FileNotFoundException($"Медиафайл не найден: {full}");
+
+        if (action == "inspect")
+        {
+            var fi = new FileInfo(full);
+            var meta = GenerationMetadataService.TryRead(full);
+            return JsonSerializer.Serialize(new
+            {
+                path = full,
+                name = fi.Name,
+                size_bytes = fi.Length,
+                modified_utc = fi.LastWriteTimeUtc,
+                metadata = meta
+            }, JsonPretty);
+        }
+
+        if (action == "delete")
+        {
+            File.Delete(full);
+            GenerationMetadataService.DeleteSidecarIfExists(full);
+            return JsonSerializer.Serialize(new { ok = true, deleted = full }, JsonPretty);
+        }
+
+        throw new ArgumentException("action must be 'list', 'inspect', or 'delete'.");
+    }
+
+    private static float[]? TryReadPcm16MonoWav16k(string wavPath)
+    {
+        try
+        {
+            byte[] bytes = File.ReadAllBytes(wavPath);
+            if (bytes.Length < 44 || Encoding.ASCII.GetString(bytes, 0, 4) != "RIFF" || Encoding.ASCII.GetString(bytes, 8, 4) != "WAVE")
+                return null;
+            int channels = 0, sampleRate = 0, bitsPerSample = 0;
+            int pos = 12;
+            while (pos + 8 <= bytes.Length)
+            {
+                string chunkId = Encoding.ASCII.GetString(bytes, pos, 4);
+                int chunkSize = BitConverter.ToInt32(bytes, pos + 4);
+                pos += 8;
+                if (chunkSize < 0 || pos + chunkSize > bytes.Length) break;
+                if (chunkId == "fmt " && chunkSize >= 16)
+                {
+                    int audioFmt = BitConverter.ToInt16(bytes, pos);
+                    channels = BitConverter.ToInt16(bytes, pos + 2);
+                    sampleRate = BitConverter.ToInt32(bytes, pos + 4);
+                    bitsPerSample = BitConverter.ToInt16(bytes, pos + 14);
+                    if (audioFmt != 1) return null;
+                }
+                else if (chunkId == "data" && bitsPerSample == 16 && channels >= 1 && sampleRate > 0)
+                {
+                    int totalFrames = chunkSize / (2 * channels);
+                    var mono = new float[totalFrames];
+                    for (int i = 0; i < totalFrames; i++)
+                    {
+                        float sum = 0;
+                        int frameOff = pos + i * 2 * channels;
+                        for (int c = 0; c < channels; c++)
+                            sum += BitConverter.ToInt16(bytes, frameOff + c * 2) / 32768f;
+                        mono[i] = sum / channels;
+                    }
+                    if (sampleRate == 16000) return mono;
+                    // Linear resample to 16 kHz for Sherpa-ONNX
+                    int outLen = (int)Math.Max(1, Math.Round(totalFrames * (16000.0 / sampleRate)));
+                    var resampled = new float[outLen];
+                    double step = (double)sampleRate / 16000.0;
+                    for (int i = 0; i < outLen; i++)
+                    {
+                        double src = i * step;
+                        int idx0 = Math.Min((int)src, totalFrames - 1);
+                        int idx1 = Math.Min(idx0 + 1, totalFrames - 1);
+                        float frac = (float)(src - idx0);
+                        resampled[i] = mono[idx0] * (1f - frac) + mono[idx1] * frac;
+                    }
+                    return resampled;
+                }
+                pos += chunkSize + (chunkSize % 2);
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static async Task<string> ToolTranscribeAudioAsync(JsonElement args)
+    {
+        string audioPath = GetStr(args, "audio_path") ?? throw new ArgumentException("Provide 'audio_path'.");
+        if (!File.Exists(audioPath))
+            throw new FileNotFoundException($"Аудиофайл не найден: {audioPath}");
+        string model = (GetStr(args, "model") ?? "auto").Trim().ToLowerInvariant();
+        string lang = (GetStr(args, "language") ?? "auto").Trim().ToLowerInvariant();
+
+        string wavPath = audioPath;
+        string? tempWav = null;
+        try
+        {
+            if (!audioPath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+            {
+                tempWav = Path.Combine(Path.GetTempPath(), $"hub_mcp_stt_{Guid.NewGuid():N}.wav");
+                var (rc, _, err) = await RalphPipelineService.RunProcessAsync(
+                    "ffmpeg", ["-y", "-i", audioPath, "-ac", "1", "-ar", "16000", "-sample_fmt", "s16", tempWav],
+                    Path.GetTempPath(), timeoutSec: 60);
+                if (rc != 0 || !File.Exists(tempWav))
+                    throw new InvalidOperationException($"Не удалось конвертировать аудио через ffmpeg (убедись, что ffmpeg в PATH или передай .wav): {err.Trim()}");
+                wavPath = tempWav;
+            }
+
+            var sw = Stopwatch.StartNew();
+            bool wantSherpa = model is "gigaam-v2-ru" or "parakeet-tdt-v3"
+                || (model == "auto" && OperatingSystem.IsWindows() && SherpaDesktopSttEngine.IsRuntimeDllReady()
+                    && (SherpaDesktopSttEngine.IsModelInstalled("gigaam-v2-ru") || SherpaDesktopSttEngine.IsModelInstalled("parakeet-tdt-v3")));
+
+            if (wantSherpa)
+            {
+                float[]? samples = TryReadPcm16MonoWav16k(wavPath);
+                if (samples is not null && samples.Length > 0)
+                {
+                    string? pref = model == "auto" ? HubConfig.Current.DesktopSttModel : model;
+                    var (text, decodeMs, label) = await SherpaDesktopSttEngine.TranscribeSamplesAsync(samples, pref);
+                    sw.Stop();
+                    return JsonSerializer.Serialize(new
+                    {
+                        ok = true,
+                        text,
+                        engine = label,
+                        decode_ms = decodeMs,
+                        elapsed_sec = Math.Round(sw.Elapsed.TotalSeconds, 2)
+                    }, JsonPretty);
+                }
+            }
+
+            using var voiceSvc = new LocalVoiceService();
+            string whisperText = await voiceSvc.TranscribeWavAsync(wavPath, lang);
+            sw.Stop();
+            return JsonSerializer.Serialize(new
+            {
+                ok = true,
+                text = whisperText,
+                engine = "whisper.cpp",
+                elapsed_sec = Math.Round(sw.Elapsed.TotalSeconds, 2)
+            }, JsonPretty);
+        }
+        finally
+        {
+            if (tempWav is not null)
+            {
+                try { File.Delete(tempWav); } catch { }
+            }
+        }
+    }
+
+    private static async Task<string> ToolSynthesizeSpeechAsync(JsonElement args)
+    {
+        string text = GetStr(args, "text") ?? throw new ArgumentException("Provide 'text'.");
+        string? voiceHint = GetStr(args, "voice");
+        double rate = Math.Clamp(GetDouble(args, "rate") ?? 0.0, -4.0, 4.0);
+        string? outPath = GetStr(args, "output_path");
+
+        var voices = LocalVoiceService.GetAvailableTtsVoices();
+        if (voices.Count == 0)
+            throw new InvalidOperationException("Нет доступных локальных голосов TTS. Установи Piper через install_voice_module(module='piper').");
+
+        TtsVoiceOption chosen = !string.IsNullOrWhiteSpace(voiceHint)
+            ? voices.FirstOrDefault(v =>
+                v.Id.Contains(voiceHint, StringComparison.OrdinalIgnoreCase)
+                || v.DisplayName.Contains(voiceHint, StringComparison.OrdinalIgnoreCase)) ?? voices[0]
+            : voices[0];
+
+        using var voiceSvc = new LocalVoiceService();
+        string wavPath = await voiceSvc.SynthesizeToWavAsync(text, chosen, rate);
+        if (!string.IsNullOrWhiteSpace(outPath))
+        {
+            string fullDest = Path.GetFullPath(outPath);
+            string? dir = Path.GetDirectoryName(fullDest);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.Copy(wavPath, fullDest, overwrite: true);
+            wavPath = fullDest;
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            output_path = wavPath,
+            voice = chosen.DisplayName,
+            voice_id = chosen.Id,
+            size_bytes = new FileInfo(wavPath).Length
+        }, JsonPretty);
+    }
+
+    private static string ToolDeleteModel(JsonElement args)
+    {
+        string? catalogId = GetStr(args, "catalog_id");
+        string? fileName = GetStr(args, "file_name");
+        bool dryRun = GetBool(args, "dry_run") ?? false;
+        bool confirm = GetBool(args, "confirm") ?? false;
+
+        if (!string.IsNullOrWhiteSpace(catalogId))
+        {
+            var spec = ModelCatalog.All.FirstOrDefault(m => m.Id.Equals(catalogId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"Неизвестный catalog_id: {catalogId}");
+            var (filesToDelete, reclaimGb, sharedKept) = ModelCatalog.GetDeletableFiles(spec);
+            if (dryRun || !confirm)
+            {
+                return JsonSerializer.Serialize(new
+                {
+                    dry_run = true,
+                    catalog_id = spec.Id,
+                    name = spec.Name,
+                    deletable_files = filesToDelete,
+                    reclaim_gb = Math.Round(reclaimGb, 2),
+                    shared_files_kept = sharedKept,
+                    note = confirm ? "Dry run complete." : "Pass confirm=true (and dry_run=false) to actually delete these files."
+                }, JsonPretty);
+            }
+
+            int deletedCount = 0;
+            foreach (string path in filesToDelete)
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                    deletedCount++;
+                }
+            }
+            return JsonSerializer.Serialize(new
+            {
+                ok = true,
+                catalog_id = spec.Id,
+                deleted_files = deletedCount,
+                reclaimed_gb = Math.Round(reclaimGb, 2),
+                shared_files_kept = sharedKept
+            }, JsonPretty);
+        }
+
+        if (!string.IsNullOrWhiteSpace(fileName))
+        {
+            string safeName = Path.GetFileName(fileName.Trim());
+            if (!string.Equals(safeName, fileName.Trim(), StringComparison.Ordinal))
+                throw new UnauthorizedAccessException("file_name должен содержать только имя файла без пути.");
+            string full = Path.Combine(HubConfig.LlmModelsDir, safeName);
+            if (!File.Exists(full))
+                throw new FileNotFoundException($"Файл модели не найден: {full}");
+
+            double gb = Math.Round(new FileInfo(full).Length / 1073741824.0, 2);
+            if (dryRun || !confirm)
+            {
+                return JsonSerializer.Serialize(new
+                {
+                    dry_run = true,
+                    file_path = full,
+                    reclaim_gb = gb,
+                    note = "Pass confirm=true (and dry_run=false) to delete."
+                }, JsonPretty);
+            }
+            File.Delete(full);
+            return JsonSerializer.Serialize(new { ok = true, deleted = full, reclaimed_gb = gb }, JsonPretty);
+        }
+
+        throw new ArgumentException("Provide either 'catalog_id' or 'file_name'.");
+    }
+
+    private static string ReadTailLines(string path, int maxLines)
+    {
+        if (!File.Exists(path)) return "(файл лога отсутствует)";
+        try
+        {
+            string raw = HubConfig.ReadAllTextShared(path) ?? "";
+            var all = raw.Replace("\r\n", "\n").Split('\n');
+            int skip = Math.Max(0, all.Length - maxLines);
+            return string.Join('\n', all.Skip(skip)).Trim();
+        }
+        catch (Exception ex)
+        {
+            return $"(ошибка чтения лога: {ex.Message})";
+        }
+    }
+
+    private static string ToolGetServiceLogs(JsonElement args)
+    {
+        string service = (GetStr(args, "service") ?? "all").Trim().ToLowerInvariant();
+        int lines = Math.Clamp(GetInt(args, "lines") ?? 80, 5, 400);
+        var logs = new Dictionary<string, object>();
+
+        if (service is "strata" or "all")
+        {
+            logs["strata_out"] = ReadTailLines(Path.Combine(HubConfig.LlmLogsDir, "strata.out.log"), lines);
+            logs["strata_err"] = ReadTailLines(Path.Combine(HubConfig.LlmLogsDir, "strata.err.log"), lines);
+        }
+        if (service is "strata_engine" or "strata" or "all")
+        {
+            string launchDir = AiServiceManager.GetStrataLaunchDir();
+            if (Directory.Exists(launchDir))
+            {
+                var latest = Directory.EnumerateFiles(launchDir, "*.engine.log")
+                    .Select(p => new FileInfo(p))
+                    .OrderByDescending(fi => fi.LastWriteTimeUtc)
+                    .FirstOrDefault();
+                if (latest is not null)
+                    logs[$"strata_engine ({latest.Name})"] = ReadTailLines(latest.FullName, lines);
+            }
+        }
+        if (service is "llama" or "all")
+        {
+            logs["llama_out"] = ReadTailLines(Path.Combine(HubConfig.LlmLogsDir, "llama.out.log"), lines);
+            logs["llama_err"] = ReadTailLines(Path.Combine(HubConfig.LlmLogsDir, "llama.err.log"), lines);
+        }
+        if (service is "comfyui" or "comfy" or "all")
+        {
+            logs["comfyui_out"] = ReadTailLines(Path.Combine(HubConfig.MediaLogsDir, "comfyui.out.log"), lines);
+            logs["comfyui_err"] = ReadTailLines(Path.Combine(HubConfig.MediaLogsDir, "comfyui.err.log"), lines);
+        }
+
+        return JsonSerializer.Serialize(new { service, lines, logs }, JsonPretty);
+    }
+
+    private static async Task<string> ToolManageHarnessesAsync(JsonElement args)
+    {
+        string action = (GetStr(args, "action") ?? "status").Trim().ToLowerInvariant();
+        string? harnessId = GetStr(args, "harness_id");
+
+        if (action == "status")
+        {
+            var mcp = AgentHarnessService.GetHarnessStatuses().Select(s => new
+            {
+                id = s.Harness.Id,
+                name = s.Harness.Name,
+                detected = s.IsDetected,
+                connected = s.IsConnected,
+                config_path = s.Harness.ConfigPath,
+                status = s.StatusText
+            });
+            var models = AgentHarnessService.GetModelHarnessStatuses().Select(s => new
+            {
+                id = s.Harness.Id,
+                name = s.Harness.Name,
+                detected = s.IsDetected,
+                connected = s.IsConnected,
+                config_path = s.Harness.ConfigPath,
+                status = s.StatusText
+            });
+            return JsonSerializer.Serialize(new { mcp_harnesses = mcp, model_harnesses = models }, JsonPretty);
+        }
+
+        if (string.IsNullOrWhiteSpace(harnessId))
+            throw new ArgumentException("harness_id is required for connect/disconnect actions.");
+
+        if (action == "connect_mcp")
+        {
+            var (ok, msg) = AgentHarnessService.ConnectHarnessMcp(harnessId);
+            return JsonSerializer.Serialize(new { ok, action, harness_id = harnessId, message = msg, note = "Перезапусти харнесс, чтобы он перечитал MCP-конфиг." }, JsonPretty);
+        }
+        if (action == "disconnect_mcp")
+        {
+            var (ok, msg) = AgentHarnessService.DisconnectHarnessMcp(harnessId);
+            return JsonSerializer.Serialize(new { ok, action, harness_id = harnessId, message = msg }, JsonPretty);
+        }
+        if (action == "connect_model")
+        {
+            HubConfig.Reload();
+            var hw = await DetectCurrentHardwareAsync();
+            string activeFile = ServiceManager.GetActiveLlmFileName();
+            int ctx = AgentHarnessService.ComputeRecommendedHarnessContext(hw, activeFile);
+            var (ok, msg) = AgentHarnessService.ConnectModelHarness(harnessId, HubConfig.Current.QwenPort, activeFile, ctx);
+            return JsonSerializer.Serialize(new { ok, action, harness_id = harnessId, model = activeFile, context_tokens = ctx, message = msg }, JsonPretty);
+        }
+        if (action == "disconnect_model")
+        {
+            var (ok, msg) = AgentHarnessService.DisconnectModelHarness(harnessId);
+            return JsonSerializer.Serialize(new { ok, action, harness_id = harnessId, message = msg }, JsonPretty);
+        }
+
+        throw new ArgumentException("action must be 'status', 'connect_mcp', 'disconnect_mcp', 'connect_model', or 'disconnect_model'.");
+    }
+
+    private static string ToolDeleteNote(JsonElement args)
+    {
+        string fileName = GetStr(args, "file_name") ?? throw new ArgumentException("Provide 'file_name'.");
+        string safeName = Path.GetFileName(fileName.Trim());
+        if (!string.Equals(safeName, fileName.Trim(), StringComparison.Ordinal))
+            throw new UnauthorizedAccessException("file_name must be a plain filename inside the Notes directory.");
+        string full = Path.Combine(HubConfig.AssistantNotesDir, safeName);
+        bool deleted = AssistantNotesService.DeleteNote(full);
+        return JsonSerializer.Serialize(new { ok = deleted, deleted_file = safeName, notes_dir = HubConfig.AssistantNotesDir }, JsonPretty);
+    }
+
+    private static string ToolListChatSessions(JsonElement args)
+    {
+        string? query = GetStr(args, "search_query");
+        string? sessionId = GetStr(args, "session_id");
+        int limit = Math.Clamp(GetInt(args, "limit") ?? 15, 1, 60);
+
+        var all = ChatSessionService.LoadAll();
+        if (!string.IsNullOrWhiteSpace(sessionId))
+        {
+            var s = all.FirstOrDefault(x => x.Id.Equals(sessionId.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"Чат-сессия не найдена: {sessionId}");
+            return JsonSerializer.Serialize(new
+            {
+                id = s.Id,
+                title = s.Title,
+                persona = s.PersonaId,
+                updated_utc = s.UpdatedAtUtc,
+                messages = s.Messages.Select(m => new
+                {
+                    role = m.Role,
+                    content = m.Content,
+                    has_image = !string.IsNullOrWhiteSpace(m.ImagePath),
+                    timestamp_utc = m.TimestampUtc
+                })
+            }, JsonPretty);
+        }
+
+        var filtered = string.IsNullOrWhiteSpace(query)
+            ? all
+            : ChatSessionService.FilterSessions(all, query);
+        var list = filtered.OrderByDescending(s => s.UpdatedAtUtc).Take(limit).Select(s => new
+        {
+            id = s.Id,
+            title = s.Title,
+            persona = s.PersonaId,
+            message_count = s.Messages.Count,
+            updated_utc = s.UpdatedAtUtc,
+            last_preview = s.Messages.LastOrDefault()?.Content is string last
+                ? (last.Length > 180 ? last[..180] + "…" : last)
+                : ""
+        }).ToArray();
+
+        return JsonSerializer.Serialize(new { total = filtered.Count, shown = list.Length, sessions = list }, JsonPretty);
     }
 
     private static JsonObject MakeResult(JsonNode? id, JsonNode result) => new()

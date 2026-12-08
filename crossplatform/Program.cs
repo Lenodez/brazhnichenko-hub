@@ -984,7 +984,7 @@ public static class Program
                 ok = true,
                 connectedCount = count,
                 message = count > 0
-                    ? $"MCP подключён к {count} найденным харнессам. Перезапусти клиент (Claude Code / Cursor / FreeHand), чтобы подхватились 23 инструмента."
+                    ? $"MCP подключён к {count} найденным харнессам. Перезапусти клиент (Claude Code / Cursor / FreeHand), чтобы подхватились 34 инструмента."
                     : "Все найденные харнессы уже подключены."
             });
         });

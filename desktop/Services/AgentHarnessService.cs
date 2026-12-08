@@ -718,7 +718,7 @@ public static class AgentHarnessService
                 // Быстрый запуск одной командой:
                 // freehand --provider openai-chat --api-base {{baseUrl}} --model {{(activeModelFile.EndsWith(".strata", StringComparison.OrdinalIgnoreCase) ? modelId.ToLowerInvariant() : modelId)}} --effort low
 
-                // Подключить 23 MCP-инструмента Хаба в FreeHand:
+                // Подключить 34 MCP-инструмента Хаба в FreeHand:
                 // freehand mcp add {{ServerKeyJson}} -- "{{(OperatingSystem.IsWindows() ? ConvertWindowsPathToWslPath(ResolveMcpExePath()) : ResolveMcpExePath())}}"
 
                 // Совет для Windows + WSL2: для доступа к http://127.0.0.1:{{port}} из WSL2
