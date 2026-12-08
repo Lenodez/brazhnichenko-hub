@@ -54,7 +54,7 @@ public partial class MainWindow
 
     internal void SetEngineSnippetTarget(string target)
     {
-        _engineSnippetTarget = target is "claude_code" or "codex_cli" or "cline_opencode" ? target : "openai";
+        _engineSnippetTarget = target is "claude_code" or "codex_cli" or "cline_opencode" or "freehand" ? target : "openai";
         var primary = (Style)FindResource("PrimaryButton");
         var dark = (Style)FindResource("DarkButton");
 
@@ -62,6 +62,7 @@ public partial class MainWindow
         AgentsAndApiTabView.EngineSnipClaudeBtn.Style = _engineSnippetTarget == "claude_code" ? primary : dark;
         AgentsAndApiTabView.EngineSnipCodexBtn.Style = _engineSnippetTarget == "codex_cli" ? primary : dark;
         AgentsAndApiTabView.EngineSnipClineBtn.Style = _engineSnippetTarget == "cline_opencode" ? primary : dark;
+        AgentsAndApiTabView.EngineSnipFreeHandBtn.Style = _engineSnippetTarget == "freehand" ? primary : dark;
         RefreshEngineSnippetsPreview();
     }
 

@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/screenshots/app-icon.png" width="84" height="84" alt="Brazhnichenko Hub Icon" />
-  <h1>Brazhnichenko Hub v5.15</h1>
+  <h1>Brazhnichenko Hub v5.16</h1>
   <p><strong>Автономный локальный AI-хаб в дизайне Industrial Mono — Android NPU · Windows (CUDA / Vulkan / ⚡ Strata) · macOS · Linux</strong></p>
   <p>
     <a href="https://github.com/Lenodez/brazhnichenko-hub/releases/latest"><img src="https://img.shields.io/github/v/release/Lenodez/brazhnichenko-hub?style=flat-square&color=FF521B&label=Release" alt="Latest Release" /></a>
@@ -15,7 +15,14 @@
 
 ---
 
-## Что нового в `v5.15` (Гибридный Конвейер в 1 клик: Большая модель → Локальный код + Автозапуск из MCP)
+## Что нового в `v5.16` (Поддержка Microsoft FreeHand: MCP + Локальные модели ⚡ Strata + WSL2)
+
+- **1-клик поддержка [`microsoft/FreeHand`](https://github.com/microsoft/FreeHand) в «Агенты и API» (`v5.16.0`):**
+  - **MCP-коннектор (`~/.freehand/config.json` → `mcp_servers`)**: подключает все 23 MCP-инструмента Brazhnichenko Hub (включая `enqueue_pipeline_task` и `delegate_to_local_llm`) с автоматической синхронизацией WSL2 на Windows (конвертация пути в `/mnt/<drive>/.../LocalAIHub.Mcp.exe`, проверено вживую: `freehand mcp tools brazhnichenko-hub` видит все 23 инструмента!).
+  - **1-клик коннектор локальных моделей (`provider: "openai-chat"`, `auth: "none"`, `reasoning_effort: "low"`, именованное подключение `connections["brazhnichenko-hub"]`)**: безопасно сохраняет существующие `mcp_servers`, `trusted_dirs` и другие подключения + добавлена кнопка сниппета **FreeHand (Microsoft)** и гайд под macOS / Linux / Windows WSL2.
+  - **Эмпирический тест на новой задаче `LogPulse` (потоковый парсер логов + p50/p95/p99 + аномалии + CLI + `.log.gz`, 9-балльный black-box грейдер):** `FreeHand + Qwen 4 Balanced` (`v5.15.6` чемпион) набрал **9/9** (39 юнит-тестов, **0 ошибок инструментов** из 19 вызовов `bash`, **`97.9%` KV reuse**, `57.3 tok/s`, **384 сек** — на 37% быстрее и в 2.3× экономнее по токенам, чем `FreeHand + Compact`!), подтверждая вывод статьи Microsoft, что минималистичный FreeHand раскрывается на более сильных моделях, тогда как `pi + Compact` остаётся самым быстрым по чистому времени (`170 сек`, `166.9 tok/s`, 9/9).
+
+### Ранее в `v5.15` (Гибридный Конвейер в 1 клик: Большая модель → Локальный код + Автозапуск из MCP)
 
 - **Адаптивные таймауты (`480s`) и защита от ложного `NEEDS_HUMAN` при таймауте Stage 4 Review (`v5.15.7`):** дефолтный таймаут шагов Конвейера увеличен с `240s` до **`480s`** (`ResolveEffectiveStepTimeoutSec` автоматически поднимает таймаут до `480s` и для старых задач на `Balanced` / `Ultra` / GGUF, чтобы крупные шаги не обрывались на 4-й минуте). На повторном ревью (`review#cycle2`) ревьюер теперь получает предыдущий `.pipeline/REVIEW.md` с инструкцией проверить именно внесённые правки без полного переаудита с нуля, а при таймауте без явного `STATUS:` Хаб больше не затирает `REVIEW.md` заготовкой и не роняет задачу в `NEEDS_HUMAN` — вместо этого делает сфокусированный повтор или ставит воспроизводимый `FAILED` для 1-клик «Продолжить».
 - **Оптимизация пресета `Qwen 4 35B-A3B — Balanced` (и `Ultra`) для 12–16 ГБ VRAM в ⚡ Strata (`v5.15.6`):** эмпирически на RTX 4080 16 ГБ (17 прогонов, 3 фазы + полный E2E-тест `pi`) обнаружено, что при частичном оффлоаде экспертов `Balanced` в RAM (50%/50%) включённый MTP-драфтер отбирает `766 МБ` VRAM, режет `prefill chunk 512 → 256`, вызывает WDDM-пейджинг и умножает пересылку RAM-экспертов по PCIe (`38–41 tok/s` decode, `210–355 tok/s` prefill). Добавлен автоматический hardware-aware тюнинг `ResolveStrataOffloadTuning`: для `Balanced` на `< 22 ГБ` VRAM (и `Ultra` на `< 30 ГБ`) автоматически отключается MTP, задаётся оптимальный `--vram-reserve 1024`, сохраняется `--kv int8`, в режиме «Авто» выбирается контекст `64K` (при явном выборе `128K` используется `128K`), а `★ Medium · 3K` использует нативный `effort=low + 3072` для всех `.strata`-тиров Qwen 4 — ускоряя `Balanced` на 16 ГБ до **`52–58 tok/s` decode (+41%) и `767–853 tok/s` prefill (×2.4)** при `0` зацикливаний и `52.4%` горячих экспертов в VRAM! На картах `24+ ГБ` (`Balanced`) и на `Compact` (100% экспертов в VRAM) быстрый MTP (`160 tok/s`) сохраняется без изменений.

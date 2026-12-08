@@ -346,7 +346,8 @@
                             <Button x:Name="EngineSnipOpenAiBtn" Content="OpenAI API" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="12" Margin="0,0,6,2" Click="EngineSnipOpenAiBtn_Click" x:FieldModifier="internal" />
                             <Button x:Name="EngineSnipClaudeBtn" Content="Claude Code" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Margin="0,0,6,2" Click="EngineSnipClaudeBtn_Click" x:FieldModifier="internal" />
                             <Button x:Name="EngineSnipCodexBtn" Content="Codex CLI" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Margin="0,0,6,2" Click="EngineSnipCodexBtn_Click" x:FieldModifier="internal" />
-                            <Button x:Name="EngineSnipClineBtn" Content="OpenCode / Cline / Aider" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Margin="0,0,0,2" Click="EngineSnipClineBtn_Click" x:FieldModifier="internal" />
+                            <Button x:Name="EngineSnipClineBtn" Content="OpenCode / Cline / Aider" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Margin="0,0,6,2" Click="EngineSnipClineBtn_Click" x:FieldModifier="internal" />
+                            <Button x:Name="EngineSnipFreeHandBtn" Content="FreeHand (Microsoft)" Style="{StaticResource DarkButton}" Padding="10,4" FontSize="12" Margin="0,0,0,2" Click="EngineSnipFreeHandBtn_Click" x:FieldModifier="internal" />
                         </WrapPanel>
 
                         <TextBox x:Name="EngineSnippetBox"

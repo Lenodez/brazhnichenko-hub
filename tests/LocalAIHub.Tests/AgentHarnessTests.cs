@@ -312,4 +312,68 @@ public sealed class AgentHarnessTests : IDisposable
         var root = JsonNode.Parse(File.ReadAllText(v2Cfg))!.AsObject();
         Assert.Equal(@"C:\Tools\LocalAIHub.Mcp.exe", root["mcpServers"]!["brazhnichenko-hub"]!["command"]!.GetValue<string>());
     }
+
+    [Fact]
+    public void FreeHand_McpAndModelConnectors_UseSnakeCaseMcpServersAndPreserveExistingKeys()
+    {
+        Assert.Equal("/mnt/c/Users/test/LocalAIHub.Mcp.exe",
+            AgentHarnessService.ConvertWindowsPathToWslPath(@"C:\Users\test\LocalAIHub.Mcp.exe"));
+        Assert.Equal("/usr/local/bin/mcp",
+            AgentHarnessService.ConvertWindowsPathToWslPath("/usr/local/bin/mcp"));
+
+        var mcpDesc = AgentHarnessService.GetSupportedHarnesses(FakeMcpExe).Single(h => h.Id == "freehand");
+        var modelDesc = AgentHarnessService.GetSupportedModelHarnesses().Single(h => h.Id == "freehand");
+        Assert.Equal("json_freehand_mcp", mcpDesc.Format);
+        Assert.Equal("json_freehand", modelDesc.Format);
+
+        string cfgPath = Path.Combine(_tempDir, ".freehand", "config.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(cfgPath)!);
+        File.WriteAllText(cfgPath, """
+            {
+              "trusted_dirs": ["/home/dev/project"],
+              "connections": {
+                "existing": { "name": "Existing", "config": { "provider": "openai-responses" } }
+              }
+            }
+            """);
+
+        // 1. Connect MCP -> writes under snake_case "mcp_servers"
+        var (mcpOk, _) = AgentHarnessService.ConnectHarnessMcp("freehand", cfgPath, FakeMcpExe);
+        Assert.True(mcpOk);
+        Assert.True(AgentHarnessService.IsHarnessConnected(mcpDesc, cfgPath));
+
+        // 2. Connect Local Model -> writes openai-chat + auth=none + connections["brazhnichenko-hub"] without touching mcp_servers
+        var (modOk, _) = AgentHarnessService.ConnectModelHarness("freehand", 18080, "Qwen4-35B-A3B-Balanced.strata", 65536, cfgPath);
+        Assert.True(modOk);
+        Assert.True(AgentHarnessService.IsModelHarnessConnected(modelDesc, cfgPath));
+
+        var root = JsonNode.Parse(File.ReadAllText(cfgPath))!.AsObject();
+        Assert.Equal(FakeMcpExe, root["mcp_servers"]!["brazhnichenko-hub"]!["command"]!.GetValue<string>());
+        Assert.Equal("openai-chat", root["provider"]!.GetValue<string>());
+        Assert.Equal("http://127.0.0.1:18080/v1", root["api_base"]!.GetValue<string>());
+        Assert.Equal("none", root["auth"]!.GetValue<string>());
+        Assert.Equal("qwen4-35b-a3b-balanced", root["model"]!.GetValue<string>());
+        Assert.Equal("low", root["reasoning_effort"]!.GetValue<string>());
+        Assert.Equal("brazhnichenko-hub", root["active_connection"]!.GetValue<string>());
+        Assert.NotNull(root["connections"]!["existing"]);
+        Assert.NotNull(root["connections"]!["brazhnichenko-hub"]);
+        Assert.Single(root["trusted_dirs"]!.AsArray());
+
+        // 3. Disconnect Model -> preserves mcp_servers and existing connection
+        Assert.True(AgentHarnessService.DisconnectModelHarness("freehand", cfgPath).Ok);
+        Assert.False(AgentHarnessService.IsModelHarnessConnected(modelDesc, cfgPath));
+        Assert.True(AgentHarnessService.IsHarnessConnected(mcpDesc, cfgPath));
+
+        // 4. Disconnect MCP -> cleans mcp_servers
+        Assert.True(AgentHarnessService.DisconnectHarnessMcp("freehand", cfgPath).Success);
+        Assert.False(AgentHarnessService.IsHarnessConnected(mcpDesc, cfgPath));
+
+        // 5. Snippet & Guide
+        string snippet = AgentHarnessService.BuildEngineSnippet("freehand", 18080, "Qwen4-35B-A3B-Balanced.strata", "Strata");
+        Assert.Contains("\"provider\": \"openai-chat\"", snippet);
+        Assert.Contains("qwen4-35b-a3b-balanced", snippet);
+        var guide = AgentHarnessService.BuildModelHarnessGuide("freehand", 18080, "Qwen4-35B-A3B-Balanced.strata", null, engineRunning: true);
+        Assert.Equal("freehand", guide.LaunchCommand);
+        Assert.Contains("WSL2", guide.NextStepsRu);
+    }
 }

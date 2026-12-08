@@ -169,9 +169,60 @@ public static class AgentHarnessService
                 DetectHintDir: claudeDesktopDir,
                 DescriptionRu: "Настольный клиент Claude — claude_desktop_config.json",
                 CliSnippet: BuildSingleServerJsonSnippet("mcpServers", mcpExe, includeTypeStdio: false)
+            ),
+            new HarnessDescriptor(
+                Id: "freehand",
+                Name: "FreeHand (Microsoft)",
+                Category: "bonus",
+                Format: "json_freehand_mcp",
+                ConfigPath: Path.Combine(home, ".freehand", "config.json"),
+                DetectHintDir: Path.Combine(home, ".freehand"),
+                DescriptionRu: "Минималистичный агент Microsoft (1 bash + свой контекст) — ~/.freehand/config.json (Linux / macOS / WSL2)",
+                CliSnippet: $"freehand mcp add {ServerKeyJson} -- \"{(OperatingSystem.IsWindows() ? ConvertWindowsPathToWslPath(mcpExe) : mcpExe)}\""
             )
         ];
     }
+
+    public static string ConvertWindowsPathToWslPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return path;
+        string trimmed = path.Trim();
+        if (trimmed.Length >= 3 && char.IsLetter(trimmed[0]) && trimmed[1] == ':' && (trimmed[2] == '\\' || trimmed[2] == '/'))
+        {
+            char drive = char.ToLowerInvariant(trimmed[0]);
+            string rest = trimmed[2..].Replace('\\', '/');
+            return $"/mnt/{drive}{rest}";
+        }
+        return trimmed;
+    }
+
+    private static string? TryFindWslFreeHandConfigPath()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            foreach (string distro in new[] { "Ubuntu", "Ubuntu-24.04", "Ubuntu-22.04", "Debian" })
+            {
+                string homeRoot = $@"\\wsl.localhost\{distro}\home";
+                if (!Directory.Exists(homeRoot)) continue;
+                foreach (string userDir in Directory.EnumerateDirectories(homeRoot))
+                {
+                    string fhDir = Path.Combine(userDir, ".freehand");
+                    if (Directory.Exists(fhDir))
+                        return Path.Combine(fhDir, "config.json");
+                }
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static string ResolveMcpJsonRootKey(string format) => format switch
+    {
+        "json_vscode_servers" => "servers",
+        "json_freehand_mcp" => "mcp_servers",
+        _ => "mcpServers"
+    };
 
     public static IReadOnlyList<HarnessStatus> GetHarnessStatuses(string? mcpExeOverride = null)
     {
@@ -203,7 +254,7 @@ public static class AgentHarnessService
             }
 
             var node = JsonNode.Parse(raw) as JsonObject;
-            string rootKey = h.Format == "json_vscode_servers" ? "servers" : "mcpServers";
+            string rootKey = ResolveMcpJsonRootKey(h.Format);
             if (node?[rootKey] is JsonObject servers)
             {
                 return servers.ContainsKey(ServerKeyJson) || servers.ContainsKey("local-ai-hub");
@@ -234,7 +285,7 @@ public static class AgentHarnessService
             }
             else
             {
-                string rootKey = h.Format == "json_vscode_servers" ? "servers" : "mcpServers";
+                string rootKey = ResolveMcpJsonRootKey(h.Format);
                 bool includeType = h.Format == "json_vscode_servers";
                 ConnectJsonMcp(configPath, rootKey, mcpExe, includeType);
 
@@ -247,6 +298,21 @@ public static class AgentHarnessService
                         && Directory.Exists(Path.GetDirectoryName(legacyPath)))
                     {
                         try { ConnectJsonMcp(legacyPath, rootKey, mcpExe, includeType); } catch { }
+                    }
+                }
+
+                // On Windows, also sync FreeHand's WSL2 ~/.freehand/config.json with the /mnt/<drive>/... MCP path
+                if (string.IsNullOrWhiteSpace(overrideConfigPath) && h.Id.Equals("freehand", StringComparison.OrdinalIgnoreCase))
+                {
+                    string? wslCfg = TryFindWslFreeHandConfigPath();
+                    if (!string.IsNullOrWhiteSpace(wslCfg))
+                    {
+                        try
+                        {
+                            ConnectJsonMcp(wslCfg, rootKey, ConvertWindowsPathToWslPath(mcpExe), includeTypeStdio: false);
+                            return (true, $"{h.Name}: MCP подключён → {configPath} и WSL2 ({wslCfg})");
+                        }
+                        catch { }
                     }
                 }
             }
@@ -283,13 +349,32 @@ public static class AgentHarnessService
             {
                 string raw = HubConfig.ReadAllTextShared(configPath) ?? "{}";
                 var root = JsonNode.Parse(raw) as JsonObject ?? new JsonObject();
-                string rootKey = h.Format == "json_vscode_servers" ? "servers" : "mcpServers";
+                string rootKey = ResolveMcpJsonRootKey(h.Format);
                 if (root[rootKey] is JsonObject servers)
                 {
                     servers.Remove(ServerKeyJson);
                     servers.Remove("local-ai-hub");
                 }
                 HubConfig.AtomicWriteText(configPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+                if (string.IsNullOrWhiteSpace(overrideConfigPath) && h.Id.Equals("freehand", StringComparison.OrdinalIgnoreCase))
+                {
+                    string? wslCfg = TryFindWslFreeHandConfigPath();
+                    if (!string.IsNullOrWhiteSpace(wslCfg) && File.Exists(wslCfg))
+                    {
+                        try
+                        {
+                            var wslRoot = JsonNode.Parse(HubConfig.ReadAllTextShared(wslCfg) ?? "{}") as JsonObject ?? new JsonObject();
+                            if (wslRoot[rootKey] is JsonObject wslServers)
+                            {
+                                wslServers.Remove(ServerKeyJson);
+                                wslServers.Remove("local-ai-hub");
+                            }
+                            HubConfig.AtomicWriteText(wslCfg, wslRoot.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                        }
+                        catch { }
+                    }
+                }
             }
             return (true, $"{h.Name}: MCP отключён.");
         }
@@ -618,6 +703,28 @@ public static class AgentHarnessService
                 # $env:LOCAL_HUB_API_KEY = "local-hub"; codex -p local
                 """,
 
+            "freehand" => $$"""
+                // Microsoft FreeHand (~/.freehand/config.json — macOS / Linux / Windows WSL2):
+                // Установка: curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh
+                //            (или pip install freehand-ai)
+                {
+                  "provider": "openai-chat",
+                  "api_base": "{{baseUrl}}",
+                  "auth": "none",
+                  "model": "{{(activeModelFile.EndsWith(".strata", StringComparison.OrdinalIgnoreCase) ? modelId.ToLowerInvariant() : modelId)}}",
+                  "reasoning_effort": "low"
+                }
+
+                // Быстрый запуск одной командой:
+                // freehand --provider openai-chat --api-base {{baseUrl}} --model {{(activeModelFile.EndsWith(".strata", StringComparison.OrdinalIgnoreCase) ? modelId.ToLowerInvariant() : modelId)}} --effort low
+
+                // Подключить 23 MCP-инструмента Хаба в FreeHand:
+                // freehand mcp add {{ServerKeyJson}} -- "{{(OperatingSystem.IsWindows() ? ConvertWindowsPathToWslPath(ResolveMcpExePath()) : ResolveMcpExePath())}}"
+
+                // Совет для Windows + WSL2: для доступа к http://127.0.0.1:{{port}} из WSL2
+                // добавь в %USERPROFILE%\.wslconfig секцию [wsl2] -> networkingMode=mirrored и выполни wsl --shutdown.
+                """,
+
             "cline_opencode" => $$"""
                 // 1) OpenCode (~/.config/opencode/opencode.json):
                 {
@@ -717,6 +824,15 @@ public static class AgentHarnessService
                 DetectHintDir: Path.Combine(home, ".config", "goose"),
                 DescriptionRu: "Автономный локальный агент с инструментами от Block — ~/.config/goose/config.yaml",
                 InstallHint: "https://block.github.io/goose"
+            ),
+            new ModelHarnessDescriptor(
+                Id: "freehand",
+                Name: "FreeHand (Microsoft)",
+                Format: "json_freehand",
+                ConfigPath: Path.Combine(home, ".freehand", "config.json"),
+                DetectHintDir: Path.Combine(home, ".freehand"),
+                DescriptionRu: "Минималистичный агент Microsoft (1 bash + свой контекст; лучше всего на Balanced) — ~/.freehand/config.json",
+                InstallHint: "curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh  (macOS / Linux / WSL2)"
             )
         ];
     }
@@ -754,6 +870,13 @@ public static class AgentHarnessService
             {
                 var root = JsonNode.Parse(raw) as JsonObject;
                 return root?["provider"] is JsonObject providers && providers.ContainsKey(ServerKeyJson);
+            }
+            if (h.Format == "json_freehand")
+            {
+                var root = JsonNode.Parse(raw) as JsonObject;
+                if (root?["connections"] is JsonObject conns && conns.ContainsKey(ServerKeyJson))
+                    return true;
+                return string.Equals(root?["active_connection"]?.GetValue<string>(), ServerKeyJson, StringComparison.OrdinalIgnoreCase);
             }
             return raw.Contains(ModelBlockStart, StringComparison.Ordinal);
         }
@@ -996,6 +1119,28 @@ public static class AgentHarnessService
                     : stripped.TrimEnd() + Environment.NewLine + Environment.NewLine + block + Environment.NewLine;
                 WriteTextAtomic(configPath, updated);
             }
+            else if (harness.Format == "json_freehand")
+            {
+                string fhModelId = activeModelFile.EndsWith(".strata", StringComparison.OrdinalIgnoreCase)
+                    ? modelId.ToLowerInvariant()
+                    : modelId;
+                WriteFreeHandModelConfig(configPath, baseUrl, fhModelId, isReasoning);
+
+                // On Windows, also sync WSL2 ~/.freehand/config.json if FreeHand is installed in WSL2
+                if (string.IsNullOrWhiteSpace(overrideConfigPath))
+                {
+                    string? wslCfg = TryFindWslFreeHandConfigPath();
+                    if (!string.IsNullOrWhiteSpace(wslCfg))
+                    {
+                        try
+                        {
+                            WriteFreeHandModelConfig(wslCfg, baseUrl, fhModelId, isReasoning);
+                            return (true, $"Модель {fhModelId} подключена к {harness.Name} ({configPath} и WSL2 {wslCfg})");
+                        }
+                        catch { }
+                    }
+                }
+            }
 
             return (true, $"Модель {modelId} подключена к {harness.Name} ({configPath})");
         }
@@ -1036,6 +1181,18 @@ public static class AgentHarnessService
                 }
                 WriteJsonAtomic(configPath, root);
             }
+            else if (harness.Format == "json_freehand")
+            {
+                DisconnectFreeHandModelConfig(configPath);
+                if (string.IsNullOrWhiteSpace(overrideConfigPath))
+                {
+                    string? wslCfg = TryFindWslFreeHandConfigPath();
+                    if (!string.IsNullOrWhiteSpace(wslCfg) && File.Exists(wslCfg))
+                    {
+                        try { DisconnectFreeHandModelConfig(wslCfg); } catch { }
+                    }
+                }
+            }
             else
             {
                 string existing = File.ReadAllText(configPath, Encoding.UTF8);
@@ -1074,6 +1231,7 @@ public static class AgentHarnessService
             "aider" => "aider",
             "continue" => "Открой Continue в VS Code / JetBrains → выбери Brazhnichenko Hub",
             "goose" => "goose session",
+            "freehand" => "freehand",
             _ => $"curl http://127.0.0.1:{port}/v1/models"
         };
 
@@ -1110,6 +1268,14 @@ public static class AgentHarnessService
                 {engineStep}
                 2. Открой терминал в папке проекта и запусти: goose session
                 3. Goose использует ~/.config/goose/config.yaml с твоим локальным сервером и лимитом контекста {recCtxK}.
+                """,
+            "freehand" => $"""
+                {engineStep}
+                2. Открой терминал в папке проекта (на macOS/Linux напрямую, на Windows — в WSL2 Ubuntu) и запусти: freehand
+                3. В ~/.freehand/config.json прописано подключение «Brazhnichenko Hub (Local)» (provider=openai-chat, auth=none, effort=low).
+                   Для Windows + WSL2: чтобы http://127.0.0.1:{port} был виден из WSL2, добавь в %USERPROFILE%\.wslconfig секцию [wsl2] с networkingMode=mirrored и сделай wsl --shutdown.
+                   Совет по моделям: с FreeHand лучше всего работает Qwen 4 Balanced (0 ошибок инструментов, 97.9% KV reuse), а для максимально быстрых прогонов на Compact — pi.
+                   Установка FreeHand: {harness.InstallHint}
                 """,
             _ => engineStep
         };
@@ -1157,6 +1323,58 @@ public static class AgentHarnessService
             NextStepsRu: nextSteps.Trim(),
             HardwareAdviceRu: advice.ToString().Trim()
         );
+    }
+
+    private static void WriteFreeHandModelConfig(string configPath, string baseUrl, string modelId, bool isReasoning)
+    {
+        var root = ReadOrCreateJsonObject(configPath);
+        string effort = isReasoning ? "low" : "none";
+        var connConfig = new JsonObject
+        {
+            ["provider"] = "openai-chat",
+            ["api_base"] = baseUrl,
+            ["auth"] = "none",
+            ["model"] = modelId,
+            ["reasoning_effort"] = effort
+        };
+
+        if (root["connections"] is not JsonObject conns)
+        {
+            conns = new JsonObject();
+            root["connections"] = conns;
+        }
+        conns[ServerKeyJson] = new JsonObject
+        {
+            ["name"] = "Brazhnichenko Hub (Local)",
+            ["config"] = connConfig.DeepClone()
+        };
+
+        root["active_connection"] = ServerKeyJson;
+        root["provider"] = "openai-chat";
+        root["api_base"] = baseUrl;
+        root["auth"] = "none";
+        root["model"] = modelId;
+        root["reasoning_effort"] = effort;
+
+        WriteJsonAtomic(configPath, root);
+    }
+
+    private static void DisconnectFreeHandModelConfig(string configPath)
+    {
+        var root = ReadOrCreateJsonObject(configPath);
+        if (root["connections"] is JsonObject conns)
+            conns.Remove(ServerKeyJson);
+
+        if (string.Equals(root["active_connection"]?.GetValue<string>(), ServerKeyJson, StringComparison.OrdinalIgnoreCase))
+        {
+            root.Remove("active_connection");
+            root.Remove("api_base");
+            root.Remove("auth");
+            root.Remove("model");
+            if (string.Equals(root["provider"]?.GetValue<string>(), "openai-chat", StringComparison.OrdinalIgnoreCase))
+                root.Remove("provider");
+        }
+        WriteJsonAtomic(configPath, root);
     }
 
     private static string RemoveMarkedBlock(string text, string startMarker, string endMarker)

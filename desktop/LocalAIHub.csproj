@@ -9,7 +9,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>LocalAIHub</AssemblyName>
     <RootNamespace>LocalAIHub</RootNamespace>
-    <Version>5.15.7</Version>
+    <Version>5.16.0</Version>
     <Product>Brazhnichenko Hub</Product>
     <AssemblyTitle>Brazhnichenko Hub</AssemblyTitle>
     <Company>Brazhnichenko Hub</Company>
